@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#05070a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="icon" type="image/svg+xml" href="./aperture.svg">
+  <title>DRIFT · Things Unimagined</title>
+  <meta name="description" content="DRIFT — Exhibition 003 & Orbital Atlas by Things Unimagined. Pilot across a persistent WebGPU cosmos and descend to Meridian Surface.">
+  <link rel="stylesheet" href="./orbit.css">
+</head>
+<body>
+  <canvas id="space" aria-label="DRIFT — Interactive three-dimensional orbital cosmos"></canvas>
+
+  <header class="hud-top">
+    <div class="brand">
+      <img src="./aperture.svg" width="24" height="24" alt="" class="brand-icon">
+      <div class="title">
+        <strong>DRIFT</strong>
+        <small>THINGS UNIMAGINED · 003</small>
+      </div>
+    </div>
+
+    <div class="top-controls">
+      <button id="audioBtn" class="icon-pill" type="button" aria-label="Toggle generative audio" aria-pressed="false" title="Toggle generative spatial audio">
+        <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
+      </button>
+      <button id="gyroBtn" class="pill subtle" type="button" title="Toggle tilt-to-steer gyroscope">GYRO</button>
+      <button id="nav" class="pill primary" type="button" aria-haspopup="dialog">ATLAS</button>
+    </div>
+  </header>
+
+  <aside class="target" aria-live="polite">
+    <small id="targetEdition">EXHIBITION 003 · SURFACE</small>
+    <strong id="targetName">Meridian Surface</strong>
+    <span id="range">130 m</span>
+  </aside>
+
+  <div class="telemetry-right">
+    <div id="skyStatus" class="sky-status"><span class="dot"></span>1 PILOT · 4 BEACONS</div>
+    <span id="rendererBadge" class="renderer-badge">WEBGPU</span>
+  </div>
+
+  <div id="reticle" aria-hidden="true">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+      <circle cx="12" cy="12" r="4.5" stroke="currentColor" stroke-width="1" stroke-opacity=".55"/>
+      <path d="M12 2v4M12 18v4M2 12h4M18 12h4" stroke="currentColor" stroke-width="1" stroke-opacity=".45"/>
+    </svg>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <div id="instructions"></div>
+  <button id="launch" class="cta" type="button">ENTER DRIFT</button>
+  <button id="dock" class="cta" type="button" hidden>Descend to Meridian</button>
+
+  <footer class="hud-bottom">
+    <div class="velocity">
+      <small>VELOCITY</small>
+      <strong><span id="speed">0</span> <i>m/s</i></strong>
+    </div>
+    <div class="bottom-actions">
+      <button id="beaconBtn" class="pill subtle" type="button" title="Leave a persistent orbital beacon (B)">DROP BEACON</button>
+      <button id="boost" class="pill boost" type="button">HOLD TO WARP</button>
+    </div>
+  </footer>
+
+  <div id="shroud" aria-hidden="true">
+    <div class="shroud-glow"></div>
+    <p class="shroud-label">ATMOSPHERIC ENTRY · MERIDIAN SURFACE</p>
+  </div>
+
+  <dialog id="panel">
+    <div class="panelhead">
+      <div>
+        <small id="panelEyebrow">ORBITAL ATLAS</small>
+        <h1 id="panelTitle">Orbital Atlas</h1>
+      </div>
+      <button id="close" aria-label="Close">×</button>
+    </div>
+    <div id="panelBody"></div>
+  </dialog>
+
+  <script type="module" src="./orbit.js"></script>
+</body>
+</html>
