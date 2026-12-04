@@ -3,13 +3,36 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#11110F">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="icon" type="image/svg+xml" href="/brand/favicon.svg">
-  <title>Orbital Atlas · Things Unimagined</title>
-  <meta name="description" content="Orbital Atlas - Spatial flight mode for Things Unimagined. Pilot between orbital portals for FROM WITHIN (Exhibit 001), DRIFT MONOLITH (Exhibit 002), MENISCUS (Exhibit 003), THE LIVING ENCYCLOPEDIA (Exhibit 004), and the Scientific Atlas.">
+  <title>Orbital Atlas · Spatial Flight Mode · Things Unimagined</title>
+  <meta name="description" content="Pilot a craft in the Orbital Atlas between FROM WITHIN, DRIFT MONOLITH, MENISCUS, THE LIVING ENCYCLOPEDIA and the Scientific Atlas at Things Unimagined.">
+  <link rel="canonical" href="https://thingsunimagined.com/orbit/">
+  <link rel="alternate" type="application/rss+xml" title="Things Unimagined Journal (RSS)" href="/journal/rss.xml">
+  <link rel="alternate" type="application/feed+json" title="Things Unimagined Journal (JSON Feed)" href="/journal/feed.json">
+  <link rel="alternate" type="text/markdown" title="Markdown edition" href="./index.md">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Things Unimagined">
+  <meta property="og:title" content="Orbital Atlas · Spatial Flight Mode · Things Unimagined">
+  <meta property="og:description" content="Pilot a craft in the Orbital Atlas between FROM WITHIN, DRIFT MONOLITH, MENISCUS, THE LIVING ENCYCLOPEDIA and the Scientific Atlas at Things Unimagined.">
+  <meta property="og:url" content="https://thingsunimagined.com/orbit/">
+  <meta property="og:image" content="https://thingsunimagined.com/media/og/orbit.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Card for Orbital Atlas at Things Unimagined showing the Aperture mark, spatial flight mode title and ringed planet portal view.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Orbital Atlas · Spatial Flight Mode · Things Unimagined">
+  <meta name="twitter:description" content="Pilot a craft in the Orbital Atlas between FROM WITHIN, DRIFT MONOLITH, MENISCUS, THE LIVING ENCYCLOPEDIA and the Scientific Atlas at Things Unimagined.">
+  <meta name="twitter:image" content="https://thingsunimagined.com/media/og/orbit.jpg">
+  <meta name="twitter:image:alt" content="Card for Orbital Atlas at Things Unimagined showing the Aperture mark, spatial flight mode title and ringed planet portal view.">
+  <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
+  <link rel="alternate icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/brand/icon-180.png">
+  <link rel="manifest" href="/site.webmanifest">
   <link rel="stylesheet" href="/orbit/orbit.css">
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":["Museum","Organization"],"@id":"https://thingsunimagined.com/#museum","name":"Things Unimagined","url":"https://thingsunimagined.com/","slogan":"Beyond the imaginable.","sameAs":["https://github.com/nativesequence","https://nativesequence.com/"]},{"@type":"WebSite","@id":"https://thingsunimagined.com/#website","name":"Things Unimagined","url":"https://thingsunimagined.com/","inLanguage":"en","publisher":{"@id":"https://thingsunimagined.com/#museum"}},{"@type":"WebApplication","@id":"https://thingsunimagined.com/orbit/#webapp","name":"Orbital Atlas","alternateName":"Things Unimagined Flight Mode","url":"https://thingsunimagined.com/orbit/","description":"Interactive WebGPU and WebGL2 spatial flight lobby for Things Unimagined connecting orbital portals to FROM WITHIN (001), DRIFT MONOLITH (002), MENISCUS (003), THE LIVING ENCYCLOPEDIA (004) and the Scientific Atlas.","applicationCategory":"MultimediaApplication","operatingSystem":"Any (modern WebGPU or WebGL2 browser)","browserRequirements":"Requires JavaScript and WebGPU or WebGL2 for flight mode; editorial catalogue and Scientific Atlas work without JavaScript.","isAccessibleForFree":true,"inLanguage":"en","creator":{"@id":"https://thingsunimagined.com/#museum"},"publisher":{"@id":"https://thingsunimagined.com/#museum"},"image":{"@type":"ImageObject","url":"https://thingsunimagined.com/media/og/orbit.jpg","width":1200,"height":630}},{"@type":"WebPage","@id":"https://thingsunimagined.com/orbit/#webpage","url":"https://thingsunimagined.com/orbit/","name":"Orbital Atlas · Spatial Flight Mode · Things Unimagined","description":"Pilot a craft in the Orbital Atlas between FROM WITHIN, DRIFT MONOLITH, MENISCUS, THE LIVING ENCYCLOPEDIA and the Scientific Atlas at Things Unimagined.","inLanguage":"en","isPartOf":{"@id":"https://thingsunimagined.com/#website"},"publisher":{"@id":"https://thingsunimagined.com/#museum"},"mainEntity":{"@id":"https://thingsunimagined.com/orbit/#webapp"},"primaryImageOfPage":{"@type":"ImageObject","url":"https://thingsunimagined.com/media/og/orbit.jpg","width":1200,"height":630},"breadcrumb":{"@id":"https://thingsunimagined.com/orbit/#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://thingsunimagined.com/orbit/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Things Unimagined","item":"https://thingsunimagined.com/"},{"@type":"ListItem","position":2,"name":"Orbital Atlas","item":"https://thingsunimagined.com/orbit/"}]}]}</script>
 </head>
 <body>
   <canvas id="space" aria-label="Orbital Atlas - Interactive three-dimensional orbital navigation for Things Unimagined"></canvas>
@@ -24,6 +47,27 @@
     </a>
 
     <div class="top-controls">
+      <details class="wall-drawer">
+        <summary class="pill subtle" title="Read the Orbital Atlas wall text and epistemic notes">WALL TEXT</summary>
+        <section class="wall-popover" aria-labelledby="wall-title">
+          <p class="wall-kicker">Things Unimagined · Flight Mode</p>
+          <h1 id="wall-title">Orbital Atlas</h1>
+          <p class="wall-summary">The Orbital Atlas is the spatial flight lobby of Things Unimagined. Visitors pilot a small craft between four orbital exhibition stations - FROM WITHIN (001), DRIFT MONOLITH (002), MENISCUS (003) and THE LIVING ENCYCLOPEDIA (004) - alongside the Scientific Atlas, with full WebGPU and WebGL2 rendering.</p>
+          <dl>
+            <div><dt>Epistemic</dt><dd>Imagined spatial lobby linking measured, computed and live-data exhibitions.</dd></div>
+            <div><dt>Portals</dt><dd>FROM WITHIN (001), DRIFT MONOLITH (002), MENISCUS (003), THE LIVING ENCYCLOPEDIA (004) and Scientific Atlas.</dd></div>
+            <div><dt>Controls</dt><dd>Mouse or touch to steer, Warp to accelerate, B to drop a beacon, Gyro on mobile, or open Atlas to jump directly.</dd></div>
+            <div><dt>Plain text</dt><dd>Every exhibition is also reachable through the editorial catalogue without WebGPU or JavaScript.</dd></div>
+          </dl>
+          <div class="wall-links">
+            <a class="pill primary" href="/exhibitions/drift/">DRIFT MONOLITH (002)</a>
+            <a class="pill" href="/exhibitions/meniscus/">MENISCUS (003)</a>
+            <a class="pill" href="/exhibitions/living-encyclopedia/">THE LIVING ENCYCLOPEDIA (004)</a>
+            <a class="pill" href="/journal/four-works-in-orbit/">Read Dispatch 004</a>
+            <a class="pill" href="./index.md">Plain Markdown</a>
+          </div>
+        </section>
+      </details>
       <a class="pill subtle hide-sm" href="/#catalogue" title="Return to the editorial spiral catalogue">CATALOGUE</a>
       <button id="audioBtn" class="icon-pill" type="button" aria-label="Toggle generative audio" aria-pressed="false" title="Toggle generative spatial audio">
         <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -77,7 +121,7 @@
     <div class="panelhead">
       <div>
         <small id="panelEyebrow">ORBITAL ATLAS</small>
-        <h1 id="panelTitle">Orbital Atlas</h1>
+        <h2 id="panelTitle">Orbital Atlas</h2>
       </div>
       <button id="close" aria-label="Close">×</button>
     </div>
@@ -88,11 +132,14 @@
     <div class="noscript-fallback">
       <div class="noscript-card">
         <small>THINGS UNIMAGINED · ORBITAL ATLAS</small>
-        <h1>Spatial flight requires JavaScript and WebGL2 or WebGPU</h1>
-        <p>The editorial catalogue and the Scientific Atlas work without JavaScript or a graphics processor.</p>
+        <h2>Spatial flight requires JavaScript and WebGL2 or WebGPU</h2>
+        <p>The Orbital Atlas links FROM WITHIN (001), DRIFT MONOLITH (002), MENISCUS (003), THE LIVING ENCYCLOPEDIA (004) and the Scientific Atlas. The editorial catalogue, Journal and Scientific Atlas work without JavaScript or a graphics processor.</p>
         <div class="noscript-links">
           <a class="pill primary" href="/#catalogue">Editorial Catalogue</a>
           <a class="pill" href="/exhibitions/from-within/">FROM WITHIN (001)</a>
+          <a class="pill" href="/exhibitions/meniscus/">MENISCUS (003)</a>
+          <a class="pill" href="/exhibitions/living-encyclopedia/">THE LIVING ENCYCLOPEDIA (004)</a>
+          <a class="pill" href="/journal/">Journal</a>
           <a class="pill" href="/atlas/">Scientific Atlas</a>
         </div>
       </div>
