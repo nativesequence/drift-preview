@@ -47,9 +47,10 @@ export class SharedSky {
 
     connect() {
         if (typeof WebSocket === 'undefined') return
+        // Opt-in only (?relay=wss://...): the museum has no relay, and a failed socket would only add noise.
+        // With server/relay.mjs locally (npm run dev), add ?relay=ws://localhost:8000/ws
         const relayParam = new URLSearchParams(location.search).get('relay')
-        const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1'
-        if (!relayParam && !isLocal) return
+        if (!relayParam) return
         const proto = location.protocol === 'https:' ? 'wss:' : 'ws:'
         const url = relayParam || `${proto}//${location.host}/ws`
         try {

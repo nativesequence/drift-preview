@@ -23,6 +23,7 @@ import { createShip } from './ship.js'
 import { DESTINATIONS } from './atlas.js'
 import { DriftAudio } from './audio.js'
 import { SharedSky } from './presence.js'
+import { installEmbedAPI } from './embed.js'
 
 const $ = id => document.getElementById(id)
 const canvas = $('space')
@@ -228,7 +229,28 @@ const nodes = DESTINATIONS.map(dest => {
         )
         const inner = new T.Mesh(new T.SphereGeometry(1.5, 24, 18), new T.MeshBasicMaterial({ color: 0xdcfbff, transparent: true, opacity: 0.65 }))
         core.add(crystal, inner)
-    } else if (dest.id === 'dark-forest') {
+    } else if (dest.id === 'meniscus') {
+        // A polished acoustic droplet inside two tilted standing-wave rings
+        const drop = new T.Mesh(
+            new T.SphereGeometry(1.9, 28, 20),
+            new T.MeshStandardMaterial({ color: 0x449daa, emissive: 0x1e5c78, emissiveIntensity: 0.75, metalness: 0.94, roughness: 0.08 })
+        )
+        const ring = new T.Mesh(new T.TorusGeometry(3.4, 0.08, 8, 48), beaconMat)
+        const outerRing = new T.Mesh(new T.TorusGeometry(4.4, 0.05, 8, 48), new T.MeshBasicMaterial({ color: 0xf1eee7, transparent: true, opacity: 0.45 }))
+        ring.rotation.x = Math.PI / 2.1
+        outerRing.rotation.x = Math.PI / 2.1
+        core.add(drop, ring, outerRing)
+    } else if (dest.id === 'living-encyclopedia') {
+        // A wireframe lattice in the artwork's live green around a bright seed, with one thin tilted orbit
+        const lattice = new T.Mesh(
+            new T.IcosahedronGeometry(2.5, 1),
+            new T.MeshStandardMaterial({ color: 0x7fe0b5, emissive: 0x16484c, emissiveIntensity: 0.85, metalness: 0.85, roughness: 0.18, wireframe: true })
+        )
+        const seed = new T.Mesh(new T.SphereGeometry(0.85, 20, 16), new T.MeshBasicMaterial({ color: 0xf1eee7, transparent: true, opacity: 0.8 }))
+        const orbit = new T.Mesh(new T.TorusGeometry(3.9, 0.05, 8, 64), beaconMat)
+        orbit.rotation.x = Math.PI / 2.6
+        core.add(lattice, seed, orbit)
+    } else if (dest.id === 'scientific-atlas') {
         const orb = new T.Mesh(
             new T.IcosahedronGeometry(2.4, 2),
             new T.MeshStandardMaterial({ color: 0x160a0d, emissive: 0x4a1218, emissiveIntensity: 0.7, roughness: 0.4, metalness: 0.65 })
@@ -480,8 +502,8 @@ window.onkeydown = e => {
 }
 window.onkeyup = e => keys.delete(e.code)
 
-// Seamless Atmospheric Entry sequence into Meridian Surface
-function beginAtmosphericDescent() {
+// Seamless transit out of the Atlas: the descent into DRIFT MONOLITH, or a wormhole to an exhibition
+function beginAtmosphericDescent(url = '/exhibitions/drift/?entry=descent', label = 'SECTOR TRANSIT · DRIFT MONOLITH') {
     if (descending) return
     descending = true
     descentProgress = 0
@@ -489,16 +511,16 @@ function beginAtmosphericDescent() {
     auto = false
     audio.chime(220, 1.3, 0.16)
     shroud.classList.add('entering')
-    shroud.querySelector('.shroud-label').textContent = 'SECTOR TRANSIT · MERIDIAN SANCTUARY'
+    shroud.querySelector('.shroud-label').textContent = label
     setTimeout(() => {
-        location.assign('./surface.html?entry=descent')
-    }, 1350)
+        location.assign(url)
+    }, 1150)
 }
 
-// Ascent arrival shimmer when returning from /surface.html
+// Ascent arrival shimmer when returning from DRIFT MONOLITH (/exhibitions/drift/)
 if (new URLSearchParams(location.search).get('entry') === 'ascent') {
     shroud.classList.add('ascending')
-    shroud.querySelector('.shroud-label').textContent = 'ORBITAL INSERTION · DRIFT'
+    shroud.querySelector('.shroud-label').textContent = 'ORBITAL INSERTION · ORBITAL ATLAS'
     setTimeout(() => shroud.classList.remove('ascending'), 900)
 }
 
@@ -542,7 +564,7 @@ function addRow({ eyebrow, title, right, onClick, href }) {
 }
 
 $('nav').onclick = () => {
-    openPanel('Orbital Atlas', 'THINGS UNIMAGINED · NAVIGATION')
+    openPanel('Orbital Atlas', 'THINGS UNIMAGINED · FLIGHT MODE')
     nodes.forEach((n, i) => {
         const d = Math.round(n.p.distanceTo(pilot.position))
         addRow({
@@ -559,14 +581,15 @@ $('nav').onclick = () => {
         })
     })
     addRow({
-        eyebrow: 'DIRECT TRANSIT',
-        title: 'Enter Meridian Sanctuary',
+        eyebrow: 'DIRECT TRANSIT · EXHIBITION 002',
+        title: 'Enter DRIFT MONOLITH',
         right: 'ENTER ->',
         onClick: () => {
             panel.close()
             beginAtmosphericDescent()
         }
     })
+    addRow({ eyebrow: 'EDITORIAL PATH', title: 'Return to Catalogue', right: 'CATALOGUE ->', href: '/#catalogue' })
 }
 
 $('close').onclick = () => panel.close()
@@ -575,7 +598,7 @@ $('dock').onclick = () => {
     const n = nodes[selected]
     audio.chime(n.chord[2], 0.9, 0.14)
     if (n.kind === 'surface') {
-        beginAtmosphericDescent()
+        beginAtmosphericDescent(n.url, 'SECTOR TRANSIT · DRIFT MONOLITH')
         return
     }
     openPanel(n.name, n.edition)
@@ -594,10 +617,13 @@ $('dock').onclick = () => {
     $('panelBody').append(tags)
 
     addRow({
-        eyebrow: 'SPATIAL EXHIBITION PORTAL',
-        title: `Launch ${n.name}`,
+        eyebrow: 'WORMHOLE TRANSIT',
+        title: `Enter ${n.name}`,
         right: 'ENTER ->',
-        href: n.url
+        onClick: () => {
+            panel.close()
+            beginAtmosphericDescent(n.url, `WORMHOLE TRANSIT · ${n.name.toUpperCase()}`)
+        }
     })
 }
 
@@ -721,20 +747,40 @@ function frame(ms) {
     $('targetName').textContent = target.name
     $('range').textContent = Math.round(dist) + ' m' + (auto ? ' · AUTOPILOT' : '')
     $('speed').textContent = Math.round(speed)
-    $('dock').textContent = target.kind === 'surface' ? 'Descend to Meridian' : `Enter ${target.name}`
+    $('dock').textContent = target.kind === 'surface' ? 'Descend to DRIFT MONOLITH' : `Dock with ${target.name}`
     $('dock').hidden = !active || descending || dist > 25
 
     renderer.render(scene, camera)
     requestAnimationFrame(frame)
 }
 
+// ---------------------------------------------------------------------------
+// 8. Embed API: the museum homepage frames this page (public/museum/reel/orbit-portal.js)
+// ---------------------------------------------------------------------------
+const tuOrbit = installEmbedAPI({
+    page: 'orbit',
+    audio,
+    $,
+    isLaunched: () => active,
+    launch(api, opts = {}) {
+        const hint = $('instructions')?.textContent || ''
+        const was = active
+        launch()
+        if (!was && opts.showHint !== false && hint) api.showToast(hint, 4200)
+        return !was
+    }
+})
+
 renderer.init().then(() => {
     const backendName = renderer.backend?.constructor?.name || 'WebGPU'
+    const backend = backendName.includes('WebGPU') ? 'WEBGPU' : 'WEBGL2'
     const badge = $('rendererBadge')
-    if (badge) badge.textContent = backendName.includes('WebGPU') ? 'WEBGPU' : 'WEBGL2'
+    if (badge) badge.textContent = backend
+    tuOrbit.markReady(backend)
     requestAnimationFrame(frame)
 }).catch(err => {
     console.error(err)
     $('instructions').textContent = '3D graphics are unavailable in this browser.'
     $('launch').hidden = true
+    tuOrbit.markError(err)
 })

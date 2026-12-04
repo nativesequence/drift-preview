@@ -34,6 +34,7 @@ import { createShip } from './ship.js'
 import { DriftAudio } from './audio.js'
 import { SharedSky } from './presence.js'
 import { ACHIEVEMENTS, SKINS, AchievementStore } from './achievements.js'
+import { installEmbedAPI } from './embed.js'
 
 const $ = id => document.getElementById(id)
 const canvas = $('space')
@@ -627,7 +628,7 @@ function destroyDrone(drone, byMissile = false) {
 }
 
 const LANDMARKS = [
-    { id: 'drift', edition: '01 · ORIGIN', name: 'DRIFT Monolith', subtitle: 'Smashable 3D letters in open space', p: DRIFT_POS, chord: [130.81, 196.0, 293.66], accent: '#d9a166' },
+    { id: 'drift', edition: '01 · ORIGIN', name: 'DRIFT MONOLITH', subtitle: 'Smashable 3D letters in open space', p: DRIFT_POS, chord: [130.81, 196.0, 293.66], accent: '#d9a166' },
     { id: 'harp', edition: '02 · EAST', name: 'Chromatic Harp', subtitle: '7 playable giant laser strings', p: HARP_POS, chord: [146.83, 220.0, 329.63], accent: '#6bf2b2' },
     { id: 'singularity', edition: '03 · WEST', name: 'Singularity Slingshot', subtitle: 'Gravity well · 260 m/s hyper-boost', p: SINGULARITY_POS, chord: [110.0, 164.81, 246.94], accent: '#ffb35c' },
     { id: 'prism', edition: '04 · DEEP NORTH', name: 'Prism Observatory', subtitle: 'Align 3 mirror satellites to fire beam', p: PRISM_POS, chord: [164.81, 246.94, 369.99], accent: '#8be8ff' },
@@ -777,9 +778,9 @@ function beginAscent() {
     if (ascending) return
     ascending = true; release(); auto = false
     audio.chime(523.25, 1.1, 0.14)
-    shroud.querySelector('.shroud-label').textContent = 'ORBITAL ASCENT · DRIFT ATLAS'
+    shroud.querySelector('.shroud-label').textContent = 'ORBITAL ASCENT · ORBITAL ATLAS'
     shroud.classList.add('entering')
-    setTimeout(() => location.assign('./?entry=ascent'), 900)
+    setTimeout(() => location.assign('/orbit/?entry=ascent'), 900)
 }
 
 function release() {
@@ -872,7 +873,7 @@ $('nav').onclick = () => {
         $('panelBody').append(el)
     })
     const reform = document.createElement('button'); reform.className = 'row'
-    reform.innerHTML = `<small>ORIGIN RESET</small><span class="row-title">Reform DRIFT Monolith Letters</span><span class="row-badge">REBUILD</span>`
+    reform.innerHTML = `<small>ORIGIN RESET</small><span class="row-title">Reform DRIFT MONOLITH Letters</span><span class="row-badge">REBUILD</span>`
     reform.onclick = () => { resetMonolithLetters(); panel.close() }
     $('panelBody').append(reform)
     const asc = document.createElement('button'); asc.className = 'row'
@@ -908,7 +909,7 @@ $('achBtn').onclick = () => {
     for (const a of ACHIEVEMENTS) {
         const done = achievements.unlocked.has(a.id)
         const el = document.createElement('div'); el.className = 'row'
-        el.innerHTML = `<small>${done ? '★ UNLOCKED' : 'LOCKED'}</small><span class="row-title" style="opacity:${done ? 1 : 0.52}">${a.title}</span><span class="row-badge" style="color:${done ? '#6bf2b2' : '#7b8b9c'}">${done ? '✓' : '—'}</span><small style="margin-top:4px;opacity:.7;text-transform:none;letter-spacing:.02em">${a.desc}</small>`
+        el.innerHTML = `<small>${done ? '★ UNLOCKED' : 'LOCKED'}</small><span class="row-title" style="opacity:${done ? 1 : 0.52}">${a.title}</span><span class="row-badge" style="color:${done ? '#6bf2b2' : '#7b8b9c'}">${done ? '✓' : '-'}</span><small style="margin-top:4px;opacity:.7;text-transform:none;letter-spacing:.02em">${a.desc}</small>`
         $('panelBody').append(el)
     }
     panel.showModal()
@@ -1202,12 +1203,18 @@ function frame(ms) {
     requestAnimationFrame(frame)
 }
 
+// Embed API (same as the Atlas's; DRIFT MONOLITH is always launched, so launch requests are ignored)
+const tuOrbit = installEmbedAPI({ page: 'drift', audio, $ })
+
 renderer.init().then(() => {
     const backendName = renderer.backend?.constructor?.name || 'WebGPU'
+    const backend = backendName.includes('WebGPU') ? 'WEBGPU' : 'WEBGL2'
     const badge = $('rendererBadge')
-    if (badge) badge.textContent = backendName.includes('WebGPU') ? 'WEBGPU' : 'WEBGL2'
+    if (badge) badge.textContent = backend
+    tuOrbit.markReady(backend)
     requestAnimationFrame(frame)
 }).catch(err => {
     console.error(err)
     $('instructions').textContent = '3D graphics are unavailable in this browser.'
+    tuOrbit.markError(err)
 })

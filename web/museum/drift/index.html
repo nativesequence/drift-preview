@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#11110F">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="icon" type="image/svg+xml" href="/brand/favicon.svg">
+  <title>DRIFT MONOLITH · Exhibition 002 · Things Unimagined</title>
+  <meta name="description" content="DRIFT MONOLITH (Exhibition 002) by Things Unimagined - Meridian Frontier, an interactive zero-gravity space sanctuary with six landmarks, resonance gates and orbital beacons.">
+  <link rel="stylesheet" href="/orbit/orbit.css">
+</head>
+<body>
+  <canvas id="space" aria-label="DRIFT MONOLITH - Interactive zero-gravity space frontier by Things Unimagined"></canvas>
+
+  <header class="hud-top">
+    <a class="brand" href="/#catalogue" aria-label="Things Unimagined, return to the editorial catalogue">
+      <img src="/museum/catalogue/aperture.svg" width="24" height="24" alt="" class="brand-icon">
+      <div class="title">
+        <strong>DRIFT MONOLITH</strong>
+        <small>EXHIBITION 002 · MERIDIAN FRONTIER</small>
+      </div>
+    </a>
+
+    <div class="top-controls">
+      <a class="pill subtle hide-sm" href="/#catalogue" title="Return to the editorial catalogue">CATALOGUE</a>
+      <button id="audioBtn" class="icon-pill" type="button" aria-label="Toggle generative audio" aria-pressed="false" title="Toggle generative spatial audio">
+        <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
+      </button>
+      <button id="gyroBtn" class="pill subtle" type="button" title="Toggle tilt-to-steer gyroscope">GYRO</button>
+      <button id="achBtn" class="pill accent" type="button" aria-haspopup="dialog" title="Achievements & Vessel Skins">★ 0/10</button>
+      <button id="nav" class="pill primary" type="button" aria-haspopup="dialog">SECTOR</button>
+    </div>
+  </header>
+
+  <aside class="target" aria-live="polite">
+    <small id="targetEdition">01 · ORIGIN</small>
+    <strong id="targetName">DRIFT MONOLITH</strong>
+    <span id="range">52 m</span>
+  </aside>
+
+  <div class="telemetry-right">
+    <div class="sky-status">SCORE · <strong id="scoreVal" style="color:#c7da58">0</strong></div>
+    <div id="skyStatus" class="sky-status"><span class="dot"></span>1 PILOT · 4 BEACONS</div>
+    <span id="rendererBadge" class="renderer-badge">WEBGPU</span>
+  </div>
+
+  <div id="reticle" aria-hidden="true">
+    <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+      <circle cx="14" cy="14" r="5.5" stroke="currentColor" stroke-width="1" stroke-opacity=".6"/>
+      <path d="M14 2v5M14 21v5M2 14h5M21 14h5" stroke="currentColor" stroke-width="1" stroke-opacity=".5"/>
+    </svg>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+  <div id="achBanner" role="status" aria-live="polite"></div>
+  <div id="instructions"></div>
+  <button id="interactBtn" class="cta" type="button" hidden>INTERACT · IGNITE SIGNAL FORGE</button>
+
+  <footer class="hud-bottom">
+    <div class="bottom-actions">
+      <button id="ascendBtn" class="pill primary" type="button" title="Ascend to the Orbital Atlas">↑ ORBIT</button>
+      <div class="velocity" style="margin-left:6px">
+        <small>VELOCITY</small>
+        <strong><span id="speed">18</span> <i>m/s</i></strong>
+      </div>
+    </div>
+    <div class="bottom-actions">
+      <button id="fireBtn" class="pill weapon" type="button" title="Fire twin plasma cannons (Space / F)">FIRE</button>
+      <button id="missileBtn" class="pill missile" type="button" title="Launch homing missile (E / M)">MISSILE</button>
+      <button id="boost" class="pill boost" type="button">WARP</button>
+    </div>
+  </footer>
+
+  <div id="shroud" aria-hidden="true">
+    <div class="shroud-glow"></div>
+    <p class="shroud-label">MERIDIAN FRONTIER · ZERO-G INSERTION</p>
+  </div>
+
+  <dialog id="panel">
+    <div class="panelhead">
+      <div>
+        <small id="panelEyebrow">EXHIBITION 002 · DRIFT MONOLITH</small>
+        <h1 id="panelTitle">Sector Map</h1>
+      </div>
+      <button id="close" aria-label="Close">×</button>
+    </div>
+    <div id="panelBody"></div>
+  </dialog>
+
+  <noscript>
+    <div class="noscript-fallback">
+      <div class="noscript-card">
+        <small>EXHIBITION 002 · DRIFT MONOLITH</small>
+        <h1>DRIFT MONOLITH requires JavaScript and WebGL2 or WebGPU</h1>
+        <p>Meridian Frontier is an interactive zero-gravity space world. Return to the editorial catalogue or open the Scientific Atlas without JavaScript.</p>
+        <div class="noscript-links">
+          <a class="pill primary" href="/#catalogue">Editorial Catalogue</a>
+          <a class="pill" href="/atlas/">Scientific Atlas</a>
+        </div>
+      </div>
+    </div>
+  </noscript>
+
+  <script type="module" src="/exhibitions/drift/meridian.js"></script>
+</body>
+</html>

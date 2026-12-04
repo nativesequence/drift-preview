@@ -1,60 +1,91 @@
 // Things Unimagined · Orbital Atlas celestial destinations & exhibition metadata.
+// Order matters: the Atlas starts on the first entry and the menu lists them in this order.
+// Paths are the museum's (thingsunimagined.com): build with `npm run build:museum`.
+// Each entry gets a station; give it a centre of its own in flight/main.js (section 3), or it gets the Aperture.
 export const DESTINATIONS = [
     {
         id: 'meridian',
-        edition: 'EXHIBITION 003 · SANCTUARY',
-        name: 'Meridian Sanctuary',
-        subtitle: 'Zero-G deep-space sector · Resonance gates',
+        edition: 'EXHIBITION 002',
+        name: 'DRIFT MONOLITH',
+        subtitle: 'Zero-G deep-space frontier · 6 landmarks',
         kind: 'surface',
-        url: './surface.html?entry=descent',
+        url: '/exhibitions/drift/?entry=descent',
         position: [0, -6, -130],
         color: 0xd9a166,
         accent: '#d9a166',
         chord: [130.81, 196.0, 293.66], // C3, G3, D4
-        description: 'Enter the colossal Meridian Gimbal Rings suspended in deep space—pilot in zero gravity through twelve harmonic resonance gates around a TSL singularity core.',
-        tags: ['ZERO-G SPACE', 'RESONANCE GATES', 'PERSISTENT WORLD']
+        description: 'Descend into Meridian Frontier, a zero-gravity space sanctuary with six landmarks, harmonic resonance gates, gravity slingshots and persistent orbital beacons.',
+        tags: ['EXHIBITION 002', 'ZERO-G SPACE', 'PERSISTENT WORLD']
     },
     {
         id: 'from-within',
         edition: 'EXHIBITION 001',
         name: 'FROM WITHIN',
-        subtitle: 'Spatial exhibition · Crystalline chamber',
+        subtitle: 'Nineteen realms · Generative sound',
         kind: 'exhibition',
-        url: 'https://staging.things-unimagined.pages.dev/exhibitions/from-within/',
+        url: '/exhibitions/from-within/',
         position: [158, 44, -225],
-        color: 0x8be8ff,
-        accent: '#8be8ff',
+        color: 0xc7da58,
+        accent: '#c7da58',
         chord: [146.83, 220.0, 329.63], // D3, A3, E4
-        description: 'An inward-folding WebGPU exhibition uniting volumetric refraction, real-time particle architecture, and generative acoustic resonance.',
-        tags: ['WEBGPU', 'SENSORY ARCHITECTURE', 'SOUND']
+        description: 'Nineteen nested realms from the Planck length to the observable universe, beginning with one human heartbeat and guided by generative sound.',
+        tags: ['EXHIBITION 001', 'SCALE', 'SOUND']
     },
     {
-        id: 'dark-forest',
-        edition: 'EXHIBITION 002',
-        name: 'DARK FOREST',
-        subtitle: 'Spatial exhibition · Veiled sector',
+        id: 'meniscus',
+        edition: 'EXHIBITION 003',
+        name: 'MENISCUS',
+        subtitle: 'Sound, given a surface · Acoustic sea',
         kind: 'exhibition',
-        url: 'https://nativesequence.github.io/things-unimagined-preview/work/dark-forest/',
+        url: '/exhibitions/meniscus/',
+        position: [96, -48, -182],
+        color: 0x8be8ff,
+        accent: '#8be8ff',
+        chord: [138.59, 207.65, 311.13], // C#3, G#3, D#4
+        description: 'A GPU wave-equation sea shaped by sub-bass gravity, circle-of-fifths harmonic light, cymatics, sky strata and seabed memory. Drop any song or let it hear your voice.',
+        tags: ['EXHIBITION 003', 'SOUND', 'WAVE FIELD']
+    },
+    {
+        id: 'living-encyclopedia',
+        edition: 'EXHIBITION 004',
+        name: 'THE LIVING ENCYCLOPEDIA',
+        subtitle: 'Live Wikipedia edits · Every language',
+        kind: 'exhibition',
+        url: '/exhibitions/living-encyclopedia/',
+        position: [-96, 52, -248],
+        color: 0x7fe0b5,
+        accent: '#7fe0b5',
+        chord: [123.47, 185.0, 277.18], // B2, F#3, C#4
+        description: 'Live Wikipedia edits, in every language, become a living medium that grows only toward the articles people are editing now. Every edit traces back to its real diff; nothing is simulated. Not an official Wikimedia Foundation project.',
+        tags: ['EXHIBITION 004', 'LIVE DATA', 'WIKIPEDIA']
+    },
+    {
+        id: 'scientific-atlas',
+        edition: 'KNOWLEDGE LAYER',
+        name: 'Scientific Atlas',
+        subtitle: '19 realms & 7 threads · Readable archive',
+        kind: 'exhibition',
+        url: '/atlas/',
         position: [-142, -38, -205],
-        color: 0xe66a5c,
-        accent: '#e66a5c',
+        color: 0x8be8ff,
+        accent: '#8be8ff',
         chord: [110.0, 164.81, 246.94], // A2, E3, B3
-        description: 'A shadowed crimson-gold sanctuary and signal-horizon meditation—drifting between silence, observation, and emergent light.',
-        tags: ['EXPLORATION', 'GENERATIVE ACOUSTICS', 'WEBGPU']
+        description: 'The readable knowledge layer of Things Unimagined: 19 realms and 7 threads with their measurements, mathematics, classifications and references.',
+        tags: ['SCIENTIFIC ATLAS', '19 REALMS', 'NO-JS ARCHIVE']
     },
     {
         id: 'museum-gallery',
-        edition: '00 / MANIFESTO',
+        edition: 'EDITORIAL MODE',
         name: 'Things Unimagined',
-        subtitle: 'Orbital aperture · Main museum gallery',
+        subtitle: 'Main homepage · Scroll & spiral catalogue',
         kind: 'exhibition',
-        url: 'https://nativesequence.github.io/things-unimagined-preview/',
+        url: '/#catalogue',
         position: [16, 88, -310],
-        color: 0xd8c3ff,
-        accent: '#d8c3ff',
+        color: 0xf1eee7,
+        accent: '#f1eee7',
         chord: [164.81, 246.94, 369.99], // E3, B3, F#4
-        description: 'Return to the primary Things Unimagined digital museum—curated spatial exhibitions, manifesto, and guided discovery.',
-        tags: ['DIGITAL MUSEUM', 'ARCHIVE', '2026']
+        description: 'Return to the editorial Things Unimagined homepage: the 52-stop scale act, spiral catalogue, seven collection vitrines and keyword guide.',
+        tags: ['EDITORIAL PATH', 'CATALOGUE', '2026']
     }
 ]
 

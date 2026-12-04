@@ -1,6 +1,13 @@
-// Standalone build script for Things Unimagined · DRIFT.
-// Bundles flight/main.js -> orbit.js and flight/meridian.js -> meridian.js,
-// and copies web/ static files to the repo root (or dist/ when --dist is passed).
+// Build script for Things Unimagined · Orbital Atlas and DRIFT MONOLITH.
+// Bundles flight/main.js -> orbit.js and flight/meridian.js -> meridian.js.
+//
+//   node scripts/build.mjs --museum <things-unimagined/public>
+//       The museum build (what thingsunimagined.com serves): writes orbit/{index.html,orbit.css,orbit.js}
+//       and exhibitions/drift/{index.html,meridian.js} from web/museum/ into that folder.
+//   node scripts/build.mjs [--dist]
+//       The old standalone GitHub Pages layout (repo root, or dist/): web/* beside orbit.js and meridian.js.
+//       The flight code now links to museum paths (/orbit/, /exhibitions/...), so transits from this
+//       layout do not resolve on github.io.
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -8,13 +15,27 @@ import { fileURLToPath } from 'node:url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
-const outDir = process.argv.includes('--dist') ? path.join(ROOT, 'dist') : ROOT
+const museumArg = process.argv.indexOf('--museum')
+const museum = museumArg >= 0 ? path.resolve(process.argv[museumArg + 1] || '') : null
+if (museum && !fs.existsSync(path.join(museum, 'orbit')) ) {
+    console.error(`--museum needs the things-unimagined public/ folder (no orbit/ in ${museum})`)
+    process.exit(1)
+}
+const outDir = museum ? path.join(museum, 'orbit') : process.argv.includes('--dist') ? path.join(ROOT, 'dist') : ROOT
+const meridianDir = museum ? path.join(museum, 'exhibitions/drift') : outDir
 fs.mkdirSync(outDir, { recursive: true })
+fs.mkdirSync(meridianDir, { recursive: true })
 
-// Copy static shell files from web/ -> outDir
-for (const name of ['index.html', 'surface.html', 'orbit.css', 'aperture.svg', 'LICENSE.md']) {
-    const src = path.join(ROOT, 'web', name)
-    if (fs.existsSync(src)) fs.copyFileSync(src, path.join(outDir, name))
+if (museum) {
+    fs.copyFileSync(path.join(ROOT, 'web/museum/orbit/index.html'), path.join(outDir, 'index.html'))
+    fs.copyFileSync(path.join(ROOT, 'web/museum/orbit/orbit.css'), path.join(outDir, 'orbit.css'))
+    fs.copyFileSync(path.join(ROOT, 'web/museum/drift/index.html'), path.join(meridianDir, 'index.html'))
+} else {
+    // Copy static shell files from web/ -> outDir
+    for (const name of ['index.html', 'surface.html', 'orbit.css', 'aperture.svg', 'LICENSE.md']) {
+        const src = path.join(ROOT, 'web', name)
+        if (fs.existsSync(src)) fs.copyFileSync(src, path.join(outDir, name))
+    }
 }
 
 // Resolve rolldown CLI from local node_modules or fallback to upstream/node_modules
@@ -29,5 +50,5 @@ if (!rolldown) {
 }
 
 execFileSync('node', [rolldown, path.join(ROOT, 'flight/main.js'), '--format', 'esm', '--file', path.join(outDir, 'orbit.js'), '--minify'], { stdio: 'inherit', cwd: ROOT })
-execFileSync('node', [rolldown, path.join(ROOT, 'flight/meridian.js'), '--format', 'esm', '--file', path.join(outDir, 'meridian.js'), '--minify'], { stdio: 'inherit', cwd: ROOT })
-console.log(`Built DRIFT (orbit.js + meridian.js) -> ${outDir}`)
+execFileSync('node', [rolldown, path.join(ROOT, 'flight/meridian.js'), '--format', 'esm', '--file', path.join(meridianDir, 'meridian.js'), '--minify'], { stdio: 'inherit', cwd: ROOT })
+console.log(museum ? `Built the Orbital Atlas -> ${outDir} and DRIFT MONOLITH -> ${meridianDir}` : `Built DRIFT (orbit.js + meridian.js) -> ${outDir}`)
