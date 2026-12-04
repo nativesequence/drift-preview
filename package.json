@@ -1,0 +1,17 @@
+{
+  "name": "things-unimagined-drift",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Things Unimagined · DRIFT (Exhibition 003 & Orbital Atlas) — WebGPU/TSL space flight & Meridian Frontier",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node server/relay.mjs"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "rolldown": "1.2.16"
+  }
+}
