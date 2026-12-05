@@ -60,6 +60,20 @@ export const DESTINATIONS = [
         tags: ['EXHIBITION 004', 'LIVE DATA', 'WIKIPEDIA']
     },
     {
+        id: 'the-second-hand',
+        edition: 'EXHIBITION 005',
+        name: 'THE SECOND HAND',
+        subtitle: 'Sunlit 3D artist studio · Shared imagination',
+        kind: 'exhibition',
+        url: '/exhibitions/the-second-hand/',
+        position: [74, 72, -268],
+        color: 0xd49a5a,
+        accent: '#d49a5a',
+        chord: [174.61, 220.0, 261.63], // F3, A3, C4
+        description: 'Draw any rough sketch in a sunlit 3D artist\'s studio and watch another intelligence mix Kubelka-Munk pigments on a walnut palette and paint an interpretation brushstroke by brushstroke.',
+        tags: ['EXHIBITION 005', 'MIND & INTELLIGENCE', 'WET PAINT']
+    },
+    {
         id: 'scientific-atlas',
         edition: 'KNOWLEDGE LAYER',
         name: 'Scientific Atlas',

@@ -250,6 +250,29 @@ const nodes = DESTINATIONS.map(dest => {
         const orbit = new T.Mesh(new T.TorusGeometry(3.9, 0.05, 8, 64), beaconMat)
         orbit.rotation.x = Math.PI / 2.6
         core.add(lattice, seed, orbit)
+    } else if (dest.id === 'the-second-hand') {
+        // Stretched linen canvas plane framed in warm beechwood/ochre with orbiting pigment spheres
+        const canvasPlane = new T.Mesh(
+            new T.BoxGeometry(3.2, 4.0, 0.14),
+            new T.MeshStandardMaterial({ color: 0xf4f1ea, emissive: 0x3b2c1a, emissiveIntensity: 0.45, roughness: 0.72, metalness: 0.08 })
+        )
+        const frame = new T.Mesh(
+            new T.BoxGeometry(3.55, 4.35, 0.08),
+            new T.MeshStandardMaterial({ color: 0xd49a5a, emissive: 0x4d3114, emissiveIntensity: 0.55, roughness: 0.35, metalness: 0.55, wireframe: true })
+        )
+        const paletteRing = new T.Mesh(new T.TorusGeometry(3.7, 0.06, 8, 56), beaconMat)
+        paletteRing.rotation.x = Math.PI / 2.4
+        const pigmentColors = [0xd49a5a, 0x2b4d8c, 0xc7da58]
+        pigmentColors.forEach((hex, i) => {
+            const ang = (i / pigmentColors.length) * Math.PI * 2
+            const orb = new T.Mesh(
+                new T.SphereGeometry(0.42, 16, 12),
+                new T.MeshStandardMaterial({ color: hex, emissive: hex, emissiveIntensity: 0.45, roughness: 0.25, metalness: 0.3 })
+            )
+            orb.position.set(Math.cos(ang) * 3.7, Math.sin(ang) * 0.9, Math.sin(ang) * 3.7)
+            core.add(orb)
+        })
+        core.add(canvasPlane, frame, paletteRing)
     } else if (dest.id === 'scientific-atlas') {
         const orb = new T.Mesh(
             new T.IcosahedronGeometry(2.4, 2),
