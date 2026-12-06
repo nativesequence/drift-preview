@@ -439,6 +439,166 @@ button, a { touch-action: manipulation; }
   transform: scaleX(0);
 }
 
+.mini-btn.subtle {
+  border-color: rgba(241, 238, 231, 0.24);
+  background: rgba(241, 238, 231, 0.08);
+  color: var(--fg);
+}
+
+.mini-btn.subtle:hover {
+  border-color: rgba(199, 218, 88, 0.65);
+  background: rgba(199, 218, 88, 0.2);
+  color: var(--signal);
+}
+
+.arrival-pill {
+  border-color: rgba(199, 218, 88, 0.62);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+
+.capture-bar {
+  border-color: rgba(217, 161, 102, 0.52);
+  padding: 7px 10px;
+  gap: 6px;
+}
+
+/* Daily Seeded Meridian Route HUD (top-center on desktop, bottom-center on mobile) */
+.daily-hud {
+  position: fixed;
+  top: calc(max(16px, env(safe-area-inset-top)) + 60px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px 8px 15px;
+  border-radius: 16px;
+  background: rgba(17, 17, 15, 0.84);
+  border: 1px solid rgba(199, 218, 88, 0.5);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  font: 10px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.12em;
+  color: var(--fg);
+  max-width: min(92vw, 430px);
+  white-space: nowrap;
+}
+
+.daily-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.daily-meta span {
+  font-size: 9px;
+  color: var(--muted);
+}
+
+.daily-times {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+}
+
+.daily-times strong {
+  font-size: 14px;
+  color: var(--fg);
+  letter-spacing: 0.08em;
+}
+
+.daily-times em {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.daily-times em.ahead { color: var(--signal); }
+.daily-times em.behind { color: #ff8469; }
+
+/* Tier-2 Recording Pulse Indicator */
+.rec-pill {
+  position: fixed;
+  top: calc(max(16px, env(safe-area-inset-top)) + 16px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(17, 17, 15, 0.88);
+  border: 1px solid rgba(255, 88, 88, 0.72);
+  color: #ffd7d7;
+  font: 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.14em;
+  cursor: pointer;
+}
+
+.rec-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff4d4d;
+  box-shadow: 0 0 10px #ff4d4d;
+  animation: recBlink 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes recBlink {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
+}
+
+/* Tier-3 Clean Cinema Mode (honest mobile/iOS Safari screen-record fallback) */
+.cinema-hint {
+  position: fixed;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  z-index: 28;
+  padding: 7px 13px;
+  border-radius: 999px;
+  background: rgba(17, 17, 15, 0.78);
+  border: 1px solid rgba(241, 238, 231, 0.22);
+  color: rgba(241, 238, 231, 0.82);
+  font: 9.5px/1.1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.14em;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+
+.cinema-hint.show { opacity: 1; }
+
+.cinema-guides {
+  position: fixed;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.cinema-frame-916 {
+  height: min(92vh, calc(100vw * 16 / 9));
+  aspect-ratio: 9 / 16;
+  border: 1px dashed rgba(241, 238, 231, 0.28);
+  border-radius: 14px;
+  box-shadow: 0 0 0 9999px rgba(5, 7, 10, 0.24);
+}
+
+body.cinema-mode.cinema-guide-916 .cinema-guides { opacity: 1; }
+
+body.cinema-mode > :not(#space):not(#shroud):not(#cinemaHint):not(#cinemaGuides):not(#recIndicator) {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
 /* Subtle diegetic glass canopy rim active only in Cockpit / First-Person camera mode */
 #canopyRim {
   position: fixed;
@@ -1030,9 +1190,12 @@ body > :not(#space):not(#shroud) {
   .flow-hud { min-width: 96px; padding: 5px 8px 6px; font-size: 8.5px; }
   .cam-pill, .overdrive-pill { font-size: 8.5px; padding: 5px 8px; letter-spacing: 0.09em; }
   .stage-pill { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 60px); font-size: 8.5px; padding: 6px 8px 6px 11px; gap: 7px; }
+  .daily-hud { top: auto; bottom: calc(max(18px, env(safe-area-inset-bottom)) + 60px); padding: 6px 8px 6px 11px; gap: 8px; }
+  .daily-times strong { font-size: 12px; }
   .mini-btn { font-size: 8.5px; padding: 5px 9px; }
   .sling-track { width: 72px; }
   .target strong { font-size: 14px; }
+  #toast { top: calc(max(16px, env(safe-area-inset-top)) + 132px); max-width: calc(100vw - 24px); }
   .hide-sm { display: none !important; }
   .wall-popover { right: 10px; left: 10px; width: auto; }
   .wall-popover dl div { grid-template-columns: 1fr; gap: 2px; }

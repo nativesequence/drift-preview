@@ -35,6 +35,9 @@ import { CAMERA_MODES, ChaseCamera } from './camera.js'
 import { SpatialHud } from './hud.js'
 import { FlightPreferences, SENSITIVITY_PRESETS } from './haptics.js'
 import { MelodyRecorder } from './melody.js'
+import { CaptureController, shareOrCopyUrl } from './capture.js'
+import { DailyRouteSystem, formatRouteTime, formatSplitDelta } from './daily.js'
+import { GhostRecorder, GhostRacer, decodeGhost } from './ghost.js'
 import {
     createMonolithSystem,
     createHarpSystem,
@@ -52,6 +55,20 @@ const interactBtn = $('interactBtn')
 const melodyHud = $('melodyHud')
 const melodyNotesEl = $('melodyNotes')
 const melodyReplayBtn = $('melodyReplayBtn')
+const melodyShareBtn = $('melodyShareBtn')
+const dailyHud = $('dailyHud')
+const dailyLabelEl = $('dailyLabel')
+const dailyTimerEl = $('dailyTimer')
+const dailyDeltaEl = $('dailyDelta')
+const dailyAbortBtn = $('dailyAbortBtn')
+const arrivalPrompt = $('arrivalPrompt')
+const arrivalTextEl = $('arrivalText')
+const arrivalActionBtn = $('arrivalActionBtn')
+const arrivalDismissBtn = $('arrivalDismissBtn')
+const photoCaptureBar = $('photoCaptureBar')
+const quickSnapBtn = $('quickSnapBtn')
+const quickCaptureBtn = $('quickCaptureBtn')
+const quickCinemaBtn = $('quickCinemaBtn')
 const slingHud = $('slingHud')
 const slingFillEl = $('slingFill')
 const slingPctEl = $('slingPct')
@@ -448,8 +465,14 @@ function updateMelodyHud(st) {
     if (!melodyHud) return
     const show = st.ready && !panel.open && !ascending
     melodyHud.hidden = !show
-    if (melodyNotesEl) melodyNotesEl.textContent = st.replaying ? 'PLAYING SKY MELODY' : `♪ ${st.count} NOTES · ${st.label}`
-    if (melodyReplayBtn) melodyReplayBtn.textContent = st.replaying ? 'STOP' : 'REPLAY'
+    if (melodyNotesEl) {
+        if (st.replaying) {
+            melodyNotesEl.textContent = st.duetPlucks > 0 ? `♪ HARP DUET · ${st.duetPlucks} HARMONIES` : '♪ PLAYING SKY MELODY · FLY TO DUET'
+        } else {
+            melodyNotesEl.textContent = `♪ ${st.count} NOTES · ${st.label}`
+        }
+    }
+    if (melodyReplayBtn) melodyReplayBtn.textContent = st.replaying ? 'STOP' : (st.fromUrl ? 'PLAY & DUET' : 'REPLAY')
 }
 
 const melody = new MelodyRecorder({ onChange: updateMelodyHud })
@@ -524,10 +547,14 @@ const prism = createPrismSystem(T, scene, {
 })
 
 // ---------------------------------------------------------------------------
-// LANDMARK 5 (SOUTHEAST): SIGNAL FORGE CITADEL - Honest Personal Local Echo Hearth
+// LANDMARK 5 (SOUTHEAST): SIGNAL FORGE CITADEL - Honest Local Hearth / Verified Global Relay
 // ---------------------------------------------------------------------------
 const LOCAL_FORGE_KEY = 'tu-drift-local-echoes-v2'
 let localEchoes = 0
+let globalForgeCount = null
+let globalForgeLive = false
+let forgeBeamFlare = 0
+let sharedSky = null
 try {
     const saved = parseInt(localStorage.getItem(LOCAL_FORGE_KEY) || '', 10)
     if (!Number.isNaN(saved) && saved >= 0) localEchoes = saved
@@ -555,17 +582,19 @@ forgeCanvas.width = 512; forgeCanvas.height = 176
 const forgeCtx = forgeCanvas.getContext('2d')
 const forgeTex = new T.CanvasTexture(forgeCanvas); forgeTex.colorSpace = T.SRGBColorSpace
 function redrawForgeSign() {
+    const isLive = globalForgeLive && typeof globalForgeCount === 'number'
+    const shownCount = isLive ? globalForgeCount : localEchoes
     forgeCtx.clearRect(0, 0, 512, 176)
     forgeCtx.fillStyle = 'rgba(8, 12, 20, 0.9)'
-    forgeCtx.strokeStyle = 'rgba(230, 168, 104, 0.8)'
+    forgeCtx.strokeStyle = isLive ? 'rgba(199, 218, 88, 0.85)' : 'rgba(230, 168, 104, 0.8)'
     forgeCtx.lineWidth = 4
     forgeCtx.beginPath(); forgeCtx.roundRect(10, 10, 492, 156, 22); forgeCtx.fill(); forgeCtx.stroke()
-    forgeCtx.fillStyle = '#e6a868'; forgeCtx.font = '600 20px ui-monospace, monospace'; forgeCtx.textAlign = 'center'
-    forgeCtx.fillText('SIGNAL FORGE · LOCAL ECHOES', 256, 48)
+    forgeCtx.fillStyle = isLive ? '#c7da58' : '#e6a868'; forgeCtx.font = '600 20px ui-monospace, monospace'; forgeCtx.textAlign = 'center'
+    forgeCtx.fillText(isLive ? 'SIGNAL FORGE · GLOBAL ECHOES' : 'SIGNAL FORGE · LOCAL ECHOES', 256, 48)
     forgeCtx.fillStyle = '#f1eee7'; forgeCtx.font = '700 56px ui-monospace, monospace'
-    forgeCtx.fillText(localEchoes.toLocaleString(), 256, 112)
+    forgeCtx.fillText(shownCount.toLocaleString(), 256, 112)
     forgeCtx.fillStyle = 'rgba(241, 238, 231, 0.62)'; forgeCtx.font = '500 14px ui-monospace, monospace'
-    forgeCtx.fillText('PERSONAL HEARTH · LOCAL STORAGE', 256, 146)
+    forgeCtx.fillText(isLive ? 'SHARED SKY · VERIFIED RELAY' : 'PERSONAL HEARTH · LOCAL STORAGE', 256, 146)
     forgeTex.needsUpdate = true
 }
 redrawForgeSign()
@@ -573,16 +602,26 @@ const forgeSign = new T.Mesh(new T.PlaneGeometry(22, 7.5), new T.MeshBasicMateri
 forgeSign.position.y = 20.5
 forgeGroup.add(forgeSign)
 
+function triggerForgeShockwave({ color = 0xffd166, radius = 26, count = 38, intensity = 0.85 } = {}) {
+    forgeBeamFlare = 1.0
+    spawnExplosion(FORGE_POS.clone().add(new T.Vector3(0, 12, 0)), { color, radius, count, impulse: 28, intensity })
+}
+
 function igniteForge() {
     localEchoes++
     try { localStorage.setItem(LOCAL_FORGE_KEY, String(localEchoes)) } catch {}
-    redrawForgeSign()
     bumpFlow(1, 75)
     achievements.unlock('forge_ignite')
     audio.chime(659.25, 0.9, 0.16)
     prefs.slipstream()
-    spawnExplosion(FORGE_POS.clone().add(new T.Vector3(0, 12, 0)), { color: 0xffd166, radius: 22, count: 36, impulse: 28, intensity: 0.8 })
-    showToast(`LOCAL ECHO FORGED · #${localEchoes.toLocaleString()}`)
+    triggerForgeShockwave()
+    const sentLive = sharedSky ? sharedSky.sendForgeEcho() : false
+    redrawForgeSign()
+    if (sentLive) {
+        showToast('SIGNAL FORGE · TRANSMITTING GLOBAL ECHO')
+    } else {
+        showToast(`LOCAL ECHO FORGED · #${localEchoes.toLocaleString()}`)
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -795,18 +834,136 @@ scene.add(pilot)
 const contrails = createContrails(T, scene, { maxPts: 32 })
 contrails.reset(pilot)
 
+let sessionPeakSpeed = 32
+let lastSharedGhostUrl = ''
+let incomingGhost = null
+let activeArrival = null // { kind: 'ghost'|'melody'|'daily', text, actionLabel, onAction }
+
 function applyActiveTrim() {
     const skin = achievements.currentSkin()
     craft.userData.applyTrim(skin)
     contrails.setColors(skin.trailL, skin.trailR)
+    if (sharedSky) sharedSky.setTrim(skin.hex)
 }
 applyActiveTrim()
 
-const sharedSky = new SharedSky(T, scene, {
+let tuOrbit = null
+sharedSky = new SharedSky(T, scene, {
+    sector: 'meridian',
+    trimHex: achievements.currentSkin().hex,
     onCount: ({ pilots, live }) => {
         const el = $('skyStatus')
-        if (!el) return
-        el.innerHTML = `<span class="dot ${live ? 'live' : ''}"></span>${pilots} ${pilots === 1 ? 'PILOT' : 'PILOTS'}`
+        if (el) el.innerHTML = `<span class="dot ${live ? 'live' : ''}"></span>${pilots} ${pilots === 1 ? 'PILOT' : 'PILOTS'}`
+        if (tuOrbit && typeof tuOrbit.reportPresence === 'function') {
+            tuOrbit.reportPresence({ pilots, live })
+        }
+    },
+    onForgeSync: ({ count, live }) => {
+        globalForgeLive = Boolean(live)
+        if (typeof count === 'number') globalForgeCount = count
+        redrawForgeSign()
+    },
+    onForgeEcho: ({ count, isSelf }) => {
+        globalForgeLive = true
+        globalForgeCount = count
+        redrawForgeSign()
+        if (isSelf) {
+            showToast(`GLOBAL ECHO FORGED · #${count.toLocaleString()}`)
+        } else {
+            triggerForgeShockwave({ color: 0xffe082, radius: 34, count: 44, intensity: 0.92 })
+            audio.forgeGlobalEcho()
+            showToast(`SHARED SKY · GLOBAL ECHO #${count.toLocaleString()} IGNITED`)
+        }
+    }
+})
+
+// ---------------------------------------------------------------------------
+// Phase 3: Daily Seeded Route, Asynchronous Ghost Racing & Capture Ladder
+// ---------------------------------------------------------------------------
+const ghostRecorder = new GhostRecorder()
+const ghostRacer = new GhostRacer(T, scene)
+let freeGhostActive = false
+
+function buildGhostShareUrl(code, seedStr = null) {
+    if (!code) return ''
+    const u = new URL(location.origin + location.pathname)
+    if (seedStr) u.searchParams.set('seed', seedStr)
+    u.searchParams.set('ghost', code)
+    return u.toString()
+}
+
+const dailyRoute = new DailyRouteSystem(T, scene, {
+    anchors: { DRIFT_POS, HARP_POS, SINGULARITY_POS, PRISM_POS, FORGE_POS, ARENA_POS },
+    obsidianMat,
+    onGatePass: ({ gateIdx, totalGates, label, pos, splitTime, isFinish }) => {
+        kinematics.addExternalBoost(52, 185)
+        bumpFlow(1, 180, false)
+        audio.gatePass(gateIdx, isFinish)
+        prefs.slipstream()
+        chaseCam.addShake(isFinish ? 0.6 : 0.36, 1.5)
+        spawnSparks(pos, isFinish ? 0xffe082 : 0xc7da58, isFinish ? 36 : 22, 20, 74, 0.55)
+        const splitDelta = ghostRacer.recordGateSplit(gateIdx, splitTime)
+        const deltaTxt = splitDelta != null ? ` · ${formatSplitDelta(splitDelta)}` : ''
+        if (!isFinish) {
+            showToast(`${label} · ${gateIdx + 1}/${totalGates}${deltaTxt}`)
+        }
+    },
+    onFinish: result => {
+        const ghostCode = ghostRecorder.finish({
+            finishSec: result.timeSec,
+            gateSplits: result.gateSplits,
+            finalPos: pilot.position,
+            yaw: kinematics.yaw,
+            pitch: kinematics.pitch
+        })
+        const racedGhost = ghostRacer.active ? ghostRacer.ghost : null
+        const ghostDelta = racedGhost ? result.timeSec - racedGhost.finishSec : null
+        ghostRacer.stop()
+        const { improved, best } = dailyRoute.saveBest(result.seed, {
+            timeSec: result.timeSec,
+            peakSpeed: result.peakSpeed,
+            ghostCode,
+            gateSplits: result.gateSplits
+        })
+        lastSharedGhostUrl = buildGhostShareUrl(ghostCode, result.seed)
+        audio.overdriveAwaken()
+        prefs.overdrive()
+        showToast(`DAILY ROUTE COMPLETE · ${formatRouteTime(result.timeSec)}${improved ? ' · NEW PB' : ''}`)
+        openDailyFinishModal({ result, ghostCode, improved, best, ghostDelta, racedGhost })
+    },
+    onStateChange: () => updateDailyHud()
+})
+
+const capture = new CaptureController({
+    canvas,
+    audio,
+    chaseCam,
+    surface: 'drift',
+    onToast: showToast,
+    getMeta: () => {
+        const lm = LANDMARKS[selected]
+        const mel = melody.getStatus()
+        const best = dailyRoute.getBest()
+        const curSpeed = chaseCam.isPhotoMode() ? 0 : Math.round(Math.max(kinematics.speed, kinematics.velocity.length()))
+        const deepPath = mel.ready
+            ? `/exhibitions/drift/?melody=${mel.code}`
+            : dailyRoute.active || best
+                ? `/exhibitions/drift/?seed=${dailyRoute.seed}`
+                : '/exhibitions/drift/'
+        return {
+            title: 'DRIFT MONOLITH',
+            kicker: 'EXHIBITION 002 · MERIDIAN FRONTIER',
+            location: dailyRoute.active ? `DAILY ROUTE · ${dailyRoute.seed}` : lm.name,
+            speed: curSpeed,
+            peakSpeed: Math.round(sessionPeakSpeed),
+            flow: flowLevel,
+            dailySeed: dailyRoute.active || dailyRoute.lastResult ? dailyRoute.seed : null,
+            dailyTime: dailyRoute.lastResult ? formatRouteTime(dailyRoute.lastResult.timeSec) : null,
+            melodyLabel: mel.ready ? mel.label : null,
+            trim: achievements.currentSkin().name,
+            overdrive: overdriveActive,
+            deepPath
+        }
     }
 })
 
@@ -916,13 +1073,368 @@ function toggleMelodyReplay() {
         return
     }
     ensureAudioUnlocked()
+    dismissArrival()
     if (melody.startReplay()) {
-        showToast(`REPLAYING SKY MELODY · ${melody.getLabel()}`)
+        showToast(melody.fromUrl ? `PLAYING SKY MELODY · FLY THROUGH STRINGS TO DUET` : `REPLAYING SKY MELODY · ${melody.getLabel()}`)
     } else {
         showToast('PLUCK 4 HARP STRINGS TO CAPTURE A MELODY')
     }
 }
 if (melodyReplayBtn) melodyReplayBtn.onclick = toggleMelodyReplay
+
+async function shareMelodyLink() {
+    const url = melody.getShareUrl()
+    if (!url) {
+        showToast('PLUCK 4 HARP STRINGS TO SHARE A MELODY')
+        return
+    }
+    const res = await shareOrCopyUrl({
+        url,
+        title: 'DRIFT MONOLITH - Sky Melody',
+        text: `Play & duet with this Chromatic Harp melody (${melody.getLabel()}) in Things Unimagined.`
+    })
+    if (res.ok) showToast(res.method === 'share' ? 'SKY MELODY SHARED' : 'SKY MELODY LINK COPIED')
+}
+if (melodyShareBtn) melodyShareBtn.onclick = shareMelodyLink
+
+function updateDailyHud() {
+    if (!dailyHud) return
+    const show = dailyRoute.active && !panel.open && !ascending && !chaseCam.isPhotoMode()
+    dailyHud.hidden = !show
+    if (!show) return
+    const st = dailyRoute.getStatus()
+    if (dailyLabelEl) {
+        dailyLabelEl.textContent = `DAILY ${st.seed} · GATE ${Math.min(st.currentGate + 1, st.totalGates)}/${st.totalGates}`
+    }
+    if (dailyTimerEl) dailyTimerEl.textContent = formatRouteTime(st.elapsed)
+    if (dailyDeltaEl) {
+        if (ghostRacer.active) {
+            const curGate = dailyRoute.getCurrentGate()
+            const dGate = curGate ? pilot.position.distanceTo(curGate.pos) : 0
+            const delta = ghostRacer.computeLiveSplitDelta({
+                myGateIdx: st.currentGate,
+                myDistToGate: dGate,
+                myElapsed: st.elapsed,
+                gates: dailyRoute.circuit.gates
+            })
+            if (delta != null) {
+                dailyDeltaEl.hidden = false
+                dailyDeltaEl.textContent = `${formatSplitDelta(delta)} ${delta <= 0 ? 'AHEAD' : 'BEHIND'}`
+                dailyDeltaEl.classList.toggle('ahead', delta <= 0)
+                dailyDeltaEl.classList.toggle('behind', delta > 0)
+            } else {
+                dailyDeltaEl.hidden = true
+            }
+        } else {
+            dailyDeltaEl.hidden = true
+        }
+    }
+}
+
+function showArrivalPrompt({ kind, text, actionLabel, onAction }) {
+    activeArrival = { kind, text, actionLabel, onAction }
+    if (!arrivalPrompt) return
+    if (arrivalTextEl) arrivalTextEl.textContent = text
+    if (arrivalActionBtn) arrivalActionBtn.textContent = actionLabel
+    arrivalPrompt.hidden = false
+}
+
+function dismissArrival() {
+    activeArrival = null
+    if (arrivalPrompt) arrivalPrompt.hidden = true
+    melody.clearArrival()
+}
+if (arrivalActionBtn) arrivalActionBtn.onclick = () => { if (activeArrival?.onAction) activeArrival.onAction() }
+if (arrivalDismissBtn) arrivalDismissBtn.onclick = dismissArrival
+
+function startDailyRoute({ seed = null, ghostCode = null } = {}) {
+    dismissArrival()
+    ensureAudioUnlocked()
+    auto = false
+    freeGhostActive = false
+    capture.setSlowMo(false)
+    if (panel.open) panel.close()
+
+    const circuit = dailyRoute.start(pilot, kinematics, chaseCam, contrails, { seed })
+    ghostRecorder.start({
+        trimId: achievements.currentSkin().id,
+        dailySeed: circuit.seed,
+        pos: pilot.position,
+        yaw: kinematics.yaw,
+        pitch: kinematics.pitch
+    })
+
+    // Load racing ghost: explicit arg -> incoming URL ghost (matching seed) -> local PB ghost
+    let raceCode = ghostCode
+    if (!raceCode && incomingGhost && (!incomingGhost.dailySeed || incomingGhost.dailySeed === circuit.seed)) {
+        raceCode = incomingGhost
+    }
+    if (!raceCode) {
+        const best = dailyRoute.getBest(circuit.seed)
+        if (best?.ghostCode) raceCode = best.ghostCode
+    }
+    if (raceCode && ghostRacer.load(raceCode)) {
+        ghostRacer.startPlayback({ loop: false })
+        showToast(`DAILY ${circuit.seed} · RACING GHOST (${formatRouteTime(ghostRacer.ghost.finishSec)})`)
+    } else {
+        ghostRacer.stop()
+        showToast(`DAILY ROUTE ${circuit.seed} · 6 GATES · GO`)
+    }
+    updateDailyHud()
+}
+
+function abortDailyRoute() {
+    dailyRoute.abort()
+    ghostRecorder.abort()
+    ghostRacer.stop()
+    updateDailyHud()
+    showToast('DAILY ROUTE EXITED')
+}
+if (dailyAbortBtn) dailyAbortBtn.onclick = abortDailyRoute
+
+function startFreeGhostPlayback(ghostObj) {
+    if (!ghostObj || !ghostRacer.load(ghostObj)) return
+    dismissArrival()
+    ensureAudioUnlocked()
+    auto = false
+    if (panel.open) panel.close()
+    const s0 = ghostObj.samples[0]
+    pilot.position.set(s0.x, s0.y, s0.z + 8)
+    kinematics.yaw = s0.yaw
+    kinematics.pitch = s0.pitch
+    kinematics.speed = 64
+    pilot.rotation.set(s0.pitch, s0.yaw, 0, 'YXZ')
+    kinematics.forward.set(0, 0, -1).applyQuaternion(pilot.quaternion)
+    kinematics.velocity.copy(kinematics.forward).multiplyScalar(64)
+    chaseCam.initialized = false
+    contrails.reset(pilot)
+    ghostRacer.startPlayback({ loop: true })
+    showToast(`SPECTRAL GHOST ACTIVE · ${ghostObj.trimName.toUpperCase()}`)
+}
+
+function toggleFreeGhostRecord() {
+    if (dailyRoute.active) {
+        showToast('GHOST ALREADY RECORDING FOR DAILY ROUTE')
+        return
+    }
+    if (freeGhostActive) {
+        freeGhostActive = false
+        const code = ghostRecorder.finish({ finalPos: pilot.position, yaw: kinematics.yaw, pitch: kinematics.pitch })
+        if (code) {
+            lastSharedGhostUrl = buildGhostShareUrl(code, null)
+            ghostRacer.load(code)
+            showToast('GHOST RECORDED · READY TO SHARE OR RACE')
+        }
+        return
+    }
+    freeGhostActive = true
+    ghostRecorder.start({
+        trimId: achievements.currentSkin().id,
+        dailySeed: null,
+        pos: pilot.position,
+        yaw: kinematics.yaw,
+        pitch: kinematics.pitch
+    })
+    showToast('RECORDING 45S GHOST FLIGHT · OPEN CAPTURE TO FINISH')
+}
+
+async function shareGhostLink(code, seedStr = null) {
+    const url = buildGhostShareUrl(code, seedStr)
+    if (!url) return
+    lastSharedGhostUrl = url
+    const res = await shareOrCopyUrl({
+        url,
+        title: seedStr ? `DRIFT MONOLITH - Daily Route ${seedStr}` : 'DRIFT MONOLITH - Ghost Flight',
+        text: seedStr
+            ? `Race my ghost on today's DRIFT MONOLITH Daily Route (${seedStr}) in Things Unimagined.`
+            : 'Fly alongside my spectral Ghost trail in DRIFT MONOLITH at Things Unimagined.'
+    })
+    if (res.ok) showToast(res.method === 'share' ? 'GHOST CHALLENGE SHARED' : 'GHOST CHALLENGE LINK COPIED')
+}
+
+function openDailyFinishModal({ result, ghostCode, improved, best, ghostDelta, racedGhost }) {
+    release()
+    $('panelEyebrow').textContent = `DAILY MERIDIAN ROUTE · ${result.seed}${improved ? ' · NEW PERSONAL BEST' : ''}`
+    $('panelTitle').textContent = `Finished in ${formatRouteTime(result.timeSec)}`
+    const body = $('panelBody')
+    body.replaceChildren()
+
+    const summary = document.createElement('p')
+    summary.className = 'panel-desc'
+    const deltaNote = ghostDelta != null && racedGhost
+        ? ` Ghost split: ${formatSplitDelta(ghostDelta)} (${ghostDelta <= 0 ? 'ahead of' : 'behind'} ${formatRouteTime(racedGhost.finishSec)}).`
+        : ''
+    summary.textContent = `Peak speed ${Math.round(result.peakSpeed)} m/s. Personal best for ${result.seed}: ${best ? formatRouteTime(best.timeSec) : formatRouteTime(result.timeSec)}.${deltaNote}`
+    body.append(summary)
+
+    if (ghostCode) {
+        const shareRow = document.createElement('button')
+        shareRow.className = 'row'
+        shareRow.innerHTML = `<small>PLAYABLE DEEP LINK · ZERO SERVER NEEDED</small><span class="row-title">Share Ghost Challenge</span><span class="row-badge">COPY LINK -></span>`
+        shareRow.onclick = () => shareGhostLink(ghostCode, result.seed)
+        body.append(shareRow)
+    }
+
+    const cardRow = document.createElement('button')
+    cardRow.className = 'row'
+    cardRow.innerHTML = `<small>TIER 1 PNG POSTCARD · ${capture.aspect}</small><span class="row-title">Save Flight Postcard</span><span class="row-badge">SAVE PNG</span>`
+    cardRow.onclick = () => {
+        panel.close()
+        capture.capturePostcard({
+            extraMeta: {
+                dailySeed: result.seed,
+                dailyTime: formatRouteTime(result.timeSec),
+                location: `DAILY ROUTE · ${result.seed}`
+            }
+        })
+    }
+    body.append(cardRow)
+
+    const retryRow = document.createElement('button')
+    retryRow.className = 'row'
+    retryRow.innerHTML = `<small>ASYNCHRONOUS SPECTRAL REPLAY</small><span class="row-title">Race Your Ghost Again</span><span class="row-badge">RACE -></span>`
+    retryRow.onclick = () => startDailyRoute({ seed: result.seed, ghostCode })
+    body.append(retryRow)
+
+    const doneRow = document.createElement('button')
+    doneRow.className = 'row'
+    doneRow.innerHTML = `<small>MERIDIAN FRONTIER</small><span class="row-title">Continue Free Flight</span><span class="row-badge">RESUME</span>`
+    doneRow.onclick = () => panel.close()
+    body.append(doneRow)
+
+    if (!panel.open) panel.showModal()
+}
+
+function openCaptureModal() {
+    release()
+    const st = capture.getStatus()
+    $('panelEyebrow').textContent = 'CAPTURE LADDER · DRIFT DIRECTOR (KEY K)'
+    $('panelTitle').textContent = 'Capture & Share'
+    const body = $('panelBody')
+    body.replaceChildren()
+
+    const box = document.createElement('div')
+    box.className = 'settings-block'
+
+    const aspLbl = document.createElement('small')
+    aspLbl.textContent = 'POSTCARD & CINEMA ASPECT'
+    const aspRow = document.createElement('div')
+    aspRow.className = 'skin-grid'
+    for (const asp of ['16:9', '9:16']) {
+        const b = document.createElement('button')
+        b.type = 'button'
+        b.className = 'skin-chip' + (st.aspect === asp ? ' active' : '')
+        b.textContent = asp === '16:9' ? '16:9 Landscape' : '9:16 Vertical'
+        b.onclick = () => { capture.setAspect(asp); openCaptureModal() }
+        aspRow.append(b)
+    }
+
+    const dirLbl = document.createElement('small')
+    dirLbl.textContent = 'DRIFT DIRECTOR PRESETS'
+    const dirRow = document.createElement('div')
+    dirRow.className = 'skin-grid'
+
+    const slowBtn = document.createElement('button')
+    slowBtn.type = 'button'
+    slowBtn.className = 'skin-chip' + (st.slowMo ? ' active' : '')
+    slowBtn.textContent = `Slow-Mo 0.45x: ${st.slowMo ? 'On' : 'Off'}`
+    slowBtn.onclick = () => {
+        if (dailyRoute.active) { showToast('SLOW-MO PAUSED DURING DAILY ROUTE'); return }
+        const on = capture.toggleSlowMo()
+        showToast(`DIRECTOR SLOW-MO · ${on ? '0.45X' : '1.0X'}`)
+        openCaptureModal()
+    }
+
+    const framBtn = document.createElement('button')
+    framBtn.type = 'button'
+    framBtn.className = 'skin-chip' + (st.directorFraming ? ' active' : '')
+    framBtn.textContent = `Director Dolly: ${st.directorFraming ? 'On' : 'Off'}`
+    framBtn.onclick = () => {
+        const on = capture.toggleDirectorFraming()
+        showToast(`DIRECTOR FRAMING · ${on ? 'ON' : 'OFF'}`)
+        openCaptureModal()
+    }
+
+    const photoBtn = document.createElement('button')
+    photoBtn.type = 'button'
+    photoBtn.className = 'skin-chip' + (chaseCam.isPhotoMode() ? ' active' : '')
+    photoBtn.textContent = chaseCam.isPhotoMode() ? 'Exit Photo Orbit' : 'Photo Orbit Cam'
+    photoBtn.onclick = () => {
+        selectCameraMode(chaseCam.isPhotoMode() ? 'chase' : 'photo', true)
+        openCaptureModal()
+    }
+    dirRow.append(slowBtn, framBtn, photoBtn)
+    box.append(aspLbl, aspRow, dirLbl, dirRow)
+    body.append(box)
+
+    // Tier 1: PNG Flight Postcard
+    const snapRow = document.createElement('button')
+    snapRow.className = 'row'
+    snapRow.innerHTML = `<small>TIER 1 · 100% CROSS-BROWSER PNG · APERTURE STAMP</small><span class="row-title">Save Flight Postcard (${st.aspect})</span><span class="row-badge">SNAP PNG</span>`
+    snapRow.onclick = () => {
+        panel.close()
+        capture.capturePostcard({ aspect: capture.aspect })
+    }
+    body.append(snapRow)
+
+    // Tier 2: 8-second MediaRecorder clip
+    const clipRow = document.createElement('button')
+    clipRow.className = 'row'
+    if (st.clipSupported) {
+        clipRow.innerHTML = `<small>TIER 2 · MEDIARECORDER + SPATIAL AUDIO TAP</small><span class="row-title">${st.recording ? 'Stop Recording Clip' : 'Record 8s Flight Clip'}</span><span class="row-badge">${st.recording ? 'STOP ●' : 'REC 8S'}</span>`
+        clipRow.onclick = () => {
+            panel.close()
+            if (capture.recording) capture.stopClip()
+            else capture.startClip(8)
+        }
+    } else {
+        clipRow.innerHTML = '<small>TIER 2 · UNSUPPORTED IN THIS BROWSER</small><span class="row-title" style="opacity:.6">Use Clean Cinema Mode for Native Screen Record</span><span class="row-badge">TIER 3 ↓</span>'
+        clipRow.onclick = () => {
+            panel.close()
+            capture.setCinemaMode(true, { guides916: capture.aspect === '9:16' })
+        }
+    }
+    body.append(clipRow)
+
+    // Tier 3: Clean Cinema Mode fallback
+    const cinRow = document.createElement('button')
+    cinRow.className = 'row'
+    cinRow.innerHTML = `<small>TIER 3 · ZERO-HUD SCREEN-RECORD MODE · KEY H</small><span class="row-title">${st.cinemaMode ? 'Exit Clean Cinema Mode' : `Enter Clean Cinema Mode${st.aspect === '9:16' ? ' (9:16 Guides)' : ''}`}</span><span class="row-badge">${st.cinemaMode ? 'EXIT' : 'CINEMA'}</span>`
+    cinRow.onclick = () => {
+        panel.close()
+        capture.setCinemaMode(!capture.cinemaMode, { guides916: capture.aspect === '9:16' })
+    }
+    body.append(cinRow)
+
+    // Free-flight Ghost capture / share
+    const ghostRow = document.createElement('button')
+    ghostRow.className = 'row'
+    if (freeGhostActive) {
+        ghostRow.innerHTML = `<small>RECORDING SPECTRAL TRAIL · ${ghostRecorder.elapsed.toFixed(1)}S / 45S</small><span class="row-title">Finish & Encode Ghost Flight</span><span class="row-badge">FINISH</span>`
+        ghostRow.onclick = () => { toggleFreeGhostRecord(); openCaptureModal() }
+    } else if (ghostRecorder.lastCode) {
+        ghostRow.innerHTML = `<small>LAST RECORDED GHOST · ${formatRouteTime(ghostRecorder.lastFinishSec)}</small><span class="row-title">Share Ghost Flight Link</span><span class="row-badge">SHARE -></span>`
+        ghostRow.onclick = () => shareGhostLink(ghostRecorder.lastCode, ghostRecorder.dailySeed)
+    } else {
+        ghostRow.innerHTML = '<small>ASYNCHRONOUS GHOST CODEC · UP TO 45S</small><span class="row-title">Record Free-Flight Ghost Trail</span><span class="row-badge">RECORD</span>'
+        ghostRow.onclick = () => { panel.close(); toggleFreeGhostRecord() }
+    }
+    body.append(ghostRow)
+
+    if (melody.hasPhrase()) {
+        const melShareRow = document.createElement('button')
+        melShareRow.className = 'row'
+        melShareRow.innerHTML = `<small>CHROMATIC HARP · ?melody=${melody.getCode()}</small><span class="row-title">Share Sky Melody Deep Link</span><span class="row-badge">SHARE ♪</span>`
+        melShareRow.onclick = () => shareMelodyLink()
+        body.append(melShareRow)
+    }
+
+    if (!panel.open) panel.showModal()
+}
+
+if (quickSnapBtn) quickSnapBtn.onclick = () => capture.capturePostcard({ aspect: capture.aspect })
+if (quickCaptureBtn) quickCaptureBtn.onclick = openCaptureModal
+if (quickCinemaBtn) quickCinemaBtn.onclick = () => capture.setCinemaMode(true, { guides916: capture.aspect === '9:16' })
 
 let boost = false, driftHeld = false, firingHeld = false, auto = false, ascending = false
 let selected = 0, time = 0, last = 0
@@ -935,8 +1447,8 @@ const tmpDesired = new T.Vector3()
 const tmpLook = new T.Vector3()
 
 $('instructions').textContent = isMobile
-    ? 'Drag to steer · Hold DRIFT to slide & snap-boost · Tap CAM to switch view'
-    : 'C / Ctrl: Drift · Space: Fire · E: Missile · R: Reassemble Monolith · V: Camera'
+    ? 'Drag to steer · Hold DRIFT to slide · Tap CAM for Photo & Postcards'
+    : 'C / Ctrl: Drift · Space: Fire · E: Missile · R: Reform · V: Camera · K: Capture · H: Cinema'
 setTimeout(() => { $('instructions').hidden = true }, 6500)
 
 if (new URLSearchParams(location.search).get('entry') === 'descent') {
@@ -945,6 +1457,66 @@ if (new URLSearchParams(location.search).get('entry') === 'descent') {
     setTimeout(() => shroud.classList.remove('ascending'), 850)
 }
 updateMelodyHud(melody.getStatus())
+
+// Handle incoming playable deep links (?ghost=, ?melody=, ?seed=)
+;(function initDeepLinks() {
+    const params = new URLSearchParams(location.search)
+    const ghostParam = params.get('ghost')
+    if (ghostParam) {
+        const decoded = decodeGhost(ghostParam)
+        if (decoded) {
+            incomingGhost = decoded
+            if (decoded.isDaily && decoded.dailySeed) {
+                dailyRoute.setSeed(decoded.dailySeed)
+                showArrivalPrompt({
+                    kind: 'ghost',
+                    text: `GHOST CHALLENGE · ${decoded.dailySeed} · ${formatRouteTime(decoded.finishSec)}`,
+                    actionLabel: 'RACE GHOST',
+                    onAction: () => startDailyRoute({ seed: decoded.dailySeed, ghostCode: decoded })
+                })
+                return
+            }
+            showArrivalPrompt({
+                kind: 'ghost',
+                text: `SPECTRAL GHOST · ${formatRouteTime(decoded.finishSec)} · ${decoded.trimName.toUpperCase()}`,
+                actionLabel: 'FLY WITH GHOST',
+                onAction: () => startFreeGhostPlayback(decoded)
+            })
+            return
+        }
+    }
+
+    if (melody.arrivalPending) {
+        // Position the visitor gracefully facing the Chromatic Harp so the incoming melody is immediate
+        selected = 1
+        pilot.position.set(HARP_POS.x + 28, HARP_POS.y + 4, HARP_POS.z + 78)
+        const toHarp = HARP_POS.clone().sub(pilot.position).normalize()
+        kinematics.yaw = Math.atan2(-toHarp.x, -toHarp.z)
+        kinematics.pitch = Math.asin(T.MathUtils.clamp(toHarp.y, -0.8, 0.8))
+        kinematics.speed = 24
+        pilot.rotation.set(kinematics.pitch, kinematics.yaw, 0, 'YXZ')
+        kinematics.forward.set(0, 0, -1).applyQuaternion(pilot.quaternion)
+        kinematics.velocity.copy(kinematics.forward).multiplyScalar(24)
+        chaseCam.initialized = false
+        contrails.reset(pilot)
+        showArrivalPrompt({
+            kind: 'melody',
+            text: `SKY MELODY RECEIVED · ${melody.getLabel()}`,
+            actionLabel: 'PLAY & DUET',
+            onAction: () => toggleMelodyReplay()
+        })
+        return
+    }
+
+    if (dailyRoute.seedFromUrl) {
+        showArrivalPrompt({
+            kind: 'daily',
+            text: `DAILY ROUTE · ${dailyRoute.seed} · 6 GATES`,
+            actionLabel: 'START ROUTE',
+            onAction: () => startDailyRoute({ seed: dailyRoute.seed })
+        })
+    }
+})()
 
 function beginAscent() {
     if (ascending) return
@@ -1044,8 +1616,19 @@ $('gyroBtn').onclick = async () => {
     } catch { showToast('GYROSCOPE UNAVAILABLE') }
 }
 
+// Capture-phase Escape so Cinema Mode exits cleanly before homepage embed portal Escape handler
+window.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && capture.cinemaMode && !panel.open) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        capture.setCinemaMode(false)
+    }
+}, true)
+
 window.onkeydown = e => {
     if (panel.open || ascending) return
+    if (e.code === 'KeyH') { e.preventDefault(); capture.toggleCinemaMode(); return }
+    if (e.code === 'KeyK') { e.preventDefault(); openCaptureModal(); return }
     if (e.code === 'KeyV') { e.preventDefault(); selectCameraMode(null, true); return }
     if (e.code === 'KeyR') { e.preventDefault(); ensureAudioUnlocked(); monolith.startReassembly({ auto: false }); return }
     if (e.code === 'KeyP') { e.preventDefault(); toggleMelodyReplay(); return }
@@ -1122,11 +1705,23 @@ function appendControlsSettings(container, refreshFn) {
 function openSectorModal() {
     release()
     const pb = achievements.getFlowBest()
+    const dailySt = dailyRoute.getStatus()
     $('panelEyebrow').textContent = `MERIDIAN FRONTIER · FLOW PB x${pb.mult}${overdriveActive ? ' · OVERDRIVE ACTIVE' : ''}`
     $('panelTitle').textContent = `Sector Map · Score ${combatScore.toLocaleString()}`
     const body = $('panelBody')
     body.replaceChildren()
     appendControlsSettings(body, openSectorModal)
+
+    const dailyRow = document.createElement('button'); dailyRow.className = 'row'
+    const pbLabel = dailySt.bestTime != null ? `PB ${formatRouteTime(dailySt.bestTime)}` : '6 GATES'
+    dailyRow.innerHTML = `<small>DAILY SEEDED ROUTE · ${dailySt.seed} · ZERO STREAKS</small><span class="row-title">${dailySt.active ? 'Restart Daily Meridian Route' : 'Fly Today\'s Daily Route'}</span><span class="row-badge">${pbLabel}</span>`
+    dailyRow.onclick = () => startDailyRoute({ seed: dailySt.seed })
+    body.append(dailyRow)
+
+    const capRow = document.createElement('button'); capRow.className = 'row'
+    capRow.innerHTML = `<small>POSTCARD PNG · 8S CLIP · CINEMA MODE · GHOST (KEY K)</small><span class="row-title">Capture & Share Studio</span><span class="row-badge">OPEN -></span>`
+    capRow.onclick = () => openCaptureModal()
+    body.append(capRow)
 
     LANDMARKS.forEach((lm, i) => {
         const el = document.createElement('button'); el.className = 'row'
@@ -1141,7 +1736,7 @@ function openSectorModal() {
 
     if (melody.hasPhrase()) {
         const melRow = document.createElement('button'); melRow.className = 'row'
-        melRow.innerHTML = `<small>CHROMATIC HARP · ?melody=${melody.getCode()}</small><span class="row-title">Replay Captured Sky Melody</span><span class="row-badge">PLAY ♪</span>`
+        melRow.innerHTML = `<small>CHROMATIC HARP · ?melody=${melody.getCode()}</small><span class="row-title">Replay & Share Sky Melody</span><span class="row-badge">PLAY ♪</span>`
         melRow.onclick = () => { panel.close(); toggleMelodyReplay() }
         body.append(melRow)
     }
@@ -1207,7 +1802,8 @@ resize()
 // Main Open-Frontier Simulation Loop
 // ---------------------------------------------------------------------------
 function frame(ms) {
-    const dt = Math.min((ms - last) / 1000, 0.055)
+    const rawDt = Math.min((ms - last) / 1000, 0.055)
+    const dt = rawDt * capture.getTimeScale(dailyRoute.active)
     last = ms; time += dt
 
     const target = LANDMARKS[selected]
@@ -1376,6 +1972,10 @@ function frame(ms) {
 
     // Landmark 5: Signal Forge Citadel
     forgeCore.rotation.y += dt * 1.1; forgeRing.rotation.z += dt * 0.45
+    if (forgeBeamFlare > 0) {
+        forgeBeamFlare = Math.max(0, forgeBeamFlare - rawDt * 0.65)
+        forgeBeam.material.opacity = 0.14 + forgeBeamFlare * 0.56
+    }
     forgeSign.lookAt(camera.position)
     interactBtn.hidden = pilot.position.distanceTo(FORGE_POS) > 58 || ascending || panel.open || photoMode
 
@@ -1504,6 +2104,7 @@ function frame(ms) {
     shardMesh.instanceMatrix.needsUpdate = true
 
     const liveSpeed = Math.max(flight.speed, kinematics.velocity.length())
+    if (!photoMode && liveSpeed > sessionPeakSpeed) sessionPeakSpeed = liveSpeed
     const streakLen = 0.3 + Math.min(1.6, liveSpeed / 210) * 7.2
     streakMat.opacity = photoMode ? 0.08 : T.MathUtils.clamp(liveSpeed / 160, 0.05, 0.56)
     for (let i = 0; i < STREAK_COUNT; i++) {
@@ -1516,10 +2117,28 @@ function frame(ms) {
     }
     streaks.instanceMatrix.needsUpdate = true
 
+    // Phase 3: Daily Seeded Route & Asynchronous Ghost Updates
+    const simPaused = panel.open || photoMode || ascending
+    if (dailyRoute.active) {
+        dailyRoute.update(dt, time, pilot.position, liveSpeed, { paused: simPaused })
+    }
+    if ((dailyRoute.active || freeGhostActive) && !simPaused) {
+        const capped = ghostRecorder.update(dt, pilot.position, kinematics.yaw, kinematics.pitch)
+        if (capped && freeGhostActive) {
+            freeGhostActive = false
+            lastSharedGhostUrl = buildGhostShareUrl(ghostRecorder.lastCode, null)
+            showToast('45S GHOST RECORDED · PRESS K TO SHARE')
+        }
+    }
+    if (ghostRacer.active) {
+        ghostRacer.update(dt, time, { paused: simPaused })
+    }
+    updateDailyHud()
+
     sharedSky.update(dt, time, pilot.position)
     sky.position.copy(pilot.position)
 
-    chaseCam.update(dt, pilot, {
+    chaseCam.update(photoMode ? rawDt : dt, pilot, {
         craft,
         active: true,
         speed: liveSpeed,
@@ -1533,23 +2152,28 @@ function frame(ms) {
         photoSteerY: photoMode ? y : 0
     })
 
-    // Active lock target + 3D diegetic HUD brackets & waypoint chevrons
+    // Active lock target + 3D diegetic HUD brackets & waypoint chevrons (tracks next Daily gate while racing)
+    const activeGate = dailyRoute.getCurrentGate()
+    const wpPos = activeGate ? activeGate.pos : target.p
+    const wpDist = activeGate ? pilot.position.distanceTo(activeGate.pos) : dist
+    const wpAccent = activeGate ? '#c7da58' : target.accent
+
     currentLockTarget = photoMode ? null : findNearestLockTarget()
     spatialHud.update({
         camera,
-        waypointPos: target.p,
-        waypointDist: dist,
-        waypointAccent: target.accent,
+        waypointPos: wpPos,
+        waypointDist: wpDist,
+        waypointAccent: wpAccent,
         lockTarget: currentLockTarget,
         pilotPos: pilot.position,
         driftActive: flight.driftActive,
         driftCharge: flight.driftCharge,
         snapFlash: kinematics.snapFlash,
-        hidden: ascending || panel.open || photoMode,
+        hidden: ascending || panel.open || photoMode || capture.cinemaMode,
         nowMs: ms
     })
 
-    // Diegetic Slingshot Overdrive & Prism Overdrive HUD indicators
+    // Diegetic Slingshot Overdrive, Prism Overdrive, Melody & Photo Capture HUD indicators
     if (slingHud) {
         const showSling = singState.inWell && !panel.open && !ascending && !photoMode
         slingHud.hidden = !showSling
@@ -1564,16 +2188,28 @@ function frame(ms) {
         overdrivePill.hidden = rem <= 0
         if (rem > 0) overdrivePill.textContent = `✦ OVERDRIVE · ${Math.ceil(rem)}S`
     }
+    if (photoCaptureBar) {
+        photoCaptureBar.hidden = !photoMode || panel.open || ascending || capture.cinemaMode
+    }
     if (melodyHud) {
-        melodyHud.hidden = !melody.hasPhrase() || panel.open || ascending || singState.inWell || !interactBtn.hidden
+        const blockedByOther = !interactBtn.hidden || (arrivalPrompt && !arrivalPrompt.hidden) || dailyRoute.active || photoMode || singState.inWell
+        melodyHud.hidden = !melody.hasPhrase() || panel.open || ascending || blockedByOther
     }
 
-    $('targetEdition').textContent = target.edition
-    $('targetName').textContent = target.name
-    $('range').textContent = Math.round(dist) + ' m' + (photoMode ? ' · PHOTO' : auto ? ' · AUTOPILOT' : flight.driftActive ? ' · DRIFT' : '')
+    if (activeGate) {
+        $('targetEdition').textContent = `DAILY · ${dailyRoute.seed}`
+        $('targetName').textContent = activeGate.label
+        $('range').textContent = Math.round(wpDist) + ' m' + (flight.driftActive ? ' · DRIFT' : '')
+    } else {
+        $('targetEdition').textContent = target.edition
+        $('targetName').textContent = target.name
+        $('range').textContent = Math.round(dist) + ' m' + (photoMode ? ' · PHOTO' : auto ? ' · AUTOPILOT' : flight.driftActive ? ' · DRIFT' : '')
+    }
     $('speed').textContent = Math.round(photoMode ? 0 : liveSpeed)
 
     renderer.render(scene, camera)
+    // Tier 1 Flight Postcard synchronous same-tick capture (must run immediately after renderer.render)
+    capture.onPostRender()
     requestAnimationFrame(frame)
 }
 
@@ -1599,8 +2235,39 @@ if (new URLSearchParams(location.search).get('debug') === '1') {
         reassembleMonolith: () => monolith.startReassembly({ auto: false }),
         pluckHarp: idx => harp.pluckString(harp.strings[idx], { pilotPos: pilot.position, rightVec: kinematics.right }),
         replayMelody: () => toggleMelodyReplay(),
+        getMelodyShareUrl: () => melody.getShareUrl(),
         alignAllMirrors: () => prism.mirrorSats.forEach(s => prism.alignMirror(s)),
         setCamera: id => selectCameraMode(id, true),
+        setTrim(id) {
+            const skin = SKINS.find(s => s.id === id)
+            if (!skin) return false
+            achievements.skinId = skin.id
+            craft.userData.applyTrim(skin)
+            contrails.setColors(skin.trailL, skin.trailR)
+            if (sharedSky) sharedSky.setTrim(skin.hex)
+            return true
+        },
+        igniteForge: () => igniteForge(),
+        startDailyRoute: (seed = null) => startDailyRoute({ seed }),
+        abortDailyRoute: () => abortDailyRoute(),
+        passCurrentGate() {
+            const g = dailyRoute.getCurrentGate()
+            if (!g) return false
+            // Move pilot cleanly through the current gate while recording realistic intermediate samples
+            const dir = g.lookAt.clone().sub(g.pos).normalize()
+            pilot.position.copy(g.pos)
+            kinematics.yaw = Math.atan2(-dir.x, -dir.z)
+            kinematics.pitch = Math.asin(T.MathUtils.clamp(dir.y, -0.8, 0.8))
+            kinematics.speed = 160
+            pilot.rotation.set(kinematics.pitch, kinematics.yaw, 0, 'YXZ')
+            kinematics.forward.set(0, 0, -1).applyQuaternion(pilot.quaternion)
+            kinematics.velocity.copy(kinematics.forward).multiplyScalar(160)
+            return true
+        },
+        triggerArrivalAction: () => { if (activeArrival?.onAction) activeArrival.onAction() },
+        capturePostcard: (aspect = '16:9') => capture.capturePostcard({ aspect, share: false, download: false }),
+        setCinemaMode: (on, opts) => capture.setCinemaMode(on, opts),
+        openCaptureModal: () => openCaptureModal(),
         getState: () => ({
             speed: chaseCam.isPhotoMode() ? 0 : Math.round(Math.max(kinematics.speed, kinematics.velocity.length())),
             pos: pilot.position.toArray().map(v => +v.toFixed(1)),
@@ -1613,13 +2280,32 @@ if (new URLSearchParams(location.search).get('debug') === '1') {
             overdriveU: +overdriveU.value.toFixed(2),
             flowLevel,
             combatScore,
-            sensitivity: prefs.sensitivityId
+            sensitivity: prefs.sensitivityId,
+            capture: capture.getStatus(),
+            daily: dailyRoute.getStatus(),
+            ghost: {
+                active: ghostRacer.active,
+                elapsed: +ghostRacer.elapsed.toFixed(2),
+                pos: ghostRacer.group ? ghostRacer.group.position.toArray().map(v => +v.toFixed(1)) : null,
+                finishSec: ghostRacer.ghost ? ghostRacer.ghost.finishSec : null,
+                trimId: ghostRacer.ghost ? ghostRacer.ghost.trimId : null,
+                lastCodeLen: ghostRecorder.lastCode ? ghostRecorder.lastCode.length : 0,
+                lastShareUrl: lastSharedGhostUrl
+            },
+            arrival: activeArrival ? { kind: activeArrival.kind, text: activeArrival.text, actionLabel: activeArrival.actionLabel } : null,
+            forge: {
+                localEchoes,
+                globalForgeCount,
+                globalForgeLive,
+                beamFlare: +forgeBeamFlare.toFixed(2)
+            },
+            presence: sharedSky.getStatus()
         })
     }
 }
 
 // Embed API (same as the Atlas's; DRIFT MONOLITH is always launched, so launch requests are ignored)
-const tuOrbit = installEmbedAPI({ page: 'drift', audio, $ })
+tuOrbit = installEmbedAPI({ page: 'drift', audio, $ })
 
 renderer.init().then(() => {
     const backendName = renderer.backend?.constructor?.name || 'WebGPU'

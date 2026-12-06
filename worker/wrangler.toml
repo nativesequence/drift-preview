@@ -1,0 +1,20 @@
+name = "drift-shared-sky"
+main = "src/index.js"
+compatibility_date = "2026-12-04"
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
+
+[[durable_objects.bindings]]
+name = "SHARED_SKY"
+class_name = "SharedSkyRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SharedSkyRoom"]
+
+[vars]
+ALLOWED_ORIGINS = "https://thingsunimagined.com,https://www.thingsunimagined.com,https://nativesequence.github.io,http://127.0.0.1:4173,http://localhost:4173,http://localhost:8000"

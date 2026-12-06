@@ -2,19 +2,24 @@
 // Used in both Orbital Atlas (flight/main.js) and DRIFT MONOLITH (flight/meridian.js).
 export function createShip(T, options = {}) {
     const spectral = Boolean(options.spectral)
+    const accentHex = options.accentHex ?? 0x8be8ff
     const ship = new T.Group()
 
+    const spectralHullCol = new T.Color(accentHex)
+    const spectralTintCol = new T.Color(accentHex).lerp(new T.Color(0xffffff), 0.42)
+    const spectralWarmCol = new T.Color(accentHex).lerp(new T.Color(0xf4c892), 0.45)
+
     const hull = spectral
-        ? new T.MeshBasicMaterial({ color: 0x8be8ff, transparent: true, opacity: 0.32, wireframe: false, depthWrite: false })
+        ? new T.MeshBasicMaterial({ color: spectralHullCol, transparent: true, opacity: 0.34, wireframe: false, depthWrite: false })
         : new T.MeshStandardMaterial({ color: 0x161b26, metalness: 0.72, roughness: 0.28, flatShading: true })
     const titanium = spectral
-        ? new T.MeshBasicMaterial({ color: 0xbff5ff, transparent: true, opacity: 0.45, depthWrite: false })
+        ? new T.MeshBasicMaterial({ color: spectralTintCol, transparent: true, opacity: 0.48, depthWrite: false })
         : new T.MeshStandardMaterial({ color: 0x3b4558, metalness: 0.82, roughness: 0.26 })
     const trim = spectral
-        ? new T.MeshBasicMaterial({ color: 0xf4c892, transparent: true, opacity: 0.65, depthWrite: false })
+        ? new T.MeshBasicMaterial({ color: spectralWarmCol, transparent: true, opacity: 0.72, depthWrite: false })
         : new T.MeshStandardMaterial({ color: 0xd9a166, metalness: 0.75, roughness: 0.25 })
     const canopyMat = spectral
-        ? new T.MeshBasicMaterial({ color: 0xdcfbff, transparent: true, opacity: 0.5, depthWrite: false })
+        ? new T.MeshBasicMaterial({ color: spectralTintCol, transparent: true, opacity: 0.55, depthWrite: false })
         : new T.MeshStandardMaterial({ color: 0x10293e, emissive: 0x174566, emissiveIntensity: 0.55, metalness: 0.9, roughness: 0.1 })
 
     function addMesh(geometry, material, x = 0, y = 0, z = 0) {
@@ -187,6 +192,20 @@ export function createShip(T, options = {}) {
             strobes[0].material.color.setHex(skin.trailL)
             strobes[1].material.color.setHex(skin.trailR)
         }
+    }
+
+    ship.userData.setSpectralTint = hex => {
+        if (!spectral || hex == null) return
+        const c = new T.Color(hex)
+        hull.color.copy(c)
+        titanium.color.copy(c).lerp(whiteColor, 0.42)
+        trim.color.copy(c).lerp(new T.Color(0xf4c892), 0.45)
+        canopyMat.color.copy(c).lerp(whiteColor, 0.42)
+        basePlasma.copy(c)
+        innerTint.copy(c).lerp(whiteColor, 0.55)
+        for (const f of haloFlames) f.material.color.copy(basePlasma)
+        for (const f of coreFlames) f.material.color.copy(innerTint)
+        for (const cNode of nozzleCores) cNode.material.color.copy(innerTint)
     }
 
     ship.userData.thrust = (power, time, flare = 0) => {

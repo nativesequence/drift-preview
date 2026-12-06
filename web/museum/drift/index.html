@@ -55,8 +55,8 @@
           <p class="wall-summary">DRIFT MONOLITH is Exhibition 002 at Things Unimagined: an imagined zero-gravity space sanctuary set in Meridian Frontier. Visitors pilot freely among six monumental orbital landmarks, thread Slipstream Boost Rings, build Flow Resonance through decoupled zero-G drift and near-misses, ignite a personal Signal Forge hearth and ascend directly back into the Orbital Atlas.</p>
           <dl>
             <div><dt>Accession</dt><dd>tu-002 · Preview (Meridian edition)</dd></div>
-            <div><dt>Epistemic</dt><dd>Imagined architecture and flight mechanics; computed real-time 6-DOF kinematics, Flow Resonance and procedural spatial audio. Signal Forge echoes are stored locally until the global relay connects.</dd></div>
-            <div><dt>Features</dt><dd>Ceramic-and-brass shattering DRIFT Monolith with gravitational reassembly (R), Chromatic Harp TSL resonant strings with melody capture and replay (P), gravitationally lensed Singularity Slingshot (340+ m/s), Prism Observatory 60s Sector Resonance Overdrive, 4 camera views (V), Flow Resonance (x1-x8) and cross-museum vessel trims.</dd></div>
+            <div><dt>Epistemic</dt><dd>Imagined architecture and flight mechanics; computed real-time 6-DOF kinematics, Flow Resonance, Daily Seeded Routes and procedural spatial audio. Signal Forge echoes are stored locally offline and verified globally when connected to a Shared Sky relay.</dd></div>
+            <div><dt>Features</dt><dd>Ceramic-and-brass shattering DRIFT Monolith with gravitational reassembly (R), Chromatic Harp TSL strings with shareable ?melody= duets (P), gravitationally lensed Singularity Slingshot (340+ m/s), Prism Observatory 60s Resonance Overdrive, Daily Seeded Meridian Routes (?seed=) with asynchronous Ghost racing (?ghost=), Capture &amp; Share studio (K: PNG Postcards, 8s clips, Director mode, Clean Cinema H) and 4 camera views (V).</dd></div>
             <div><dt>Renderer</dt><dd>WebGPU with TSL shaders and automatic WebGL2 fallback.</dd></div>
           </dl>
           <div class="wall-links">
@@ -82,6 +82,17 @@
     <strong id="targetName">DRIFT MONOLITH</strong>
     <span id="range">52 m</span>
   </aside>
+
+  <div id="dailyHud" class="daily-hud" role="region" aria-label="Daily Route Telemetry" hidden>
+    <div class="daily-meta">
+      <span id="dailyLabel">DAILY ROUTE · GATE 1/6</span>
+      <div class="daily-times">
+        <strong id="dailyTimer">00:00.00</strong>
+        <em id="dailyDelta" hidden></em>
+      </div>
+    </div>
+    <button id="dailyAbortBtn" class="mini-btn subtle" type="button" title="Exit Daily Route">EXIT</button>
+  </div>
 
   <div class="telemetry-right">
     <div class="sky-status">SCORE · <strong id="scoreVal" style="color:#c7da58">0</strong></div>
@@ -112,9 +123,20 @@
   <div id="toast" role="status" aria-live="polite"></div>
   <div id="achBanner" role="status" aria-live="polite"></div>
   <div id="instructions"></div>
+  <div id="arrivalPrompt" class="stage-pill arrival-pill" role="region" aria-live="polite" hidden>
+    <span id="arrivalText">PLAYABLE INVITATION</span>
+    <button id="arrivalActionBtn" class="mini-btn" type="button">LAUNCH</button>
+    <button id="arrivalDismissBtn" class="mini-btn subtle" type="button" aria-label="Dismiss">×</button>
+  </div>
   <div id="melodyHud" class="stage-pill" role="region" aria-label="Captured Sky Melody" hidden>
     <span id="melodyNotes">♪ 4 NOTES</span>
     <button id="melodyReplayBtn" class="mini-btn" type="button" title="Replay Chromatic Harp sky melody (P)">REPLAY</button>
+    <button id="melodyShareBtn" class="mini-btn subtle" type="button" title="Copy or share ?melody= deep link">SHARE</button>
+  </div>
+  <div id="photoCaptureBar" class="stage-pill capture-bar" role="region" aria-label="Photo Capture Controls" hidden>
+    <button id="quickSnapBtn" class="mini-btn" type="button" title="Save Flight Postcard PNG (K)">POSTCARD</button>
+    <button id="quickCaptureBtn" class="mini-btn subtle" type="button" title="Open Capture & Director studio (K)">STUDIO (K)</button>
+    <button id="quickCinemaBtn" class="mini-btn subtle" type="button" title="Toggle Clean Cinema Mode (H)">CINEMA (H)</button>
   </div>
   <div id="slingHud" class="stage-pill sling-pill" aria-live="polite" hidden>
     <span id="slingPct">GRAVITY WELL</span>

@@ -32,6 +32,7 @@ import { CAMERA_MODES, ChaseCamera } from './camera.js'
 import { SpatialHud } from './hud.js'
 import { ACHIEVEMENTS, PASSPORT_STATIONS, SKINS, AchievementStore } from './achievements.js'
 import { FlightPreferences, SENSITIVITY_PRESETS } from './haptics.js'
+import { CaptureController } from './capture.js'
 
 const $ = id => document.getElementById(id)
 const canvas = $('space')
@@ -40,6 +41,10 @@ const shroud = $('shroud')
 const toastEl = $('toast')
 const achBanner = $('achBanner')
 const camBtn = $('camBtn')
+const photoCaptureBar = $('photoCaptureBar')
+const quickSnapBtn = $('quickSnapBtn')
+const quickCaptureBtn = $('quickCaptureBtn')
+const quickCinemaBtn = $('quickCinemaBtn')
 const isStandalone = document.documentElement.dataset.standalone === '1'
 const DESCENT_URL = '/exhibitions/drift/?entry=descent'
 
@@ -538,10 +543,15 @@ function updatePassportBtn() {
     if (el) el.textContent = `✦ ${achievements.passport.size}/${PASSPORT_STATIONS.length}`
 }
 
+let sessionPeakSpeed = 0
+let sharedSky = null
+let tuOrbit = null
+
 function applyActiveTrim() {
     const skin = achievements.currentSkin()
     craft.userData.applyTrim(skin)
     contrails.setColors(skin.trailL, skin.trailR)
+    if (sharedSky) sharedSky.setTrim(skin.hex)
 }
 
 const achievements = new AchievementStore({
@@ -558,16 +568,20 @@ const achievements = new AchievementStore({
 applyActiveTrim()
 updatePassportBtn()
 
-const sharedSky = new SharedSky(T, scene, {
+sharedSky = new SharedSky(T, scene, {
+    sector: 'orbit',
+    trimHex: achievements.currentSkin().hex,
     onCount: ({ pilots, live }) => {
         const el = $('skyStatus')
-        if (!el) return
-        el.innerHTML = `<span class="dot ${live ? 'live' : ''}"></span>${pilots} ${pilots === 1 ? 'PILOT' : 'PILOTS'}`
+        if (el) el.innerHTML = `<span class="dot ${live ? 'live' : ''}"></span>${pilots} ${pilots === 1 ? 'PILOT' : 'PILOTS'}`
+        if (tuOrbit && typeof tuOrbit.reportPresence === 'function') {
+            tuOrbit.reportPresence({ pilots, live })
+        }
     }
 })
 
 // ---------------------------------------------------------------------------
-// 6. Shared Flight Kinematics, Multi-Mode Camera, Spatial HUD & Controls
+// 6. Shared Flight Kinematics, Multi-Mode Camera, Spatial HUD & Capture Ladder
 // ---------------------------------------------------------------------------
 const kinematics = new FlightKinematics(T, {
     cruiseSpeed: 16,
@@ -634,12 +648,34 @@ let gyroX = 0
 let gyroY = 0
 let gyroBaseBeta = null
 
+const capture = new CaptureController({
+    canvas,
+    audio,
+    chaseCam,
+    surface: 'orbit',
+    onToast: showToast,
+    getMeta: () => {
+        const st = nodes[selected]
+        const curSpeed = chaseCam.isPhotoMode() ? 0 : Math.round(Math.max(kinematics.speed, kinematics.velocity.length()))
+        return {
+            title: 'ORBITAL ATLAS',
+            kicker: 'ORBITAL ATLAS · SPATIAL FLIGHT MODE',
+            location: `${st.edition} · ${st.name}`,
+            speed: curSpeed,
+            peakSpeed: Math.round(sessionPeakSpeed),
+            passport: `${achievements.passport.size}/${PASSPORT_STATIONS.length}`,
+            trim: achievements.currentSkin().name,
+            deepPath: '/orbit/'
+        }
+    }
+})
+
 const keys = new Set()
 const offset = new T.Vector3()
 
 $('instructions').textContent = isMobile
-    ? 'Drag to steer · Hold DRIFT to slide & snap-boost · Tap CAM to switch view'
-    : 'Drag or WASD / Arrows to steer · C / Ctrl: Drift · Shift: Warp · V: Camera'
+    ? 'Drag to steer · Hold DRIFT to slide · Tap CAM for Photo & Postcards'
+    : 'Drag or WASD / Arrows to steer · C / Ctrl: Drift · Shift: Warp · V: Camera · K: Capture · H: Cinema'
 
 function launch() {
     if (active) return
@@ -775,8 +811,26 @@ $('gyroBtn').onclick = async () => {
     }
 }
 
+window.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && capture.cinemaMode && !panel.open) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        capture.setCinemaMode(false)
+    }
+}, true)
+
 window.onkeydown = e => {
     if (panel.open || descending) return
+    if (e.code === 'KeyH') {
+        e.preventDefault()
+        capture.toggleCinemaMode()
+        return
+    }
+    if (e.code === 'KeyK') {
+        e.preventDefault()
+        openCaptureModal()
+        return
+    }
     if (e.code === 'KeyV') {
         e.preventDefault()
         selectCameraMode(null, true)
@@ -962,9 +1016,121 @@ function openPassportModal() {
 }
 if ($('achBtn')) $('achBtn').onclick = openPassportModal
 
+function openCaptureModal() {
+    const st = capture.getStatus()
+    openPanel('Capture & Share', 'CAPTURE LADDER · DRIFT DIRECTOR (KEY K)')
+    const body = $('panelBody')
+
+    const box = document.createElement('div')
+    box.className = 'settings-block'
+
+    const aspLbl = document.createElement('small')
+    aspLbl.textContent = 'POSTCARD & CINEMA ASPECT'
+    const aspRow = document.createElement('div')
+    aspRow.className = 'skin-grid'
+    for (const asp of ['16:9', '9:16']) {
+        const b = document.createElement('button')
+        b.type = 'button'
+        b.className = 'skin-chip' + (st.aspect === asp ? ' active' : '')
+        b.textContent = asp === '16:9' ? '16:9 Landscape' : '9:16 Vertical'
+        b.onclick = () => { capture.setAspect(asp); openCaptureModal() }
+        aspRow.append(b)
+    }
+
+    const dirLbl = document.createElement('small')
+    dirLbl.textContent = 'DRIFT DIRECTOR PRESETS'
+    const dirRow = document.createElement('div')
+    dirRow.className = 'skin-grid'
+
+    const slowBtn = document.createElement('button')
+    slowBtn.type = 'button'
+    slowBtn.className = 'skin-chip' + (st.slowMo ? ' active' : '')
+    slowBtn.textContent = `Slow-Mo 0.45x: ${st.slowMo ? 'On' : 'Off'}`
+    slowBtn.onclick = () => {
+        const on = capture.toggleSlowMo()
+        showToast(`DIRECTOR SLOW-MO · ${on ? '0.45X' : '1.0X'}`)
+        openCaptureModal()
+    }
+
+    const framBtn = document.createElement('button')
+    framBtn.type = 'button'
+    framBtn.className = 'skin-chip' + (st.directorFraming ? ' active' : '')
+    framBtn.textContent = `Director Dolly: ${st.directorFraming ? 'On' : 'Off'}`
+    framBtn.onclick = () => {
+        const on = capture.toggleDirectorFraming()
+        showToast(`DIRECTOR FRAMING · ${on ? 'ON' : 'OFF'}`)
+        openCaptureModal()
+    }
+
+    const photoBtn = document.createElement('button')
+    photoBtn.type = 'button'
+    photoBtn.className = 'skin-chip' + (chaseCam.isPhotoMode() ? ' active' : '')
+    photoBtn.textContent = chaseCam.isPhotoMode() ? 'Exit Photo Orbit' : 'Photo Orbit Cam'
+    photoBtn.onclick = () => {
+        selectCameraMode(chaseCam.isPhotoMode() ? 'chase' : 'photo', true)
+        openCaptureModal()
+    }
+    dirRow.append(slowBtn, framBtn, photoBtn)
+    box.append(aspLbl, aspRow, dirLbl, dirRow)
+    body.append(box)
+
+    addRow({
+        eyebrow: 'TIER 1 · 100% CROSS-BROWSER PNG · APERTURE STAMP',
+        title: `Save Flight Postcard (${st.aspect})`,
+        right: 'SNAP PNG',
+        onClick: () => {
+            panel.close()
+            capture.capturePostcard({ aspect: capture.aspect })
+        }
+    })
+
+    if (st.clipSupported) {
+        addRow({
+            eyebrow: 'TIER 2 · MEDIARECORDER + SPATIAL AUDIO TAP',
+            title: st.recording ? 'Stop Recording Clip' : 'Record 8s Flight Clip',
+            right: st.recording ? 'STOP ●' : 'REC 8S',
+            onClick: () => {
+                panel.close()
+                if (capture.recording) capture.stopClip()
+                else capture.startClip(8)
+            }
+        })
+    } else {
+        addRow({
+            eyebrow: 'TIER 2 · UNSUPPORTED IN THIS BROWSER',
+            title: 'Use Clean Cinema Mode for Native Screen Record',
+            right: 'TIER 3 ↓',
+            onClick: () => {
+                panel.close()
+                capture.setCinemaMode(true, { guides916: capture.aspect === '9:16' })
+            }
+        })
+    }
+
+    addRow({
+        eyebrow: 'TIER 3 · ZERO-HUD SCREEN-RECORD MODE · KEY H',
+        title: st.cinemaMode ? 'Exit Clean Cinema Mode' : `Enter Clean Cinema Mode${st.aspect === '9:16' ? ' (9:16 Guides)' : ''}`,
+        right: st.cinemaMode ? 'EXIT' : 'CINEMA',
+        onClick: () => {
+            panel.close()
+            capture.setCinemaMode(!capture.cinemaMode, { guides916: capture.aspect === '9:16' })
+        }
+    })
+}
+
+if (quickSnapBtn) quickSnapBtn.onclick = () => capture.capturePostcard({ aspect: capture.aspect })
+if (quickCaptureBtn) quickCaptureBtn.onclick = openCaptureModal
+if (quickCinemaBtn) quickCinemaBtn.onclick = () => capture.setCinemaMode(true, { guides916: capture.aspect === '9:16' })
+
 function openAtlasModal() {
     openPanel('Orbital Atlas', 'THINGS UNIMAGINED · FLIGHT MODE')
     appendControlsSettings($('panelBody'), openAtlasModal)
+    addRow({
+        eyebrow: 'POSTCARD PNG · 8S CLIP · CINEMA MODE (KEY K)',
+        title: 'Capture & Share Studio',
+        right: 'OPEN ->',
+        onClick: () => openCaptureModal()
+    })
     nodes.forEach((n, i) => {
         const d = Math.round(n.p.distanceTo(pilot.position))
         const stamped = achievements.hasPassport(n.id)
@@ -1045,7 +1211,8 @@ window.addEventListener('resize', resize)
 resize()
 
 function frame(ms) {
-    const dt = Math.min((ms - last) / 1000, 0.055)
+    const rawDt = Math.min((ms - last) / 1000, 0.055)
+    const dt = rawDt * capture.getTimeScale(false)
     last = ms
     time += dt
 
@@ -1100,6 +1267,8 @@ function frame(ms) {
             overrideSpeed: descending ? 135 : null,
             pauseLinear: photoMode
         })
+
+        if (!photoMode && flight.speed > sessionPeakSpeed) sessionPeakSpeed = flight.speed
 
         if (flight.snapTriggered) {
             audio.snapBoost(flight.snapCharge)
@@ -1205,7 +1374,7 @@ function frame(ms) {
 
     sky.position.copy(pilot.position)
 
-    chaseCam.update(dt, pilot, {
+    chaseCam.update(photoMode ? rawDt : dt, pilot, {
         craft,
         active,
         speed: flight.speed,
@@ -1239,9 +1408,13 @@ function frame(ms) {
         driftActive: flight.driftActive,
         driftCharge: flight.driftCharge,
         snapFlash: kinematics.snapFlash,
-        hidden: !active || descending || panel.open || photoMode,
+        hidden: !active || descending || panel.open || photoMode || capture.cinemaMode,
         nowMs: ms
     })
+
+    if (photoCaptureBar) {
+        photoCaptureBar.hidden = !photoMode || panel.open || descending || capture.cinemaMode
+    }
 
     $('targetEdition').textContent = target.edition
     $('targetName').textContent = target.name
@@ -1251,6 +1424,8 @@ function frame(ms) {
     $('dock').hidden = !active || descending || dist > 25 || photoMode
 
     renderer.render(scene, camera)
+    // Tier 1 Flight Postcard synchronous same-tick capture (must run immediately after renderer.render)
+    capture.onPostRender()
     requestAnimationFrame(frame)
 }
 
@@ -1272,11 +1447,16 @@ if (new URLSearchParams(location.search).get('debug') === '1') {
             return true
         },
         setCamera: id => selectCameraMode(id, true),
+        capturePostcard: (aspect = '16:9') => capture.capturePostcard({ aspect, share: false, download: false }),
+        setCinemaMode: (on, opts) => capture.setCinemaMode(on, opts),
+        openCaptureModal: () => openCaptureModal(),
         getState: () => ({
             cameraMode: chaseCam.mode,
             sensitivity: prefs.sensitivityId,
             haptics: prefs.hapticsEnabled,
-            selected: nodes[selected].id
+            selected: nodes[selected].id,
+            capture: capture.getStatus(),
+            presence: sharedSky.getStatus()
         })
     }
 }
@@ -1284,7 +1464,7 @@ if (new URLSearchParams(location.search).get('debug') === '1') {
 // ---------------------------------------------------------------------------
 // 8. Embed API: the museum homepage frames this page (public/museum/reel/orbit-portal.js)
 // ---------------------------------------------------------------------------
-const tuOrbit = installEmbedAPI({
+tuOrbit = installEmbedAPI({
     page: 'orbit',
     audio,
     $,

@@ -56,7 +56,7 @@
           <dl>
             <div><dt>Epistemic</dt><dd>Imagined spatial lobby linking measured, computed and live-data exhibitions.</dd></div>
             <div><dt>Portals</dt><dd>MOTE (000), FROM WITHIN (001), DRIFT MONOLITH (002), MENISCUS (003), THE LIVING ENCYCLOPEDIA (004), THE SECOND HAND (005) and Scientific Atlas.</dd></div>
-            <div><dt>Controls</dt><dd>Mouse or touch to steer, C / Ctrl or DRIFT to decouple and snap-boost, Shift / Warp to accelerate, V or CAM to cycle 4 camera views (Chase, Tight, Cockpit, Photo Orbit), Gyro and sensitivity/haptics on mobile, or open Atlas to jump directly.</dd></div>
+            <div><dt>Controls</dt><dd>Mouse or touch to steer, C / Ctrl or DRIFT to decouple and snap-boost, Shift / Warp to accelerate, V or CAM to cycle 4 camera views (Chase, Tight, Cockpit, Photo Orbit), K for Capture &amp; Share (PNG Postcards, 8s clips, Director mode), H for Clean Cinema Mode, Gyro and sensitivity/haptics on mobile, or open Atlas to jump directly.</dd></div>
             <div><dt>Plain text</dt><dd>Every exhibition is also reachable through the editorial catalogue without WebGPU or JavaScript.</dd></div>
           </dl>
           <div class="wall-links">
@@ -108,6 +108,11 @@
   <div id="achBanner" role="status" aria-live="polite"></div>
 
   <div id="instructions"></div>
+  <div id="photoCaptureBar" class="stage-pill capture-bar" role="region" aria-label="Photo Capture Controls" hidden>
+    <button id="quickSnapBtn" class="mini-btn" type="button" title="Save Flight Postcard PNG (K)">POSTCARD</button>
+    <button id="quickCaptureBtn" class="mini-btn subtle" type="button" title="Open Capture & Director studio (K)">STUDIO (K)</button>
+    <button id="quickCinemaBtn" class="mini-btn subtle" type="button" title="Toggle Clean Cinema Mode (H)">CINEMA (H)</button>
+  </div>
   <button id="launch" class="cta" type="button">ENTER ORBIT</button>
   <button id="dock" class="cta" type="button" hidden>Descend to DRIFT MONOLITH</button>
 

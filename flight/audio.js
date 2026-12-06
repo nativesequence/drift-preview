@@ -16,6 +16,7 @@ export class DriftAudio {
         this.padFilter = null
         this.noiseGain = null
         this.noiseFilter = null
+        this.mediaDest = null
     }
 
     init() {
@@ -481,5 +482,36 @@ export class DriftAudio {
         if (!this.enabled || !this.ctx || !this.master) return
         this.nearMiss(pan, 1.15)
         this.harpChord(523.25, pan, true)
+    }
+
+    // Daily Route gate clear harmonic progression
+    gatePass(gateIdx = 0, isFinish = false) {
+        if (!this.enabled || !this.ctx || !this.master) return
+        const freq = FLOW_SCALE[Math.max(0, Math.min(FLOW_SCALE.length - 1, gateIdx | 0))]
+        this.chime(freq, 0.72, 0.14)
+        if (isFinish) {
+            setTimeout(() => this.chime(freq * 1.25, 0.9, 0.12), 75)
+            setTimeout(() => this.chime(freq * 1.5, 1.15, 0.13), 155)
+        }
+    }
+
+    // Distant live Shared Sky Signal Forge global resonance chime
+    forgeGlobalEcho() {
+        if (!this.enabled || !this.ctx || !this.master) return
+        ;[329.63, 493.88, 659.25].forEach((f, i) => {
+            setTimeout(() => this.chime(f, 1.15, 0.11), i * 90)
+        })
+    }
+
+    // Tap master gain cleanly into a MediaStream for Tier-2 video clip recording
+    getCaptureStream() {
+        if (!this.enabled) return null
+        if (!this.ctx) this.init()
+        if (!this.ctx || !this.master || typeof this.ctx.createMediaStreamDestination !== 'function') return null
+        if (!this.mediaDest) {
+            this.mediaDest = this.ctx.createMediaStreamDestination()
+            this.master.connect(this.mediaDest)
+        }
+        return this.mediaDest.stream
     }
 }

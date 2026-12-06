@@ -29,15 +29,22 @@ export class ChaseCamera {
         this.shake = 0
         this.swayX = 0
 
-        // Photo Orbit inspection state
+        // Photo Orbit & DRIFT Director inspection state
         this.orbitYaw = 0.55
         this.orbitPitch = 0.24
         this.orbitDist = 11.5
+        this.directorMode = false
+        this._directorTime = 0
 
         this._offset = new T.Vector3()
         this._look = new T.Vector3()
         this._photoPos = new T.Vector3()
         this._applyDomClasses()
+    }
+
+    setDirectorMode(on) {
+        this.directorMode = Boolean(on)
+        return this.directorMode
     }
 
     get modeInfo() {
@@ -118,25 +125,30 @@ export class ChaseCamera {
         }
 
         const velNorm = Math.min(1.65, speed / Math.max(1, this.refWarpSpeed))
+        if (this.directorMode) this._directorTime += dt
 
         // Mode 4: Photo Orbit (pauses flight velocity in caller; orbits vessel smoothly for framing)
         if (this.mode === 'photo') {
             this.orbitYaw -= photoSteerX * dt * 1.45
             this.orbitPitch = T.MathUtils.clamp(this.orbitPitch + photoSteerY * dt * 1.1, -1.18, 1.18)
-            // Gentle slow studio drift when hands are off
+            // Gentle slow studio drift when hands are off (accelerated smooth sweeping dolly in Director Mode)
             if (Math.abs(photoSteerX) < 0.01 && Math.abs(photoSteerY) < 0.01) {
-                this.orbitYaw += dt * 0.14
+                this.orbitYaw += dt * (this.directorMode ? 0.34 : 0.14)
             }
-            const targetFov = Math.max(44, this.baseFov - 6)
+            const directorPitchOff = this.directorMode ? Math.sin(this._directorTime * 0.55) * 0.14 : 0
+            const directorDistScale = this.directorMode ? 1 + Math.sin(this._directorTime * 0.42) * 0.14 : 1
+            const effPitch = T.MathUtils.clamp(this.orbitPitch + directorPitchOff, -1.18, 1.18)
+            const effDist = this.orbitDist * directorDistScale
+            const targetFov = Math.max(40, this.baseFov - (this.directorMode ? 10 : 6))
             if (Math.abs(cam.fov - targetFov) > 0.04) {
                 cam.fov = T.MathUtils.damp(cam.fov, targetFov, 5.0, dt)
                 cam.updateProjectionMatrix()
             }
-            const cosP = Math.cos(this.orbitPitch)
+            const cosP = Math.cos(effPitch)
             this._photoPos.set(
-                Math.sin(this.orbitYaw) * cosP * this.orbitDist,
-                Math.sin(this.orbitPitch) * this.orbitDist + 0.85,
-                Math.cos(this.orbitYaw) * cosP * this.orbitDist
+                Math.sin(this.orbitYaw) * cosP * effDist,
+                Math.sin(effPitch) * effDist + 0.85,
+                Math.cos(this.orbitYaw) * cosP * effDist
             ).applyQuaternion(pilot.quaternion).add(pilot.position)
             cam.position.lerp(this._photoPos, 1 - Math.exp(-7.5 * dt))
             this._look.set(0, 0.35, -0.4).applyQuaternion(pilot.quaternion).add(pilot.position)
@@ -195,9 +207,12 @@ export class ChaseCamera {
         const baseChase = innerWidth < innerHeight
             ? (isTight ? this.chasePortrait * 0.68 : this.chasePortrait)
             : (isTight ? this.chaseLandscape * 0.67 : this.chaseLandscape)
-        const chase = baseChase + (driftActive ? (isTight ? 0.72 : 1.15) : 0) - snapFlash * 0.85 + tidalPull * 2.1
-        const sideX = (active ? 0 : this.idleSideOffset) + this.swayX
-        const heightY = isTight ? this.heightActive * 0.66 : (active ? this.heightActive : this.heightIdle)
+        const dirSweepX = this.directorMode ? Math.sin(this._directorTime * 0.52) * 3.2 : 0
+        const dirSweepY = this.directorMode ? Math.cos(this._directorTime * 0.38) * 0.95 : 0
+        const dirSweepZ = this.directorMode ? Math.sin(this._directorTime * 0.31) * 1.8 : 0
+        const chase = baseChase + (driftActive ? (isTight ? 0.72 : 1.15) : 0) - snapFlash * 0.85 + tidalPull * 2.1 + dirSweepZ
+        const sideX = (active ? 0 : this.idleSideOffset) + this.swayX + dirSweepX
+        const heightY = (isTight ? this.heightActive * 0.66 : (active ? this.heightActive : this.heightIdle)) + dirSweepY
 
         this._offset.set(sideX, heightY, chase).applyQuaternion(pilot.quaternion).add(pilot.position)
         if (!this.initialized) {

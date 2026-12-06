@@ -1,4 +1,6 @@
-// Zero-dependency static preview + live RFC 6455 WebSocket multiplayer/beacon relay for DRIFT.
+// Zero-dependency static preview + Phase 3 Shared Sky RFC 6455 WebSocket relay for DRIFT.
+// Speaks the exact same protocol as worker/src/index.js (sector/room partitioning, vessel trim
+// sync, verified global Signal Forge echo counter + broadcast, /health, /stats, zero beacons).
 // Usage: node server/relay.mjs [port=8000]
 import http from 'node:http'
 import fs from 'node:fs'
@@ -9,8 +11,13 @@ import { fileURLToPath } from 'node:url'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
 const DIST = path.join(ROOT, 'dist')
-const BEACON_FILE = path.join(__dirname, 'beacons.json')
+const STATIC_DIR = fs.existsSync(path.join(DIST, 'index.html')) ? DIST : ROOT
 const PORT = Number(process.argv[2] || process.env.PORT || 8000)
+
+const VALID_SECTORS = new Set(['orbit', 'meridian'])
+const RATE_WINDOW_MS = 1000
+const RATE_MAX_MSGS = 25
+const FORGE_COOLDOWN_MS = 2500
 
 const MIME = {
     '.html': 'text/html; charset=utf-8',
@@ -32,15 +39,45 @@ const MIME = {
     '.md': 'text/markdown; charset=utf-8'
 }
 
-// Persistent beacons store
-let beacons = []
-try {
-    beacons = JSON.parse(fs.readFileSync(BEACON_FILE, 'utf8'))
-} catch {
-    beacons = []
+function sanitizeSector(raw) {
+    const clean = typeof raw === 'string' ? raw.trim().toLowerCase() : ''
+    return VALID_SECTORS.has(clean) ? clean : 'meridian'
 }
-function saveBeacons() {
-    try { fs.writeFileSync(BEACON_FILE, JSON.stringify(beacons.slice(-64), null, 2)) } catch {}
+
+function sanitizeRoom(raw) {
+    if (typeof raw !== 'string') return 'public'
+    const clean = raw.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24)
+    return clean || 'public'
+}
+
+function sanitizePilotId(raw) {
+    if (typeof raw !== 'string') return null
+    const clean = raw.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24)
+    return clean.length >= 3 ? clean : null
+}
+
+function clampNum(v, min, max, fallback = 0) {
+    const n = Number(v)
+    if (!Number.isFinite(n)) return fallback
+    return Math.max(min, Math.min(max, n))
+}
+
+function sanitizeTrim(raw) {
+    const n = Number(raw)
+    if (!Number.isInteger(n) || n < 0 || n > 0xffffff) return 0xd9a166
+    return n
+}
+
+// Room registry: roomKey (`${sector}:${room}`) -> { clients: Map<socket, entry>, forgeCount: number }
+const rooms = new Map()
+function getRoom(sector, room) {
+    const key = `${sector}:${room}`
+    let r = rooms.get(key)
+    if (!r) {
+        r = { sector, room, clients: new Map(), forgeCount: 0 }
+        rooms.set(key, r)
+    }
+    return r
 }
 
 // Minimal RFC 6455 frame encode/decode
@@ -61,19 +98,48 @@ function wsSend(socket, obj) {
     try { socket.write(Buffer.concat([header, payload])) } catch {}
 }
 
-const clients = new Map() // socket -> { id, pose }
-
-function broadcast(obj, exceptSocket = null) {
-    for (const sock of clients.keys()) {
+function broadcastRoom(roomObj, obj, exceptSocket = null) {
+    for (const sock of roomObj.clients.keys()) {
         if (sock !== exceptSocket) wsSend(sock, obj)
     }
 }
 
 const server = http.createServer((req, res) => {
-    const cleanUrl = (req.url || '/').split('?')[0]
-    let rel = cleanUrl === '/' ? '/index.html' : decodeURIComponent(cleanUrl)
-    const filePath = path.normalize(path.join(DIST, rel))
-    if (!filePath.startsWith(DIST)) {
+    const url = new URL(req.url || '/', `http://localhost:${PORT}`)
+    const cors = {
+        'Access-Control-Allow-Origin': req.headers.origin || '*',
+        'Access-Control-Allow-Methods': 'GET, OPTIONS',
+        'Cache-Control': 'no-store'
+    }
+    if (req.method === 'OPTIONS') {
+        res.writeHead(204, cors); res.end(); return
+    }
+
+    if (url.pathname === '/health') {
+        res.writeHead(200, { ...cors, 'Content-Type': 'application/json; charset=utf-8' })
+        res.end(JSON.stringify({ service: 'drift-shared-sky-local', ok: true, protocol: 3, beacons: false }))
+        return
+    }
+
+    if (url.pathname === '/stats') {
+        const room = sanitizeRoom(url.searchParams.get('room'))
+        const orbitR = getRoom('orbit', room)
+        const meridianR = getRoom('meridian', room)
+        res.writeHead(200, { ...cors, 'Content-Type': 'application/json; charset=utf-8' })
+        res.end(JSON.stringify({
+            ok: true,
+            room,
+            totalPilots: orbitR.clients.size + meridianR.clients.size,
+            sectors: { orbit: orbitR.clients.size, meridian: meridianR.clients.size },
+            forgeCount: meridianR.forgeCount,
+            verified: true
+        }))
+        return
+    }
+
+    let rel = url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname)
+    const filePath = path.normalize(path.join(STATIC_DIR, rel))
+    if (!filePath.startsWith(STATIC_DIR)) {
         res.writeHead(403); res.end('Forbidden'); return
     }
     fs.stat(filePath, (err, stat) => {
@@ -87,7 +153,8 @@ const server = http.createServer((req, res) => {
 })
 
 server.on('upgrade', (req, socket) => {
-    if (!(req.url || '').startsWith('/ws')) {
+    const url = new URL(req.url || '/', `http://localhost:${PORT}`)
+    if (url.pathname !== '/ws') {
         socket.destroy(); return
     }
     const key = req.headers['sec-websocket-key']
@@ -100,11 +167,27 @@ server.on('upgrade', (req, socket) => {
         `Sec-WebSocket-Accept: ${accept}\r\n\r\n`
     )
 
-    clients.set(socket, { id: null, pose: null })
+    const sector = sanitizeSector(url.searchParams.get('sector'))
+    const room = sanitizeRoom(url.searchParams.get('room'))
+    const roomObj = getRoom(sector, room)
+
+    const entry = {
+        id: null,
+        trim: 0xd9a166,
+        pose: null,
+        msgCount: 0,
+        windowStart: Date.now(),
+        lastForgeAt: 0
+    }
+    roomObj.clients.set(socket, entry)
+
     wsSend(socket, {
         type: 'snapshot',
-        beacons,
-        peers: [...clients.values()].filter(c => c.pose).map(c => c.pose)
+        sector,
+        room,
+        peers: [...roomObj.clients.values()].filter(c => c !== entry && c.pose).map(c => c.pose),
+        forgeCount: roomObj.forgeCount,
+        verified: true
     })
 
     let buf = Buffer.alloc(0)
@@ -128,44 +211,78 @@ server.on('upgrade', (req, socket) => {
             const data = Buffer.from(buf.subarray(offset + maskLen, offset + maskLen + len))
             buf = buf.subarray(offset + maskLen + len)
 
-            if (opcode === 0x08) { socket.end(); return } // close
-            if (opcode === 0x09) { // ping -> pong
+            if (opcode === 0x08) { socket.end(); return }
+            if (opcode === 0x09) {
                 try { socket.write(Buffer.from([0x8a, 0x00])) } catch {}
                 continue
             }
-            if (opcode !== 0x01) continue
+            if (opcode !== 0x01 || data.length > 1024) continue
             if (mask) for (let i = 0; i < data.length; i++) data[i] ^= mask[i & 3]
+
+            const now = Date.now()
+            if (now - entry.windowStart >= RATE_WINDOW_MS) {
+                entry.windowStart = now
+                entry.msgCount = 0
+            }
+            entry.msgCount++
+            if (entry.msgCount > RATE_MAX_MSGS) continue
 
             try {
                 const msg = JSON.parse(data.toString('utf8'))
-                const entry = clients.get(socket)
-                if (!entry) continue
-                if (msg.type === 'hello' && msg.id) {
-                    entry.id = msg.id
-                } else if (msg.type === 'pose' && msg.id) {
-                    entry.id = msg.id
-                    entry.pose = msg
-                    broadcast(msg, socket)
-                } else if (msg.type === 'beacon' && msg.beacon?.id) {
-                    if (!beacons.some(b => b.id === msg.beacon.id)) {
-                        beacons.push(msg.beacon)
-                        saveBeacons()
+                if (!msg || typeof msg !== 'object') continue
+
+                if (msg.type === 'ping') {
+                    wsSend(socket, { type: 'pong', ts: now })
+                } else if (msg.type === 'hello') {
+                    const id = sanitizePilotId(msg.id)
+                    if (id) entry.id = id
+                    if (msg.trim != null) entry.trim = sanitizeTrim(msg.trim)
+                } else if (msg.type === 'pose') {
+                    const id = sanitizePilotId(msg.id) || entry.id
+                    if (!id) continue
+                    entry.id = id
+                    if (msg.trim != null) entry.trim = sanitizeTrim(msg.trim)
+                    const pose = {
+                        type: 'pose',
+                        id,
+                        x: +clampNum(msg.x, -2500, 2500).toFixed(2),
+                        y: +clampNum(msg.y, -2500, 2500).toFixed(2),
+                        z: +clampNum(msg.z, -2500, 2500).toFixed(2),
+                        yaw: +clampNum(msg.yaw, -7, 7).toFixed(3),
+                        pitch: +clampNum(msg.pitch, -7, 7).toFixed(3),
+                        roll: +clampNum(msg.roll, -7, 7).toFixed(3),
+                        s: Math.round(clampNum(msg.s, 0, 600)),
+                        trim: entry.trim
                     }
-                    broadcast({ type: 'beacon', beacon: msg.beacon }, socket)
+                    entry.pose = pose
+                    broadcastRoom(roomObj, pose, socket)
+                } else if (msg.type === 'forge_echo') {
+                    if (now - entry.lastForgeAt < FORGE_COOLDOWN_MS) continue
+                    const id = sanitizePilotId(msg.id) || entry.id || 'pilot-anon'
+                    entry.id = id
+                    entry.lastForgeAt = now
+                    roomObj.forgeCount++
+                    broadcastRoom(roomObj, {
+                        type: 'forge_echo',
+                        id,
+                        count: roomObj.forgeCount,
+                        verified: true,
+                        ts: now
+                    })
                 }
             } catch {}
         }
     })
 
     const cleanup = () => {
-        const entry = clients.get(socket)
-        clients.delete(socket)
-        if (entry?.id) broadcast({ type: 'leave', id: entry.id })
+        if (!roomObj.clients.has(socket)) return
+        roomObj.clients.delete(socket)
+        if (entry.id) broadcastRoom(roomObj, { type: 'leave', id: entry.id })
     }
     socket.on('close', cleanup)
     socket.on('error', cleanup)
 })
 
 server.listen(PORT, () => {
-    console.log(`DRIFT preview + WebSocket relay listening on http://localhost:${PORT}/`)
+    console.log(`DRIFT preview + Phase 3 Shared Sky relay listening on http://localhost:${PORT}/ (static: ${STATIC_DIR})`)
 })

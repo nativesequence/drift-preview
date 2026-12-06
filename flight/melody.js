@@ -18,6 +18,9 @@ export class MelodyRecorder {
         this._replayList = []
         this._replayIdx = 0
         this._replayWait = 0
+        this.fromUrl = false
+        this.arrivalPending = false
+        this.duetPlucks = 0
 
         // Load optional ?melody= deep link immediately so shared phrases replay cleanly
         try {
@@ -26,6 +29,8 @@ export class MelodyRecorder {
                 const decoded = MelodyRecorder.decode(param)
                 if (decoded.length >= MIN_PHRASE) {
                     this.savedNotes = decoded
+                    this.fromUrl = true
+                    this.arrivalPending = true
                 }
             }
         } catch {}
@@ -59,7 +64,11 @@ export class MelodyRecorder {
     }
 
     record(stringIdx, nowMs = performance.now()) {
-        if (this.replaying) return false
+        if (this.replaying) {
+            this.duetPlucks++
+            this.onChange(this.getStatus())
+            return false
+        }
         const idx = Math.max(0, Math.min(6, stringIdx | 0))
         if (this.liveNotes.length > 0 && nowMs - this.lastPluckMs > PHRASE_GAP_MS) {
             this.liveNotes = []
@@ -79,10 +88,18 @@ export class MelodyRecorder {
         if (this.liveNotes.length >= MIN_PHRASE) {
             const wasEmpty = this.savedNotes.length < MIN_PHRASE
             this.savedNotes = this.liveNotes.map(n => ({ idx: n.idx, dtMs: n.dtMs }))
+            this.fromUrl = false
+            this.arrivalPending = false
             phraseReadyNow = wasEmpty
         }
         this.onChange(this.getStatus())
         return phraseReadyNow
+    }
+
+    clearArrival() {
+        if (!this.arrivalPending) return
+        this.arrivalPending = false
+        this.onChange(this.getStatus())
     }
 
     hasPhrase() {
@@ -91,6 +108,12 @@ export class MelodyRecorder {
 
     getCode() {
         return MelodyRecorder.encode(this.savedNotes)
+    }
+
+    getShareUrl() {
+        const code = this.getCode()
+        if (!code || typeof location === 'undefined') return ''
+        return `${location.origin}${location.pathname}?melody=${encodeURIComponent(code)}`
     }
 
     getLabel() {
@@ -106,13 +129,18 @@ export class MelodyRecorder {
             liveCount: this.liveNotes.length,
             code: this.getCode(),
             label: this.getLabel(),
-            replaying: this.replaying
+            replaying: this.replaying,
+            fromUrl: this.fromUrl,
+            arrivalPending: this.arrivalPending,
+            duetPlucks: this.duetPlucks
         }
     }
 
     startReplay() {
         const src = this.savedNotes.length >= MIN_PHRASE ? this.savedNotes : this.liveNotes
         if (!src.length) return false
+        this.arrivalPending = false
+        this.duetPlucks = 0
         this.replaying = true
         this._replayList = src.map(n => ({ idx: n.idx, dtMs: n.dtMs }))
         this._replayIdx = 0

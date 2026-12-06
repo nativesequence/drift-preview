@@ -56,6 +56,10 @@ export function installEmbedAPI({ page, audio, $, isLaunched = () => true, launc
         markError(err) {
             api.error = String((err && err.message) || err)
             post('tu:orbit:error', { message: api.error })
+        },
+        reportPresence({ pilots = 1, live = false } = {}) {
+            api.presence = { pilots, live }
+            post('tu:orbit:presence', { pilots, live })
         }
     }
     window.__tuOrbit = api

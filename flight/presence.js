@@ -1,46 +1,95 @@
-// Live spectral pilot presence for DRIFT.
-// Connects to an opt-in ?relay=wss://... WebSocket endpoint (server/relay.mjs or Cloudflare Durable Object)
-// and stays cleanly solo when no relay is configured.
+// Live spectral pilot presence & verified Signal Forge relay client for DRIFT (Phase 3).
+// Speaks the unified protocol shared by server/relay.mjs and worker/src/index.js (Cloudflare Durable Object).
+// Respects ADR-011 (zero user-dropped beacons) and keeps DEFAULT_RELAY_URL = null until deployed so
+// default production loads emit zero failed WebSocket errors.
 import { createShip } from './ship.js'
 
+// Set to your deployed Cloudflare Worker WebSocket URL (for example 'wss://drift-shared-sky.<subdomain>.workers.dev/ws')
+// once worker/ is deployed and whitelisted in things-unimagined/public/_headers.
+export const DEFAULT_RELAY_URL = null
+
+function sanitizeRoomSlug(raw) {
+    if (typeof raw !== 'string') return 'public'
+    const clean = raw.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24)
+    return clean || 'public'
+}
+
 export class SharedSky {
-    constructor(T, scene, { onCount } = {}) {
+    constructor(T, scene, {
+        sector = 'meridian',
+        room = null,
+        trimHex = 0xd9a166,
+        onCount = null,
+        onForgeSync = null,
+        onForgeEcho = null
+    } = {}) {
         this.T = T
         this.scene = scene
+        this.sector = sector === 'orbit' ? 'orbit' : 'meridian'
+        this.trimHex = Number.isInteger(trimHex) ? trimHex : 0xd9a166
         this.onCount = onCount || (() => {})
+        this.onForgeSync = onForgeSync || (() => {})
+        this.onForgeEcho = onForgeEcho || (() => {})
+
+        const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams()
+        this.room = sanitizeRoomSlug(room || params.get('room') || 'public')
+        this.relayBase = params.get('relay') || DEFAULT_RELAY_URL || null
 
         this.clientId = 'pilot-' + Math.random().toString(36).slice(2, 8)
         this.ws = null
         this.connected = false
+        this.verifiedForgeCount = null
         this.lastSend = 0
+        this._reconnectTimer = null
 
-        this.peers = new Map() // id -> { group, ship, targetPos, targetQuat, trailPts, trailLine, lastSeen }
+        this.peers = new Map() // id -> { group, ship, trimHex, targetPos, targetQuat, trailPts, trailLine, lastSeen }
 
         this.notifyCount()
         this.connect()
     }
 
+    _buildWsUrl() {
+        if (!this.relayBase) return null
+        try {
+            const u = new URL(this.relayBase, typeof location !== 'undefined' ? location.href : 'http://localhost')
+            if (!u.searchParams.has('sector')) u.searchParams.set('sector', this.sector)
+            if (!u.searchParams.has('room') && this.room) u.searchParams.set('room', this.room)
+            return u.toString()
+        } catch {
+            return this.relayBase
+        }
+    }
+
     connect() {
-        if (typeof WebSocket === 'undefined') return
-        // Opt-in only (?relay=wss://...): the museum has no relay, and a failed socket would only add noise.
-        // With server/relay.mjs locally (npm run dev), add ?relay=ws://localhost:8000/ws
-        const relayParam = new URLSearchParams(location.search).get('relay')
-        if (!relayParam) return
-        const proto = location.protocol === 'https:' ? 'wss:' : 'ws:'
-        const url = relayParam || `${proto}//${location.host}/ws`
+        if (typeof WebSocket === 'undefined' || !this.relayBase) return
+        const url = this._buildWsUrl()
+        if (!url) return
+        clearTimeout(this._reconnectTimer)
         try {
             const ws = new WebSocket(url)
             this.ws = ws
             ws.onopen = () => {
                 this.connected = true
-                ws.send(JSON.stringify({ type: 'hello', id: this.clientId }))
+                ws.send(JSON.stringify({
+                    type: 'hello',
+                    id: this.clientId,
+                    sector: this.sector,
+                    room: this.room,
+                    trim: this.trimHex
+                }))
                 this.notifyCount()
             }
             ws.onmessage = e => {
                 try {
                     const msg = JSON.parse(e.data)
                     if (msg.type === 'snapshot') {
-                        for (const p of msg.peers || []) if (p.id !== this.clientId) this.upsertPeer(p)
+                        for (const p of msg.peers || []) {
+                            if (p.id && p.id !== this.clientId) this.upsertPeer(p)
+                        }
+                        if (typeof msg.forgeCount === 'number') {
+                            this.verifiedForgeCount = msg.forgeCount
+                            this.onForgeSync({ count: msg.forgeCount, verified: Boolean(msg.verified), live: true })
+                        }
                         this.notifyCount()
                     } else if (msg.type === 'pose' && msg.id && msg.id !== this.clientId) {
                         this.upsertPeer(msg)
@@ -48,35 +97,79 @@ export class SharedSky {
                     } else if (msg.type === 'leave' && msg.id) {
                         this.removePeer(msg.id)
                         this.notifyCount()
+                    } else if (msg.type === 'forge_echo' && typeof msg.count === 'number') {
+                        this.verifiedForgeCount = msg.count
+                        const isSelf = msg.id === this.clientId
+                        this.onForgeSync({ count: msg.count, verified: Boolean(msg.verified), live: true })
+                        this.onForgeEcho({
+                            id: msg.id,
+                            count: msg.count,
+                            verified: Boolean(msg.verified),
+                            isSelf
+                        })
                     }
                 } catch {}
             }
             ws.onclose = () => {
+                const wasLive = this.connected
                 this.connected = false
+                if (wasLive) {
+                    this.onForgeSync({ count: this.verifiedForgeCount, verified: false, live: false })
+                }
                 this.notifyCount()
-                setTimeout(() => this.connect(), 6000)
+                this._reconnectTimer = setTimeout(() => this.connect(), 6000)
             }
             ws.onerror = () => {}
         } catch {}
     }
 
+    setTrim(hex) {
+        if (!Number.isInteger(hex)) return
+        this.trimHex = hex
+        if (this.connected && this.ws?.readyState === 1) {
+            try {
+                this.ws.send(JSON.stringify({
+                    type: 'hello',
+                    id: this.clientId,
+                    sector: this.sector,
+                    room: this.room,
+                    trim: this.trimHex
+                }))
+            } catch {}
+        }
+    }
+
+    sendForgeEcho() {
+        if (!this.connected || this.ws?.readyState !== 1) return false
+        try {
+            this.ws.send(JSON.stringify({
+                type: 'forge_echo',
+                id: this.clientId
+            }))
+            return true
+        } catch {
+            return false
+        }
+    }
+
     upsertPeer(p) {
         const T = this.T
+        const peerTrim = Number.isInteger(p.trim) ? p.trim : 0x8be8ff
         let peer = this.peers.get(p.id)
         if (!peer) {
             const group = new T.Group()
-            const ship = createShip(T, { spectral: true })
+            const ship = createShip(T, { spectral: true, accentHex: peerTrim })
             group.add(ship)
             this.scene.add(group)
 
-            // Spectral ribbon trail
+            // Spectral ribbon trail tinted to peer's vessel trim
             const maxPts = 28
             const positions = new Float32Array(maxPts * 3)
             const geo = new T.BufferGeometry()
             geo.setAttribute('position', new T.BufferAttribute(positions, 3))
             const trailLine = new T.Line(
                 geo,
-                new T.LineBasicMaterial({ color: 0x7ae8ff, transparent: true, opacity: 0.45 })
+                new T.LineBasicMaterial({ color: peerTrim, transparent: true, opacity: 0.5, depthWrite: false })
             )
             trailLine.frustumCulled = false
             this.scene.add(trailLine)
@@ -84,6 +177,7 @@ export class SharedSky {
             peer = {
                 group,
                 ship,
+                trimHex: peerTrim,
                 targetPos: new T.Vector3(p.x, p.y, p.z),
                 targetQuat: new T.Quaternion(),
                 speed: p.s || 0,
@@ -94,6 +188,10 @@ export class SharedSky {
             }
             group.position.copy(peer.targetPos)
             this.peers.set(p.id, peer)
+        } else if (peer.trimHex !== peerTrim) {
+            peer.trimHex = peerTrim
+            peer.ship.userData.setSpectralTint(peerTrim)
+            peer.trailLine.material.color.setHex(peerTrim)
         }
         peer.targetPos.set(p.x, p.y, p.z)
         peer.targetQuat.setFromEuler(new T.Euler(p.pitch || 0, p.yaw || 0, p.roll || 0, 'YXZ'))
@@ -113,17 +211,20 @@ export class SharedSky {
         if (!this.connected || this.ws?.readyState !== 1) return
         if (nowMs - this.lastSend < 66) return // ~15 Hz
         this.lastSend = nowMs
-        this.ws.send(JSON.stringify({
-            type: 'pose',
-            id: this.clientId,
-            x: +pos.x.toFixed(2),
-            y: +pos.y.toFixed(2),
-            z: +pos.z.toFixed(2),
-            yaw: +yaw.toFixed(3),
-            pitch: +pitch.toFixed(3),
-            roll: +roll.toFixed(3),
-            s: Math.round(speed)
-        }))
+        try {
+            this.ws.send(JSON.stringify({
+                type: 'pose',
+                id: this.clientId,
+                x: +pos.x.toFixed(2),
+                y: +pos.y.toFixed(2),
+                z: +pos.z.toFixed(2),
+                yaw: +yaw.toFixed(3),
+                pitch: +pitch.toFixed(3),
+                roll: +roll.toFixed(3),
+                s: Math.round(speed),
+                trim: this.trimHex
+            }))
+        } catch {}
     }
 
     update(dt, time) {
@@ -154,11 +255,18 @@ export class SharedSky {
         }
     }
 
-    notifyCount() {
-        this.onCount({
+    getStatus() {
+        return {
             pilots: this.peers.size + 1,
-            live: this.connected
-        })
+            peers: this.peers.size,
+            live: this.connected,
+            sector: this.sector,
+            room: this.room,
+            forgeCount: this.verifiedForgeCount
+        }
+    }
+
+    notifyCount() {
+        this.onCount(this.getStatus())
     }
 }
-
