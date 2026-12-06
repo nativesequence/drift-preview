@@ -1,12 +1,12 @@
 // Live spectral pilot presence & verified Signal Forge relay client for DRIFT (Phase 3).
 // Speaks the unified protocol shared by server/relay.mjs and worker/src/index.js (Cloudflare Durable Object).
-// Respects ADR-011 (zero user-dropped beacons) and keeps DEFAULT_RELAY_URL = null until deployed so
-// default production loads emit zero failed WebSocket errors.
+// Respects ADR-011 (zero user-dropped beacons) and connects to wss://drift.thingsunimagined.com/ws by default
+// (override via ?relay=ws://... or disable via ?relay=off).
 import { createShip } from './ship.js'
 
-// Set to your deployed Cloudflare Worker WebSocket URL (for example 'wss://drift-shared-sky.<subdomain>.workers.dev/ws')
-// once worker/ is deployed and whitelisted in things-unimagined/public/_headers.
-export const DEFAULT_RELAY_URL = null
+// Live Cloudflare Worker + SQLite Durable Object WebSocket endpoint (drift-shared-sky).
+// Whitelisted in things-unimagined/public/_headers; override with ?relay=ws://... or disable with ?relay=off.
+export const DEFAULT_RELAY_URL = 'wss://drift.thingsunimagined.com/ws'
 
 function sanitizeRoomSlug(raw) {
     if (typeof raw !== 'string') return 'public'
@@ -33,7 +33,12 @@ export class SharedSky {
 
         const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams()
         this.room = sanitizeRoomSlug(room || params.get('room') || 'public')
-        this.relayBase = params.get('relay') || DEFAULT_RELAY_URL || null
+        const rawRelay = params.get('relay')
+        if (rawRelay === 'off' || rawRelay === 'none' || rawRelay === '0') {
+            this.relayBase = null
+        } else {
+            this.relayBase = rawRelay || DEFAULT_RELAY_URL || null
+        }
 
         this.clientId = 'pilot-' + Math.random().toString(36).slice(2, 8)
         this.ws = null

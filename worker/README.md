@@ -32,34 +32,19 @@ npm run dev
 # Then open /exhibitions/drift/?relay=ws://localhost:8000/ws or /orbit/?relay=ws://localhost:8000/ws
 ```
 
-## Deploying to Production
+## Production Deployment (Live)
 
-1. Deploy the Worker:
+- **Worker Name**: `drift-shared-sky` (`worker/wrangler.toml`)
+- **Live Custom Domain**: `https://drift.thingsunimagined.com`
+  - WebSocket endpoint: `wss://drift.thingsunimagined.com/ws` (`DEFAULT_RELAY_URL` in `flight/presence.js`)
+  - Health probe: `https://drift.thingsunimagined.com/health`
+  - Live stats: `https://drift.thingsunimagined.com/stats`
+  - Browser visit to `https://drift.thingsunimagined.com/` redirects (`302`) to `https://thingsunimagined.com/exhibitions/drift/`.
+- **Cloudflare Workers Builds Settings**:
+  - Root directory: `worker`
+  - Build command: *(blank)*
+  - Deploy command: `npx wrangler deploy`
+  - Build variable: `SKIP_DEPENDENCY_INSTALL=true` (pure zero-dep Worker module)
+- **Scoped CSP**: `things-unimagined/public/_headers` permits `wss://drift.thingsunimagined.com` and `https://drift.thingsunimagined.com` in `connect-src` (plus `media-src 'self' blob:`) for `/orbit/*` and `/exhibitions/drift/*`.
+- **Offline / Local Override**: Pass `?relay=ws://localhost:8000/ws` for local `server/relay.mjs` testing, or `?relay=off` to run cleanly solo without opening a socket.
 
-```bash
-cd worker
-npm install
-npm run deploy
-```
-
-Note your deployed Worker host (for example `drift-shared-sky.<your-subdomain>.workers.dev`).
-
-2. Flip `DEFAULT_RELAY_URL` in `flight/presence.js` from `null` to your deployed `wss://` endpoint:
-
-```js
-export const DEFAULT_RELAY_URL = 'wss://drift-shared-sky.<your-subdomain>.workers.dev/ws'
-```
-
-3. Rebuild the museum bundles (`npm run build:museum`) and add the scoped CSP `connect-src` allowance in `nativesequence/things-unimagined/public/_headers` for `/orbit/*`, `/exhibitions/drift/*`, and `/` (if `#home-orbit` uses the live relay):
-
-```
-/orbit/*
-  ! Content-Security-Policy
-  Content-Security-Policy: default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' wss://drift-shared-sky.<your-subdomain>.workers.dev https://drift-shared-sky.<your-subdomain>.workers.dev https://cloudflareinsights.com; worker-src 'self'; media-src 'self' blob:; frame-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'none'; object-src 'none'; upgrade-insecure-requests
-
-/exhibitions/drift/*
-  ! Content-Security-Policy
-  Content-Security-Policy: default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' wss://drift-shared-sky.<your-subdomain>.workers.dev https://drift-shared-sky.<your-subdomain>.workers.dev https://cloudflareinsights.com; worker-src 'self'; media-src 'self' blob:; frame-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'none'; object-src 'none'; upgrade-insecure-requests
-```
-
-4. Keep `DEFAULT_RELAY_URL = null` until the Worker is deployed so production builds never emit failed WebSocket console errors.

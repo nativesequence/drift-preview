@@ -49,7 +49,11 @@ function parseAllowedOrigins(env) {
 function isOriginAllowed(origin, env) {
     if (!origin) return true // allow direct CLI/health probes without Origin header
     const allowed = parseAllowedOrigins(env)
-    return allowed.includes(origin) || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
+    return (
+        allowed.includes(origin) ||
+        /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) ||
+        /^https:\/\/([a-z0-9-]+\.)?things-unimagined\.pages\.dev$/.test(origin)
+    )
 }
 
 function corsHeaders(request, env) {
@@ -296,6 +300,13 @@ export default {
         }
 
         const url = new URL(request.url)
+
+        if (request.method === 'GET' && url.pathname === '/') {
+            const accept = request.headers.get('Accept') || ''
+            if (accept.includes('text/html')) {
+                return Response.redirect('https://thingsunimagined.com/exhibitions/drift/', 302)
+            }
+        }
 
         if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '/health')) {
             return new Response(JSON.stringify({

@@ -60,8 +60,10 @@ Production branches (Phase 3 live on `main`; create `feat/drift-phase-4` off `ma
   Executes PNG Flight Postcard compositing synchronously inside `requestAnimationFrame` immediately after `renderer.render(scene, camera)` (`capture.onPostRender()`) so unpreserved WebGPU/WebGL2 drawing buffers never export black PNGs, paired with Tier-2 `MediaRecorder` + Tier-3 Clean Cinema Mode for iOS Safari reliability.
 - **ADR-013 (2026-12-06): Error-Carried 4 Hz Binary Base64URL Ghost Codec (`flight/ghost.js`)**
   Encodes flight trails at 4 Hz with error-carried `0.8m` position deltas + absolute quantized yaw/pitch + trim index + optional Daily seed and 6 gate splits, keeping URLs compact (`< 700` chars for 25s) with sub-meter end accuracy (`0.27m` measured at 360 m/s) and zero server dependency.
-- **ADR-014 (2026-12-06): SQLite Hibernatable Durable Object Relay & Zero-Error Default (`worker/`, `flight/presence.js`)**
-  Uses `new_sqlite_classes = ["SharedSkyRoom"]` + WebSocket Hibernation API (`ctx.acceptWebSocket`) for Cloudflare Workers Free plan compatibility and zero idle compute cost, keeping `DEFAULT_RELAY_URL = null` until deployment so production has zero failing socket errors.
+- **ADR-014 (2026-12-06): SQLite Hibernatable Durable Object Relay (`worker/`, `flight/presence.js`)**
+  Uses `new_sqlite_classes = ["SharedSkyRoom"]` + WebSocket Hibernation API (`ctx.acceptWebSocket`) for zero idle compute cost and durable SQLite Signal Forge echo persistence.
+- **ADR-015 (2026-12-06): Live Shared Sky Activation (`wss://drift.thingsunimagined.com/ws`)**
+  Deployed `drift-shared-sky` Worker on custom domain `drift.thingsunimagined.com`, set `DEFAULT_RELAY_URL = 'wss://drift.thingsunimagined.com/ws'` in `flight/presence.js` (with `?relay=off` offline opt-out), allowed `*.things-unimagined.pages.dev` preview origins + browser HTML root `/` redirect in `worker/src/index.js`, and added scoped CSP `connect-src` + `media-src blob:` blocks for `/orbit/*` and `/exhibitions/drift/*` in `things-unimagined/public/_headers`.
 
 ---
 
@@ -72,8 +74,8 @@ See `ARCHITECTURE.md` Section 4 for complete Phase 0 / 1 / 2 / 3 comparison tabl
 - `/exhibitions/drift/` Mobile `390x844`: `71` baseline (`+0` idle draws) / `76.8` avg (`94` max) active Daily Route (`< 120` budget), `0` clipping, `0` header/mid/daily overlap, `0` title wrap, `0` errors.
 - `/orbit/` Desktop `1440x900`: `92.1` avg / `166` max (`< 250` budget), `0` console/page errors, `1,220,792` bytes.
 - `/orbit/` Mobile `390x844`: `65 / 65` draw calls (`< 120` budget), `0` clipping, `0` overlap, `0` title wrap, `0` errors.
-- `/` Homepage `#home-orbit` `1440x900`: card hides `.hud-top`, `#hud3d`, `#photoCaptureBar`, `#recIndicator` (`opacity: 0`), `tu-orbit-presence` hidden cleanly offline, expands cleanly (`tu-orbit-open`, `launched: true`), closes cleanly on `Escape` (`tuWindow: true`), `0` errors.
-- Standalone `index.html` & `surface.html`: `166` / `96` draw calls, `0` console/page errors with no `?relay=` param.
+- `/` Homepage `#home-orbit` `1440x900`: card hides `.hud-top`, `#hud3d`, `#photoCaptureBar`, `#recIndicator` (`opacity: 0`), `tu-orbit-presence` hidden cleanly offline and displays live pilot count when connected, expands cleanly (`tu-orbit-open`, `launched: true`), closes cleanly on `Escape` (`tuWindow: true`), `0` errors.
+- Standalone `index.html` & `surface.html`: `166` / `96` draw calls, `0` console/page errors (`?relay=off` or live relay).
 - Museum discovery gate (`things-unimagined`): `npm run verify:discovery` passed `48/48` checks with `0` errors.
 - Live 2-Tab Shared Sky verification (`server/relay.mjs` + `?relay=ws://127.0.0.1:8000/ws`): both tabs connected (`2 PILOTS`, `live: true`), spectral peer vessel rendered & moved with synced trim, Signal Forge ignition in Tab 1 delivered live golden shockwave + `GLOBAL ECHOES = 1` + toast to Tab 2 (`0` errors).
 
@@ -81,7 +83,7 @@ See `ARCHITECTURE.md` Section 4 for complete Phase 0 / 1 / 2 / 3 comparison tabl
 
 ## 4. Next Milestone Pickup: Phase 4 - Remaining Landmarks, Personal Archive & First New Visual Region
 
-Branch `feat/drift-phase-4` off `main` in both repositories (and optionally deploy `worker/` via `cd worker && npm install && npm run deploy`, set `DEFAULT_RELAY_URL` in `flight/presence.js`, and add the scoped `connect-src` rule to `things-unimagined/public/_headers` per `worker/README.md`):
+Branch `feat/drift-phase-4` off `main` in both repositories once `feat/drift-live-relay` is promoted to `main`:
 
 1. **Landmark 5 & 6 Transformations (`flight/landmarks.js`, `flight/meridian.js`)**:
    - **Signal Forge Citadel**: Evolve into a generative light-and-sound sculpture hearth where pilots compose bespoke luminous signatures (harmonic chord + geometry pulse) that radiate locally and synchronize across the Shared Sky when live.
