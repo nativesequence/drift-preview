@@ -1,4 +1,4 @@
-// Things Unimagined · Orbital Atlas celestial destinations, scenic slipstream lanes & seeded beacons.
+// Things Unimagined · Orbital Atlas celestial destinations & scenic slipstream lanes.
 // Order matters: the Atlas starts on the first entry (DRIFT MONOLITH) and the menu lists them in this order.
 // Paths are the museum's (thingsunimagined.com): build with `npm run build:museum`.
 // Each entry gets a station; give it a centre of its own in flight/main.js (section 3), or it gets the Aperture.
@@ -14,7 +14,7 @@ export const DESTINATIONS = [
         color: 0xd9a166,
         accent: '#d9a166',
         chord: [130.81, 196.0, 293.66], // C3, G3, D4
-        description: 'Descend into Meridian Frontier, a zero-gravity space sanctuary with six landmarks, slipstream boost rings, gravity slingshots and persistent orbital beacons.',
+        description: 'Descend into Meridian Frontier, a zero-gravity space sanctuary with six interactive landmarks, slipstream boost rings, gravity slingshots and Resonance Overdrive.',
         tags: ['EXHIBITION 002', 'ZERO-G SPACE', 'MERIDIAN FRONTIER']
     },
     {
@@ -126,10 +126,3 @@ export const ORBIT_SLIPSTREAM_RINGS = [
     { id: 'orb-ring-5', pos: [116, 58, -246], lookAt: [74, 72, -268], label: 'STUDIO CORRIDOR' }
 ]
 
-// Curatorial "First Light" orbital beacons seeded into the shared sky
-export const SEED_BEACONS = [
-    { id: 'seed-1', label: 'FIRST LIGHT · 001', x: 46, y: 14, z: -88, color: '#8be8ff', ts: 1764700000000 },
-    { id: 'seed-2', label: 'MERIDIAN APPROACH', x: -34, y: -8, z: -102, color: '#d9a166', ts: 1764700000001 },
-    { id: 'seed-3', label: 'SILENT HORIZON', x: -78, y: -22, z: -158, color: '#e66a5c', ts: 1764700000002 },
-    { id: 'seed-4', label: 'APERTURE RELAY', x: 84, y: 34, z: -172, color: '#d8c3ff', ts: 1764700000003 }
-]

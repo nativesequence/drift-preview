@@ -559,14 +559,10 @@ applyActiveTrim()
 updatePassportBtn()
 
 const sharedSky = new SharedSky(T, scene, {
-    onCount: ({ pilots, beacons, live }) => {
+    onCount: ({ pilots, live }) => {
         const el = $('skyStatus')
         if (!el) return
-        el.innerHTML = `<span class="dot ${live ? 'live' : ''}"></span>${pilots} ${pilots === 1 ? 'PILOT' : 'PILOTS'} · ${beacons} BEACONS`
-    },
-    onBeaconChime: b => {
-        audio.chime(659.25, 0.9, 0.1)
-        showToast(`SIGNAL PASSED · ${b.label}`)
+        el.innerHTML = `<span class="dot ${live ? 'live' : ''}"></span>${pilots} ${pilots === 1 ? 'PILOT' : 'PILOTS'}`
     }
 })
 
@@ -643,7 +639,7 @@ const offset = new T.Vector3()
 
 $('instructions').textContent = isMobile
     ? 'Drag to steer · Hold DRIFT to slide & snap-boost · Tap CAM to switch view'
-    : 'Drag or WASD / Arrows to steer · C / Ctrl: Drift · Shift: Warp · V: Camera · B: Beacon'
+    : 'Drag or WASD / Arrows to steer · C / Ctrl: Drift · Shift: Warp · V: Camera'
 
 function launch() {
     if (active) return
@@ -737,15 +733,6 @@ if (driftBtn) {
     }
 }
 
-function triggerDropBeacon() {
-    launch()
-    const target = nodes[selected]
-    const b = sharedSky.dropBeacon(pilot.position, target.accent)
-    audio.chime(587.33, 1.0, 0.14)
-    showToast(`BEACON DEPLOYED · ${b.label}`)
-}
-$('beaconBtn').onclick = triggerDropBeacon
-
 $('audioBtn').onclick = () => {
     const on = audio.toggle()
     $('audioBtn').classList.toggle('on', on)
@@ -793,11 +780,6 @@ window.onkeydown = e => {
     if (e.code === 'KeyV') {
         e.preventDefault()
         selectCameraMode(null, true)
-        return
-    }
-    if (e.code === 'KeyB') {
-        e.preventDefault()
-        triggerDropBeacon()
         return
     }
     if (['KeyC', 'KeyQ', 'ControlLeft', 'ControlRight'].includes(e.code)) {

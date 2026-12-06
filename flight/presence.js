@@ -1,17 +1,13 @@
-// Persistent shared sky & live multiplayer presence for DRIFT.
-// Connects to /ws when served by server/relay.mjs (or Cloudflare Durable Object),
-// and gracefully falls back to localStorage persistence when offline.
+// Live spectral pilot presence for DRIFT.
+// Connects to an opt-in ?relay=wss://... WebSocket endpoint (server/relay.mjs or Cloudflare Durable Object)
+// and stays cleanly solo when no relay is configured.
 import { createShip } from './ship.js'
-import { SEED_BEACONS } from './atlas.js'
-
-const STORAGE_KEY = 'tu-drift-beacons-v1'
 
 export class SharedSky {
-    constructor(T, scene, { onCount, onBeaconChime } = {}) {
+    constructor(T, scene, { onCount } = {}) {
         this.T = T
         this.scene = scene
         this.onCount = onCount || (() => {})
-        this.onBeaconChime = onBeaconChime || (() => {})
 
         this.clientId = 'pilot-' + Math.random().toString(36).slice(2, 8)
         this.ws = null
@@ -19,30 +15,9 @@ export class SharedSky {
         this.lastSend = 0
 
         this.peers = new Map() // id -> { group, ship, targetPos, targetQuat, trailPts, trailLine, lastSeen }
-        this.beacons = new Map() // id -> { data, group, ring }
-        this.chimedBeacons = new Set()
 
-        this.loadLocalBeacons()
-        this.connect()
-    }
-
-    loadLocalBeacons() {
-        for (const b of SEED_BEACONS) this.addBeaconMesh(b)
-        try {
-            const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]')
-            for (const b of saved) this.addBeaconMesh(b)
-        } catch {}
         this.notifyCount()
-    }
-
-    saveLocalBeacon(beacon) {
-        try {
-            const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]')
-            if (!saved.some(x => x.id === beacon.id)) {
-                saved.push(beacon)
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(saved.slice(-48)))
-            }
-        } catch {}
+        this.connect()
     }
 
     connect() {
@@ -65,7 +40,6 @@ export class SharedSky {
                 try {
                     const msg = JSON.parse(e.data)
                     if (msg.type === 'snapshot') {
-                        for (const b of msg.beacons || []) this.addBeaconMesh(b)
                         for (const p of msg.peers || []) if (p.id !== this.clientId) this.upsertPeer(p)
                         this.notifyCount()
                     } else if (msg.type === 'pose' && msg.id && msg.id !== this.clientId) {
@@ -73,10 +47,6 @@ export class SharedSky {
                         this.notifyCount()
                     } else if (msg.type === 'leave' && msg.id) {
                         this.removePeer(msg.id)
-                        this.notifyCount()
-                    } else if (msg.type === 'beacon' && msg.beacon) {
-                        this.addBeaconMesh(msg.beacon)
-                        this.saveLocalBeacon(msg.beacon)
                         this.notifyCount()
                     }
                 } catch {}
@@ -139,49 +109,6 @@ export class SharedSky {
         this.peers.delete(id)
     }
 
-    addBeaconMesh(b) {
-        if (!b || !b.id || this.beacons.has(b.id)) return
-        const T = this.T
-        const group = new T.Group()
-        group.position.set(b.x, b.y, b.z)
-
-        const color = new T.Color(b.color || '#8be8ff')
-        const core = new T.Mesh(
-            new T.OctahedronGeometry(0.65, 0),
-            new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.9 })
-        )
-        const ring = new T.Mesh(
-            new T.TorusGeometry(1.75, 0.045, 8, 40),
-            new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.55 })
-        )
-        const spire = new T.Mesh(
-            new T.CylinderGeometry(0.02, 0.02, 16, 6),
-            new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.22, depthWrite: false })
-        )
-        group.add(core, ring, spire)
-        this.scene.add(group)
-        this.beacons.set(b.id, { data: b, group, core, ring })
-    }
-
-    dropBeacon(pos, accent = '#8be8ff', label) {
-        const beacon = {
-            id: 'b-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 5),
-            label: label || `SIGNAL · ${this.clientId.slice(-4).toUpperCase()}`,
-            x: +pos.x.toFixed(1),
-            y: +pos.y.toFixed(1),
-            z: +pos.z.toFixed(1),
-            color: accent,
-            ts: Date.now()
-        }
-        this.addBeaconMesh(beacon)
-        this.saveLocalBeacon(beacon)
-        if (this.connected && this.ws?.readyState === 1) {
-            this.ws.send(JSON.stringify({ type: 'beacon', beacon }))
-        }
-        this.notifyCount()
-        return beacon
-    }
-
     broadcastPose(pos, yaw, pitch, roll, speed, nowMs) {
         if (!this.connected || this.ws?.readyState !== 1) return
         if (nowMs - this.lastSend < 66) return // ~15 Hz
@@ -199,7 +126,7 @@ export class SharedSky {
         }))
     }
 
-    update(dt, time, pilotPos) {
+    update(dt, time) {
         const now = performance.now()
         // Interpolate live peers & update their spectral trails
         for (const [id, peer] of this.peers) {
@@ -225,27 +152,13 @@ export class SharedSky {
             }
             attr.needsUpdate = true
         }
-
-        // Animate persistent orbital beacons & trigger acoustic chimes on flyby
-        for (const [id, b] of this.beacons) {
-            b.core.rotation.y += dt * 0.9
-            b.ring.rotation.x = Math.sin(time * 0.7 + b.data.x) * 0.6
-            b.ring.rotation.y += dt * 0.55
-            const d = pilotPos.distanceTo(b.group.position)
-            if (d < 16 && !this.chimedBeacons.has(id)) {
-                this.chimedBeacons.add(id)
-                this.onBeaconChime(b.data)
-            } else if (d > 28 && this.chimedBeacons.has(id)) {
-                this.chimedBeacons.delete(id)
-            }
-        }
     }
 
     notifyCount() {
         this.onCount({
             pilots: this.peers.size + 1,
-            beacons: this.beacons.size,
             live: this.connected
         })
     }
 }
+

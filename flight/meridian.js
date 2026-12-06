@@ -803,12 +803,11 @@ function applyActiveTrim() {
 applyActiveTrim()
 
 const sharedSky = new SharedSky(T, scene, {
-    onCount: ({ pilots, beacons, live }) => {
+    onCount: ({ pilots, live }) => {
         const el = $('skyStatus')
         if (!el) return
-        el.innerHTML = `<span class="dot ${live ? 'live' : ''}"></span>${pilots} ${pilots === 1 ? 'PILOT' : 'PILOTS'} · ${beacons} BEACONS`
-    },
-    onBeaconChime: b => { audio.chime(659.25, 0.85, 0.1); showToast(`SIGNAL PASSED · ${b.label}`) }
+        el.innerHTML = `<span class="dot ${live ? 'live' : ''}"></span>${pilots} ${pilots === 1 ? 'PILOT' : 'PILOTS'}`
+    }
 })
 
 // ---------------------------------------------------------------------------
@@ -1053,11 +1052,6 @@ window.onkeydown = e => {
     if (e.code === 'Space' || e.code === 'KeyF') { e.preventDefault(); fireCannons(); return }
     if (e.code === 'KeyE' || e.code === 'KeyM') { e.preventDefault(); fireMissile(); return }
     if (e.code === 'Enter' && !interactBtn.hidden) { e.preventDefault(); igniteForge(); return }
-    if (e.code === 'KeyB') {
-        e.preventDefault()
-        const b = sharedSky.dropBeacon(pilot.position, LANDMARKS[selected].accent)
-        audio.chime(587.33, 1.0, 0.14); showToast(`BEACON DEPLOYED · ${b.label}`); return
-    }
     if (['KeyC', 'KeyQ', 'ControlLeft', 'ControlRight'].includes(e.code)) {
         e.preventDefault(); $('instructions').hidden = true; keys.add(e.code); auto = false
         $('driftBtn')?.classList.add('on'); return

@@ -58,16 +58,18 @@ Active production branches (`main` promoted with owner approval):
   Encoded Chromatic Harp phrases into a deterministic 2-char-per-note query format (index + quantized timing delta) ready for Phase 3 shareable links, and isolated steering sensitivity presets (`Low`/`Standard`/`Responsive`) + guarded Vibration API haptics into `flight/haptics.js`.
 - **ADR-010 (2026-12-06): Embed-Safe Multi-Mode Camera (`flight/camera.js`)**
   Guarded `ChaseCamera.update()` so `html.tu-window` always locks Cinematic Chase inside the homepage `#home-orbit` live card while full-page and expanded visitors can freely cycle Chase, Tight, Cockpit (`#canopyRim`), and Photo Orbit (`pauseLinear`).
+- **ADR-011 (2026-12-06): Removal of User-Dropped Beacon Mechanic**
+  Per owner direction, removed the `DROP BEACON` button, `B` keybinding, `dropBeacon()` / `SEED_BEACONS` spawning, and `4 BEACONS` HUD readout across `/orbit/`, `/exhibitions/drift/`, and standalone shells while retaining live spectral peer presence in `flight/presence.js`. This simplifies the HUD and trims an additional 12 desktop draw calls (`178 -> 166` on `/orbit/`, `108 -> 96` hero on `/exhibitions/drift/`; mobile `65` / `71`).
 
 ---
 
 ## 3. Measured Phase 1 -> Phase 2 Baselines (Headless Chromium WebGL2, 2026-12-06)
 
 See `ARCHITECTURE.md` Section 4 for full Phase 0 / Phase 1 / Phase 2 tables:
-- `/exhibitions/drift/` Desktop `1440x900`: `120.3 / 123` -> **`104.7` avg / `108` hero / `113` peak across all spectacles** (`< 250` budget), `0` console/page errors, `1,236,496` bytes (`+34.7 KB`).
-- `/exhibitions/drift/` Mobile `390x844`: `87 / 87` -> **`74 / 74` draw calls** (`< 120` budget, `-13` draws), `0` clipping, `0` header/mid overlap, `0` title wrap, `0` errors.
-- `/orbit/` Desktop `1440x900`: `167.6 / 178` -> **`178 / 178` draw calls** (`< 250` budget), `0` console/page errors, `1,203,263` bytes (`+13.7 KB`).
-- `/orbit/` Mobile `390x844`: `66 / 66` -> **`66 / 66` draw calls** (`< 120` budget), `0` clipping, `0` header/mid overlap, `0` title wrap, `0` errors.
+- `/exhibitions/drift/` Desktop `1440x900`: `120.3 / 123` -> **`96` hero / `101` peak across spectacles** (`< 250` budget), `0` console/page errors, `1,233,840` bytes.
+- `/exhibitions/drift/` Mobile `390x844`: `87 / 87` -> **`71 / 71` draw calls** (`< 120` budget, `-16` draws), `0` clipping, `0` header/mid overlap, `0` title wrap, `0` errors.
+- `/orbit/` Desktop `1440x900`: `167.6 / 178` -> **`166 / 166` draw calls** (`< 250` budget), `0` console/page errors, `1,200,590` bytes.
+- `/orbit/` Mobile `390x844`: `66 / 66` -> **`65 / 65` draw calls** (`< 120` budget), `0` clipping, `0` header/mid overlap, `0` title wrap, `0` errors.
 - `/` Homepage `#home-orbit` `1440x900`: live iframe `.tu-orbit-live.is-shown` hides `.hud-top`, `#hud3d`, and `#canopyRim` (`opacity: 0`), expands seamlessly to fullscreen (`tu-orbit-open`, `launched: true`), `Escape` closes cleanly back to card (`tuWindow: true`), `0` errors.
 - Standalone `index.html` & `surface.html`: **`178` / `108` draw calls**, `0` console/page errors.
 
