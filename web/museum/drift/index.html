@@ -56,7 +56,7 @@
           <dl>
             <div><dt>Accession</dt><dd>tu-002 · Preview (Meridian edition)</dd></div>
             <div><dt>Epistemic</dt><dd>Imagined architecture and flight mechanics; computed real-time 6-DOF kinematics, Flow Resonance and procedural spatial audio. Signal Forge echoes are stored locally until the global relay connects.</dd></div>
-            <div><dt>Features</dt><dd>Six orbital landmarks, decoupled zero-G drift + snap-out boost, Slipstream Boost Rings, Flow Resonance (x1-x8), cross-museum vessel trims and orbital beacons.</dd></div>
+            <div><dt>Features</dt><dd>Ceramic-and-brass shattering DRIFT Monolith with gravitational reassembly (R), Chromatic Harp TSL resonant strings with melody capture and replay (P), gravitationally lensed Singularity Slingshot (340+ m/s), Prism Observatory 60s Sector Resonance Overdrive, 4 camera views (V), Flow Resonance (x1-x8) and cross-museum vessel trims.</dd></div>
             <div><dt>Renderer</dt><dd>WebGPU with TSL shaders and automatic WebGL2 fallback.</dd></div>
           </dl>
           <div class="wall-links">
@@ -93,8 +93,14 @@
       <div class="flow-track"><i id="flowBar"></i></div>
     </div>
     <div id="skyStatus" class="sky-status"><span class="dot"></span>1 PILOT · 4 BEACONS</div>
-    <span id="rendererBadge" class="renderer-badge">WEBGPU</span>
+    <div class="telemetry-row">
+      <button id="camBtn" class="cam-pill" type="button" title="Cycle camera view (V)">CAM · CHASE</button>
+      <span id="rendererBadge" class="renderer-badge">WEBGPU</span>
+    </div>
+    <div id="overdrivePill" class="overdrive-pill" hidden>✦ OVERDRIVE · 60S</div>
   </div>
+
+  <div id="canopyRim" aria-hidden="true"></div>
 
   <div id="reticle" aria-hidden="true">
     <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
@@ -106,6 +112,14 @@
   <div id="toast" role="status" aria-live="polite"></div>
   <div id="achBanner" role="status" aria-live="polite"></div>
   <div id="instructions"></div>
+  <div id="melodyHud" class="stage-pill" role="region" aria-label="Captured Sky Melody" hidden>
+    <span id="melodyNotes">♪ 4 NOTES</span>
+    <button id="melodyReplayBtn" class="mini-btn" type="button" title="Replay Chromatic Harp sky melody (P)">REPLAY</button>
+  </div>
+  <div id="slingHud" class="stage-pill sling-pill" aria-live="polite" hidden>
+    <span id="slingPct">GRAVITY WELL</span>
+    <div class="sling-track"><i id="slingFill"></i></div>
+  </div>
   <button id="interactBtn" class="cta" type="button" hidden>INTERACT · IGNITE SIGNAL FORGE</button>
 
   <footer class="hud-bottom">

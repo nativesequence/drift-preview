@@ -1,38 +1,38 @@
 # HANDOFF.md - Project DRIFT Live State, Decisions & Pickup Guide
 
-Last updated: `2026-12-05`
+Last updated: `2026-12-06`
 Active feature branches:
-- `nativesequence/drift-preview`: `feat/drift-phase-1`
-- `nativesequence/things-unimagined`: `feat/drift-phase-1` (branched from `main` at `f4d8e9f`)
+- `nativesequence/drift-preview`: `feat/drift-phase-2` (branched from `main` at `4daae97`)
+- `nativesequence/things-unimagined`: `feat/drift-phase-2` (branched from `main` at `5fe4b6b`)
 
 ---
 
 ## 1. Current State Summary
 
-- **Phase 0 (Time-Boxed Audit & Baseline)**: **Complete.**
-  - Audited all active surfaces (`/orbit/`, `/exhibitions/drift/`, `/` homepage `#home-orbit`, standalone `web/*`, `server/relay.mjs`, `flight/surface-vehicle.patch`) and established the 4 canonical docs (`AGENTS.md`, `PROJECT_DRIFT.md`, `ARCHITECTURE.md`, `HANDOFF.md`).
-- **Phase 1 (Tactile Flight, Cohesion & Museum Sync)**: **Complete & Browser-Verified.**
-  - **A. Shared Tactile Flight & Camera (`flight/kinematics.js`, `flight/camera.js`)**:
-    - Extracted shared 6-DOF kinematics and chase camera across `/orbit/` and `/exhibitions/drift/`.
-    - Shipped **Decoupled Zero-G Drift** (`C` / `Q` / `Ctrl` / mobile `DRIFT` pill) with preserved momentum, lateral camera sway, thruster flare, and **Snap-Out Boost** impulse + FOV kick + audio surge on release.
-    - Shipped **Near-Miss Adrenaline** detection (stereo `StereoPannerNode` flyby zing, velocity surge, wingtip sparks, Flow boost in Meridian).
-    - Replaced unpooled explosion/spark/bolt/missile allocations in `meridian.js` with pre-allocated shockwave/bolt/missile pools + a single-draw-call `InstancedMesh` spark pool (`MAX_SPARKS = 240` desktop / `140` mobile).
-  - **B. Diegetic 3D Screen-Space HUD (`flight/hud.js`)**:
-    - Zero-lag 3D projection (`camera.updateMatrixWorld()` prior to project) for selected station/landmark diamond reticle and clamped off-screen directional chevron + distance readout.
-    - Animated 4-corner 3D lock-on bracket tracking `findNearestLockTarget()` in Meridian with subtle target-acquire audio ping.
-    - Automatically hidden under `html.tu-window` inside the homepage `#home-orbit` card.
-    - Resolved the Phase 0 `390px` mobile header collision on `/exhibitions/drift/` and centered `#interactBtn` cleanly above the bottom HUD bar.
-  - **C. Flow Resonance, Slipstream Rings & Honest Signal Forge (`/exhibitions/drift/`)**:
-    - Shipped diegetic **Flow Resonance (`x1`-`x8`)** pill (`#flowHud`) with decaying progress bar, pitch-climbing pentatonic harmonic audio (`audio.flowChime()`), scaling wingtip contrail intensity, and persistent Personal Best (`tu-drift-flow-pb-v1`).
-    - Added 10 architectural **Slipstream Boost Rings** threading all 6 landmarks using only 3 `InstancedMesh` draw calls total.
-    - Removed hardcoded `forgeCount = 1042` epistemic violation; Signal Forge Citadel now displays an honest `0`-based personal local echo counter (`SIGNAL FORGE · LOCAL ECHOES` / `PERSONAL HEARTH · LOCAL STORAGE`, stored in `tu-drift-local-echoes-v2`) until Phase 3's Cloudflare Durable Object relay goes live.
-  - **D. Orbital Atlas Upgrades, MOTE (`000`), Cross-Version Vessel Identity & Standalone Cleanup**:
-    - Added **Exhibition `000` - MOTE** (`/exhibitions/mote/`) to `flight/atlas.js` (`[-54, -2, -148]`) with a bespoke upright porcelain-and-gold orbital visor + filigree halo + orbiting stardust motes in `flight/main.js`.
-    - Synced `web/museum/orbit/index.html`, `web/museum/drift/index.html`, `things-unimagined/public/orbit/index.md`, and `things-unimagined/public/exhibitions/drift/index.md` for all active exhibitions (`000`-`005`) while preserving `Native Sequence` `parentOrganization` Schema.org separation and `build-preview.mjs` rewrite strings.
-    - Loaded `AchievementStore` across both `/orbit/` and `/exhibitions/drift/` with shared wingtip contrails, plasma tints, and **Museum Passport** docking unlocks (*Mote Visor*, *From Within Signal*, *Meniscus Acoustic*, *Living Lattice*, *Second Hand Pigment*).
-    - Added 5 scenic Slipstream Boost Rings in `/orbit/` (2 `InstancedMesh` draw calls).
-    - Cleaned up stale "Exhibition 003 / Meridian Surface / Meridian Sanctuary" copy, em dashes, and `/ws` 404 console errors in standalone `web/index.html`, `web/surface.html`, and `web/orbit.css` (with `data-standalone="1"` relative transit).
-    - Removed `PHASE_1_KICKOFF.md` so the repository stays at the 4 canonical continuity documents.
+- **Phase 0 (Time-Boxed Audit & Baseline)**: **Complete & Merged to `main`.**
+- **Phase 1 (Tactile Flight, Cohesion & Museum Sync)**: **Complete & Merged to `main`** (`drift-preview` `4daae97`, `things-unimagined` `5fe4b6b`).
+- **Phase 2 (Showpiece Landmarks, Emergent Physics & Camera Craft)**: **Complete & Browser-Verified on `feat/drift-phase-2`.**
+  - **A. Landmark 1 - DRIFT MONOLITH Transformation ("The Shattering", `flight/landmarks.js`)**:
+    - Upgraded Origin `DRIFT` letters into a merged sculptural Bone-porcelain (`#F1EEE7`) and satin champagne-brass (`#E4AA68`) architectural monument with TSL luminous interior core seams (`uFracture` + `overdriveU`) while cutting letter draw calls from `34` to `15`.
+    - Added 2 pooled `InstancedMesh` architectural debris shard sets (porcelain + brass) that tumble in zero-G on impact, plus 1 `InstancedMesh` of glowing magnetic **Gravitational Reassembly** resonance arcs (`REASSEMBLE_DUR = 2.15s`, triggered via `R`, Sector Map "Reform Monolith", or automatic return near Origin after sustained scatter) paired with a rising harmonic swell (`audio.reassembleSwell()`).
+    - Added **Interior Core Passage** reward (flying cleanly through fractured letters or reassembling frames grants Flow +2, speed surge, sparks, and `audio.monolithPassage()`).
+  - **B. Landmark 2 - Chromatic Harp Transformation ("The Cosmic Orchestra", `flight/landmarks.js`, `flight/melody.js`)**:
+    - Merged the architectural obsidian-and-brass Harp frame into 2 draw calls with 7 TSL vertex-displaced standing-wave laser strings (`uVibe` + `overdriveU`, pinned at both endpoints).
+    - Added a 1-draw-call `InstancedMesh` radial frequency shockwave ring pool (per-instance spectral colors) and warm multi-oscillator stereo-panned harmonic chords (`audio.harpChord()`).
+    - Built `flight/melody.js` (`MelodyRecorder`): captures up to 16 notes with relative timing into a compact deterministic 2-char-per-note `?melody=` URL codec (auto-loaded from query params, unit-tested round-trip `0025476a33`), surfaces `#melodyHud` once `>= 4` notes are played, and supports one-click / `P`-key **Replay Melody** along the Harp strings.
+  - **C. Landmark 3 - Singularity Slingshot Transformation ("The Fold", `flight/landmarks.js`, `flight/audio.js`, `flight/kinematics.js`)**:
+    - Added a TSL gravitational-lensing photon ring + spacetime warp halo, billboarded TSL **Einstein vertical gravitational mirage halo**, upgraded multi-band Keplerian differential-shear accretion disk, and swirling polar jets with zero multi-pass FBO cost (WebGPU + WebGL2 TSL parity).
+    - Replaced the simple distance impulse with genuine **curved orbital slingshot physics**: centripetal gravity pull + tangential orbital acceleration + live Drift/skim charge meter (`#slingHud`) that launches the craft cleanly along its exit tangent at **`340-365 m/s`** (`364 m/s` measured) with FOV punch, tidal camera framing, and `audio.slingshotBurst()`.
+    - Added smooth gravitational redshift / Doppler pitch-bend and low-pass resonance warp in `flight/audio.js`.
+  - **D. Landmark 4 - Prism Observatory & Cross-Landmark Emergent Overdrive ("The Awakening", `flight/landmarks.js`, `flight/meridian.js`)**:
+    - Upgraded the central prism crystal and 3 mirror satellites with TSL iridescent Fresnel refraction (`uAlignRatio`, `overdriveU`) and a 1-draw-call `InstancedMesh` of 6 multi-hue spectral dispersion sub-beams linking Meridian's landmarks.
+    - Completing all 3 mirror alignments triggers a **60-second Sector-Wide Resonance Overdrive** (`✦ OVERDRIVE · 60S`): smoothly shifts the TSL nebula sky dome toward champagne-gold and crystalline cyan, supercharges all 10 Slipstream Boost Rings (golden pulse, wider 22m catch, higher boost surge), doubles Flow Resonance point gain (`2X`), illuminates Monolith core seams, unlocks extra Harp octave shimmer + twin shockwave rings, and resets cleanly after 60 seconds.
+  - **E. Shared Camera Modes, Orbital Atlas Live Signatures & Mobile Craft (`flight/camera.js`, `flight/haptics.js`, `flight/main.js`, `flight/meridian.js`)**:
+    - Added 4 toggleable camera modes (`V` key / high-contrast `#camBtn` pill / Atlas & Sector dialogs): **Cinematic Chase**, **Tight Follow**, **Cockpit / First-Person** (hides craft cleanly, shows subtle diegetic glass `#canopyRim` horizon frame), and **Photo Orbit** (pauses forward velocity at `0 m/s` for smooth drag/wheel/key vessel inspection). Automatically locks `chase` under `html.tu-window`.
+    - Added `flight/haptics.js` (`FlightPreferences`): persisted steering sensitivity (`Low` / `Standard` / `Responsive`) and guarded, rate-limited `navigator.vibrate` micro-haptics toggle in both Atlas and Sector dialogs.
+    - Enhanced Orbital Atlas (`/orbit/`) exhibition stations `000`-`005` with live TSL/animated ambient signatures: face-forward **MOTE (`000`)** breathing TSL starlit cosmic visor + golden bezel + twin eyes + orbiting motes, **From Within (`001`)** TSL heartbeat pulse, **DRIFT Monolith (`002`)** TSL swirling aperture, **Meniscus (`003`)** TSL acoustic standing-wave cymatic ripple disc, **The Living Encyclopedia (`004`)** TSL live-edit pulse wave, and **The Second Hand (`005`)** TSL Kubelka-Munk wet-pigment linen canvas + orbiting pigment orbs.
+    - Synced `web/museum/orbit/*`, `web/museum/drift/*`, standalone `web/*`, and plain Markdown twins (`things-unimagined/public/orbit/index.md`, `things-unimagined/public/exhibitions/drift/index.md`) while preserving every `build-preview.mjs` rewrite string, `The Aperture` `@font-face`, strict `'self'` CSP, Schema.org `parentOrganization`, and zero em dashes.
+    - Removed `PHASE_2_KICKOFF.md` so the repository remains at the 4 canonical continuity documents.
 
 ---
 
@@ -43,35 +43,50 @@ Active feature branches:
 - **ADR-002 (2026-12-05): Incremental Shared Modules (`flight/kinematics.js`, `flight/camera.js`, `flight/hud.js`)**
   Share flight physics, dynamic camera, contrails, trims, and diegetic 3D HUD across `/orbit/` and `/exhibitions/drift/` while letting each scene keep distinct atmosphere and speed scales.
 - **ADR-003 (2026-12-05): Preserve `build-preview.mjs` Rewrite Strings & `parentOrganization` JSON-LD**
-  Verified all 5 rewrites in `things-unimagined/tools/build-preview.mjs` pass verbatim after Phase 1 minification; preserved `Native Sequence` `parentOrganization` entity separation in both museum HTML templates.
+  Verified all literal rewrites in `things-unimagined/tools/build-preview.mjs` pass verbatim after minification; preserved `Native Sequence` `parentOrganization` entity separation in both museum HTML templates.
 - **ADR-004 (2026-12-05): Honest Local Signal Forge Echo Counter**
   Replaced hardcoded `1042` with a `0`-based personal local echo counter (`tu-drift-local-echoes-v2`) clearly labeled `LOCAL ECHOES` / `PERSONAL HEARTH · LOCAL STORAGE` pending Phase 3's Cloudflare backend.
 - **ADR-005 (2026-12-05): Cross-Surface Vessel Identity & Museum Passport**
   Shared `AchievementStore` (`localStorage`) synchronizes unlocked Meridian Achievement trims, Museum Passport exhibition trims, thruster plasma tints, and wingtip contrails across `/orbit/` and `/exhibitions/drift/`.
 - **ADR-006 (2026-12-05): Bounded Draw Calls via Instanced VFX & Slipstream Pools**
-  Pooled Meridian explosions/bolts/missiles + 1-draw-call `InstancedMesh` sparks and 2-3 draw-call `InstancedMesh` Slipstream Boost Rings keep desktop (`<= 178`) and mobile (`<= 87`) strictly inside budgets even mid-detonation.
+  Pooled Meridian explosions/bolts/missiles + 1-draw-call `InstancedMesh` sparks and 2-3 draw-call `InstancedMesh` Slipstream Boost Rings keep draw calls strictly inside budgets.
+- **ADR-007 (2026-12-06): Geometry-Merged Showpieces & Modular `flight/landmarks.js`**
+  Extracted all 4 Phase 2 landmark systems into `flight/landmarks.js` and merged DRIFT Monolith letter strokes (`34 -> 15` draw calls) and Chromatic Harp frame rails (`4 -> 2` draw calls). Combined with instanced debris shards, reassembly arcs, shockwaves, and dispersion beams, `/exhibitions/drift/` dropped **below** Phase 1 draw calls (`87 -> 74` mobile, `123 -> 108` hero / `113` peak desktop).
+- **ADR-008 (2026-12-06): Single-Pass TSL Gravitational Lensing (Zero FBO Overhead)**
+  Implemented the Singularity photon ring, spacetime warp halo, and billboarded Einstein vertical mirage using pure NaN-safe TSL shaders rather than multi-pass screen-space distortion FBOs, guaranteeing WebGPU + WebGL2 visual parity and 60 FPS mobile headroom.
+- **ADR-009 (2026-12-06): Compact `?melody=` Codec & Persisted Flight Preferences (`flight/melody.js`, `flight/haptics.js`)**
+  Encoded Chromatic Harp phrases into a deterministic 2-char-per-note query format (index + quantized timing delta) ready for Phase 3 shareable links, and isolated steering sensitivity presets (`Low`/`Standard`/`Responsive`) + guarded Vibration API haptics into `flight/haptics.js`.
+- **ADR-010 (2026-12-06): Embed-Safe Multi-Mode Camera (`flight/camera.js`)**
+  Guarded `ChaseCamera.update()` so `html.tu-window` always locks Cinematic Chase inside the homepage `#home-orbit` live card while full-page and expanded visitors can freely cycle Chase, Tight, Cockpit (`#canopyRim`), and Photo Orbit (`pauseLinear`).
 
 ---
 
-## 3. Measured Before / After Baselines (Headless Chromium WebGL2, 2026-12-05)
+## 3. Measured Phase 1 -> Phase 2 Baselines (Headless Chromium WebGL2, 2026-12-06)
 
-See `ARCHITECTURE.md` Section 4 for full tables:
-- `/orbit/` Desktop `1440x900`: `150.1 / 153` -> **`167.6 / 178` draw calls** (`< 250` budget), `0` console/page errors, `1,189,608` bytes.
-- `/orbit/` Mobile `390x844`: `63 / 63` -> **`66 / 66` draw calls** (`< 120` budget), `0` errors, `0` clipping/overlap.
-- `/exhibitions/drift/` Desktop `1440x900`: `116.4 / 121+` (unbounded) -> **`120.3` idle / `117.3` avg / `123` max mid-explosion** (`< 250` budget), `0` errors, `1,201,819` bytes.
-- `/exhibitions/drift/` Mobile `390x844`: `83` (with header title collision) -> **`87 / 87` draw calls** (`< 120` budget), **`0` clipping, `0` header overlap, `0` title wrap**, `0` errors.
-- `/` Homepage `#home-orbit`: card hides `.hud-top` and `#hud3d` cleanly (`opacity: 0`), expands seamlessly to fullscreen (`launched: true`), `Escape` closes cleanly back into card, `0` errors.
-- Standalone `index.html` & `surface.html`: `1` WS 404 console error each -> **`0` console/page errors**, updated `002` copy verified.
+See `ARCHITECTURE.md` Section 4 for full Phase 0 / Phase 1 / Phase 2 tables:
+- `/exhibitions/drift/` Desktop `1440x900`: `120.3 / 123` -> **`104.7` avg / `108` hero / `113` peak across all spectacles** (`< 250` budget), `0` console/page errors, `1,236,496` bytes (`+34.7 KB`).
+- `/exhibitions/drift/` Mobile `390x844`: `87 / 87` -> **`74 / 74` draw calls** (`< 120` budget, `-13` draws), `0` clipping, `0` header/mid overlap, `0` title wrap, `0` errors.
+- `/orbit/` Desktop `1440x900`: `167.6 / 178` -> **`178 / 178` draw calls** (`< 250` budget), `0` console/page errors, `1,203,263` bytes (`+13.7 KB`).
+- `/orbit/` Mobile `390x844`: `66 / 66` -> **`66 / 66` draw calls** (`< 120` budget), `0` clipping, `0` header/mid overlap, `0` title wrap, `0` errors.
+- `/` Homepage `#home-orbit` `1440x900`: live iframe `.tu-orbit-live.is-shown` hides `.hud-top`, `#hud3d`, and `#canopyRim` (`opacity: 0`), expands seamlessly to fullscreen (`tu-orbit-open`, `launched: true`), `Escape` closes cleanly back to card (`tuWindow: true`), `0` errors.
+- Standalone `index.html` & `surface.html`: **`178` / `108` draw calls**, `0` console/page errors.
 
-*(Note: Headless Linux SwiftShader Vulkan drops `GPUDevice` on `createBuffer(mappedAtCreation: true)`, automatically exercising WebGL2 fallback; real-GPU WebGPU desktop/mobile validation stays scheduled for hardware testing alongside Phase 2/5.)*
+*(Note: Headless Linux SwiftShader Vulkan drops `GPUDevice` on `createBuffer(mappedAtCreation: true)`, automatically exercising the WebGL2 fallback; real-GPU WebGPU desktop/mobile hardware verification remains scheduled alongside Phase 3/5.)*
 
 ---
 
-## 4. Next Milestone Pickup: Phase 2 - Showpiece Landmarks & Emergent Interaction
+## 4. Next Milestone Pickup: Phase 3 - Viral Infrastructure & Live Shared Sky
 
-Start on a fresh branch off `feat/drift-phase-1` (or continue once `feat/drift-phase-1` is reviewed/merged per owner direction):
-1. **DRIFT MONOLITH Transformation (Origin)**: Upgrade the 3D letters into a destructible ceramic-and-brass architectural sculpture with pooled GPU-friendly debris shards, luminous interior passages, and gravitational reassembly sequences.
-2. **Chromatic Harp Transformation (East)**: Upgrade into a monumental spatial instrument with harmonic chord synthesis, radial light shockwaves, and flight-path melody capture (`?melody=` codec prep for Phase 3).
-3. **Singularity Slingshot Transformation (West)**: Add TSL gravitational lensing rim distortion around the event horizon, curved orbital trajectories, close-skim overdrive (`350+ m/s`), and gravitational Doppler pitch warp in `flight/audio.js`.
-4. **Cross-Landmark Emergent Physics (Prism Observatory)**: Aligning all 3 Prism Observatory mirrors triggers sector-wide **Resonance Overdrive** that shifts sky palette warmth, supercharges nearby Slipstream Rings, and awakens dormant harmonic trails.
-5. **Camera & Mobile Craft**: Add toggleable camera views (cinematic chase, tight close-follow, cockpit/first-person, photo cam) plus optional mobile Vibration API haptics and steering sensitivity tuning.
+Start on a fresh branch `feat/drift-phase-3` off `main` once `feat/drift-phase-2` is reviewed and merged (or directly off `feat/drift-phase-2` if continuing immediately):
+1. **Browser-Realistic Capture Ladder (`flight/capture.js`)**:
+   - **Tier 1 - Flight Postcard (PNG)**: One-tap high-res snapshot from Photo Orbit or active flight compositing the live canvas with Things Unimagined Aperture typography (location, peak speed, flow/melody signature, daily seed #, deep link) via `navigator.share` / download.
+   - **Tier 2 - 9:16 & 16:9 Short Clips + DRIFT Director**: Rolling 8-second capture buffer or deterministic replay capture via `canvas.captureStream()` + Web Audio (`MediaRecorder` where supported) plus clean 9:16 / 16:9 Director framing presets.
+   - **Tier 3 - Honest Mobile Fallback**: One-tap **Clean Cinema / Screen-Record Mode** for constrained iOS Safari (hides HUD cleanly, frames 9:16/16:9, optional slow-mo/director cam) rather than a broken exporter.
+2. **Playable Deep Links & Daily Seeded Meridian Route**:
+   - **Daily Seeded Route (`YYYY-MM-DD`, `?seed=...`)**: Deterministic daily gate/anomaly configuration across Meridian Frontier with zero punitive streak mechanics.
+   - **Asynchronous Ghost Flights (`?ghost=...`)**: Compact 10 Hz flight spline + vessel trim codec so recipients immediately race a friend's spectral trail with live split feedback.
+   - **Shareable Sky Melodies (`?melody=...`)**: Wire one-tap share/copy deep link onto Phase 2's `flight/melody.js` codec and support aerial duet playback when a recipient arrives via `?melody=...`.
+3. **Production Shared Sky (Cloudflare Worker + Durable Object)**:
+   - Promote `server/relay.mjs` to a production Cloudflare Worker + Durable Object (`wss://...`) and add an explicit scoped `connect-src` update to `things-unimagined/public/_headers` (the first sanctioned `_headers` CSP update).
+   - Enable live spectral pilots across `/orbit/`, `/exhibitions/drift/`, and `#home-orbit`, replace the honest local Signal Forge hearth counter with a verified global resonance counter + synchronized golden shockwaves when online (keeping honest local fallback offline), and persist beacons with real flyby chime telemetry + moderation/rate-limiting guardrails.
+

@@ -3,6 +3,8 @@ import {
     Fn,
     abs,
     cameraPosition,
+    clamp,
+    cos,
     dot,
     exp,
     float,
@@ -16,6 +18,7 @@ import {
     smoothstep,
     time as tslTime,
     uniform,
+    uv,
     vec3,
     vec4
 } from 'three/tsl'
@@ -25,9 +28,10 @@ import { DriftAudio } from './audio.js'
 import { SharedSky } from './presence.js'
 import { installEmbedAPI } from './embed.js'
 import { FlightKinematics } from './kinematics.js'
-import { ChaseCamera } from './camera.js'
+import { CAMERA_MODES, ChaseCamera } from './camera.js'
 import { SpatialHud } from './hud.js'
 import { ACHIEVEMENTS, PASSPORT_STATIONS, SKINS, AchievementStore } from './achievements.js'
+import { FlightPreferences, SENSITIVITY_PRESETS } from './haptics.js'
 
 const $ = id => document.getElementById(id)
 const canvas = $('space')
@@ -35,6 +39,7 @@ const panel = $('panel')
 const shroud = $('shroud')
 const toastEl = $('toast')
 const achBanner = $('achBanner')
+const camBtn = $('camBtn')
 const isStandalone = document.documentElement.dataset.standalone === '1'
 const DESCENT_URL = '/exhibitions/drift/?entry=descent'
 
@@ -228,89 +233,164 @@ const nodes = DESTINATIONS.map(dest => {
         station.add(lug)
     }
 
-    // Distinct sculptural core per exhibition
+    // Distinct sculptural core & live TSL ambient signature per exhibition (000-005)
     const core = new T.Group()
+    let liveAnim = null
     if (dest.id === 'mote') {
-        // Exhibition 000 MOTE: porcelain-and-gold orbital visor with recessed starlit cosmos & filigree halo
+        // Exhibition 000 MOTE: porcelain-and-gold orbital visor with live TSL starlit breathing cosmos & orbiting motes
         const porcelain = new T.MeshStandardMaterial({ color: 0xf1eee7, roughness: 0.34, metalness: 0.12 })
-        const gold = new T.MeshStandardMaterial({ color: 0xe8b86d, emissive: 0x4c3210, emissiveIntensity: 0.38, metalness: 0.86, roughness: 0.2 })
-        const visorMat = new T.MeshStandardMaterial({ color: 0x0a1328, emissive: 0x1a3366, emissiveIntensity: 0.9, metalness: 0.92, roughness: 0.08 })
+        const gold = new T.MeshStandardMaterial({ color: 0xe8b86d, emissive: 0x4c3210, emissiveIntensity: 0.42, metalness: 0.86, roughness: 0.2 })
+        const visorMat = new T.MeshBasicNodeMaterial()
+        visorMat.colorNode = Fn(() => {
+            const vd = cameraPosition.sub(positionWorld).normalize()
+            const ndotv = max(float(0.0001), dot(normalWorld.normalize(), vd))
+            const fresnel = pow(max(float(0.0001), float(1.0).sub(ndotv)), float(2.4))
+            const breathe = sin(tslTime.mul(1.9)).mul(0.5).add(0.5)
+            const neb = sin(positionLocal.x.mul(3.4).add(tslTime.mul(0.9))).mul(cos(positionLocal.y.mul(4.2).sub(tslTime.mul(0.7)))).mul(0.5).add(0.5)
+            const deepSky = vec3(0.04, 0.09, 0.22)
+            const cosmicCyan = vec3(0.18, 0.48, 0.72)
+            const goldRim = vec3(0.96, 0.78, 0.46)
+            return mix(deepSky, cosmicCyan, neb.mul(0.55).add(breathe.mul(0.22))).add(goldRim.mul(fresnel.mul(float(0.65).add(breathe.mul(0.35)))))
+        })()
         const eyeMat = new T.MeshBasicMaterial({ color: 0xffe49e })
 
         const hood = new T.Mesh(new T.SphereGeometry(2.35, 28, 22), porcelain)
-        hood.scale.set(1.05, 0.96, 0.92)
-        const visor = new T.Mesh(new T.SphereGeometry(1.88, 24, 18), visorMat)
-        visor.position.set(0, 0.06, 0.66)
-        visor.scale.set(0.95, 0.68, 0.62)
-        const visorRim = new T.Mesh(new T.TorusGeometry(1.78, 0.11, 10, 40), gold)
-        visorRim.position.set(0, 0.06, 1.38)
-        visorRim.scale.set(1.0, 0.72, 1.0)
-        // Twin luminous explorer star-eyes inside the visor
-        for (const sx of [-0.62, 0.62]) {
-            const eye = new T.Mesh(new T.SphereGeometry(0.22, 12, 10), eyeMat)
-            eye.position.set(sx, 0.12, 1.76)
-            eye.scale.set(1.0, 1.35, 0.5)
+        hood.scale.set(1.06, 0.98, 0.9)
+        const visor = new T.Mesh(new T.SphereGeometry(1.82, 24, 18), visorMat)
+        visor.position.set(0, 0.06, 1.12)
+        visor.scale.set(0.98, 0.72, 0.65)
+        const visorRim = new T.Mesh(new T.TorusGeometry(1.68, 0.13, 10, 40), gold)
+        visorRim.position.set(0, 0.06, 1.68)
+        visorRim.scale.set(1.0, 0.74, 1.0)
+        for (const sx of [-0.58, 0.58]) {
+            const eye = new T.Mesh(new T.SphereGeometry(0.24, 12, 10), eyeMat)
+            eye.position.set(sx, 0.14, 2.34)
+            eye.scale.set(1.0, 1.38, 0.45)
             core.add(eye)
         }
-        // Tilted champagne-gold explorer halo + orbiting stardust motes
         const halo = new T.Mesh(new T.TorusGeometry(3.85, 0.08, 8, 56), gold)
         halo.rotation.x = Math.PI / 2.35
         halo.rotation.y = 0.24
+        const moteOrbit = new T.Group()
         for (let m = 0; m < 3; m++) {
             const ang = (m / 3) * Math.PI * 2
             const mote = new T.Mesh(new T.OctahedronGeometry(0.28, 0), eyeMat)
             mote.position.set(Math.cos(ang) * 3.85, Math.sin(ang) * 0.85, Math.sin(ang) * 3.85)
-            core.add(mote)
+            moteOrbit.add(mote)
         }
-        core.add(hood, visor, visorRim, halo)
+        core.add(hood, visor, visorRim, halo, moteOrbit)
+        liveAnim = (dt, t) => {
+            const pulse = 1 + Math.sin(t * 2.1) * 0.055
+            halo.scale.setScalar(pulse)
+            moteOrbit.rotation.y += dt * 0.78
+            moteOrbit.rotation.z = Math.sin(t * 0.8) * 0.18
+        }
     } else if (dest.id === 'from-within') {
+        // Exhibition 001 FROM WITHIN: nested realm crystal + TSL heartbeat scale pulse
         const crystal = new T.Mesh(
             new T.OctahedronGeometry(2.6, 1),
-            new T.MeshStandardMaterial({ color: 0x8be8ff, emissive: 0x1e5c78, emissiveIntensity: 0.9, metalness: 0.9, roughness: 0.12, wireframe: true })
+            new T.MeshStandardMaterial({ color: 0xc7da58, emissive: 0x3b4d12, emissiveIntensity: 0.75, metalness: 0.88, roughness: 0.14, wireframe: true })
         )
-        const inner = new T.Mesh(new T.SphereGeometry(1.5, 24, 18), new T.MeshBasicMaterial({ color: 0xdcfbff, transparent: true, opacity: 0.65 }))
+        const innerMat = new T.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending })
+        const innerNode = Fn(() => {
+            const beat = pow(max(float(0.0001), sin(tslTime.mul(3.14)).mul(0.5).add(0.5)), float(4.0))
+            const band = sin(positionLocal.y.mul(5.2).sub(tslTime.mul(3.4))).mul(0.5).add(0.5)
+            const col = mix(vec3(0.54, 0.91, 1.0), vec3(0.78, 0.85, 0.35), band.mul(0.55).add(beat.mul(0.35)))
+            return vec4(col.mul(float(0.85).add(beat.mul(0.55))), float(0.55).add(beat.mul(0.35)))
+        })()
+        innerMat.colorNode = innerNode.rgb
+        innerMat.opacityNode = innerNode.a
+        const inner = new T.Mesh(new T.SphereGeometry(1.55, 24, 18), innerMat)
         core.add(crystal, inner)
+        liveAnim = (dt, t) => {
+            const pulse = 1 + Math.pow(Math.max(0, Math.sin(t * 3.14)), 4) * 0.14
+            inner.scale.setScalar(pulse)
+        }
     } else if (dest.id === 'meniscus') {
+        // Exhibition 003 MENISCUS: liquid acoustic drop + TSL standing-wave cymatic ripple disc
         const drop = new T.Mesh(
             new T.SphereGeometry(1.9, 28, 20),
-            new T.MeshStandardMaterial({ color: 0x449daa, emissive: 0x1e5c78, emissiveIntensity: 0.75, metalness: 0.94, roughness: 0.08 })
+            new T.MeshStandardMaterial({ color: 0x449daa, emissive: 0x1e5c78, emissiveIntensity: 0.78, metalness: 0.94, roughness: 0.08 })
         )
         const ring = new T.Mesh(new T.TorusGeometry(3.4, 0.08, 8, 48), beaconMat)
         const outerRing = new T.Mesh(new T.TorusGeometry(4.4, 0.05, 8, 48), new T.MeshBasicMaterial({ color: 0xf1eee7, transparent: true, opacity: 0.45 }))
         ring.rotation.x = Math.PI / 2.1
         outerRing.rotation.x = Math.PI / 2.1
-        core.add(drop, ring, outerRing)
+        const waveMat = new T.MeshBasicNodeMaterial({ transparent: true, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending })
+        const waveNode = Fn(() => {
+            const r = positionLocal.xy.length()
+            const norm = clamp(r.div(4.6), float(0.0), float(1.0))
+            const standing = sin(r.mul(4.8).sub(tslTime.mul(3.6))).mul(0.5).add(0.5)
+            const ringMask = smoothstep(float(0.32), float(0.45), norm).mul(float(1.0).sub(smoothstep(float(0.84), float(1.0), norm)))
+            const col = mix(vec3(0.36, 0.86, 0.96), vec3(0.95, 0.93, 0.88), standing)
+            return vec4(col, ringMask.mul(standing.mul(0.52).add(0.12)))
+        })()
+        waveMat.colorNode = waveNode.rgb
+        waveMat.opacityNode = waveNode.a
+        const waveDisc = new T.Mesh(new T.CircleGeometry(4.6, 48), waveMat)
+        waveDisc.rotation.x = Math.PI / 2.1
+        core.add(drop, ring, outerRing, waveDisc)
+        liveAnim = (dt, t) => {
+            outerRing.scale.setScalar(1 + Math.sin(t * 2.6) * 0.06)
+        }
     } else if (dest.id === 'living-encyclopedia') {
-        const lattice = new T.Mesh(
-            new T.IcosahedronGeometry(2.5, 1),
-            new T.MeshStandardMaterial({ color: 0x7fe0b5, emissive: 0x16484c, emissiveIntensity: 0.85, metalness: 0.85, roughness: 0.18, wireframe: true })
-        )
-        const seedOrb = new T.Mesh(new T.SphereGeometry(0.85, 20, 16), new T.MeshBasicMaterial({ color: 0xf1eee7, transparent: true, opacity: 0.8 }))
-        const orbit = new T.Mesh(new T.TorusGeometry(3.9, 0.05, 8, 64), beaconMat)
+        // Exhibition 004 THE LIVING ENCYCLOPEDIA: TSL live-edit pulse wave travelling across the geodesic lattice
+        const latticeMat = new T.MeshBasicNodeMaterial({ wireframe: true, transparent: true })
+        const latticeNode = Fn(() => {
+            const wave = sin(positionLocal.y.mul(2.1).sub(tslTime.mul(3.2)).add(positionLocal.x.mul(1.4))).mul(0.5).add(0.5)
+            const spike = pow(max(float(0.0001), wave), float(3.0))
+            const col = mix(vec3(0.28, 0.72, 0.56), vec3(0.94, 0.95, 0.82), spike)
+            return vec4(col.mul(float(0.85).add(spike.mul(0.75))), float(0.62).add(spike.mul(0.38)))
+        })()
+        latticeMat.colorNode = latticeNode.rgb
+        latticeMat.opacityNode = latticeNode.a
+        const lattice = new T.Mesh(new T.IcosahedronGeometry(2.55, 1), latticeMat)
+        const seedOrb = new T.Mesh(new T.SphereGeometry(0.88, 20, 16), new T.MeshBasicMaterial({ color: 0xf1eee7, transparent: true, opacity: 0.85 }))
+        const orbit = new T.Mesh(new T.TorusGeometry(3.9, 0.055, 8, 64), beaconMat)
         orbit.rotation.x = Math.PI / 2.6
         core.add(lattice, seedOrb, orbit)
+        liveAnim = (dt, t) => {
+            seedOrb.scale.setScalar(1 + Math.sin(t * 3.4) * 0.11)
+            orbit.rotation.z += dt * 0.45
+        }
     } else if (dest.id === 'the-second-hand') {
-        const canvasPlane = new T.Mesh(
-            new T.BoxGeometry(3.2, 4.0, 0.14),
-            new T.MeshStandardMaterial({ color: 0xf4f1ea, emissive: 0x3b2c1a, emissiveIntensity: 0.45, roughness: 0.72, metalness: 0.08 })
-        )
+        // Exhibition 005 THE SECOND HAND: TSL living wet-pigment linen canvas + orbiting Kubelka-Munk pigment orbs
+        const canvasMat = new T.MeshBasicNodeMaterial()
+        canvasMat.colorNode = Fn(() => {
+            const u = uv()
+            const flow1 = sin(u.x.mul(6.2).add(tslTime.mul(0.85)).add(cos(u.y.mul(4.8).sub(tslTime.mul(0.6))))).mul(0.5).add(0.5)
+            const flow2 = cos(u.y.mul(7.4).sub(tslTime.mul(0.75)).add(u.x.mul(3.6))).mul(0.5).add(0.5)
+            const linen = vec3(0.92, 0.88, 0.8)
+            const ochre = vec3(0.84, 0.48, 0.18)
+            const ultramarine = vec3(0.11, 0.28, 0.68)
+            const signalWash = vec3(0.76, 0.86, 0.28)
+            const stroke1 = smoothstep(float(0.28), float(0.78), flow1)
+            const stroke2 = smoothstep(float(0.32), float(0.82), flow2)
+            const wash = mix(mix(linen, ochre, stroke1.mul(0.82)), ultramarine, stroke2.mul(0.74))
+            return mix(wash, signalWash, stroke1.mul(stroke2).mul(0.55))
+        })()
+        const canvasPlane = new T.Mesh(new T.BoxGeometry(3.2, 4.0, 0.14), canvasMat)
         const frame = new T.Mesh(
             new T.BoxGeometry(3.55, 4.35, 0.08),
             new T.MeshStandardMaterial({ color: 0xd49a5a, emissive: 0x4d3114, emissiveIntensity: 0.55, roughness: 0.35, metalness: 0.55, wireframe: true })
         )
         const paletteRing = new T.Mesh(new T.TorusGeometry(3.7, 0.06, 8, 56), beaconMat)
         paletteRing.rotation.x = Math.PI / 2.4
+        const pigmentOrbit = new T.Group()
         const pigmentColors = [0xd49a5a, 0x2b4d8c, 0xc7da58]
         pigmentColors.forEach((hex, i) => {
             const ang = (i / pigmentColors.length) * Math.PI * 2
             const orb = new T.Mesh(
-                new T.SphereGeometry(0.42, 16, 12),
-                new T.MeshStandardMaterial({ color: hex, emissive: hex, emissiveIntensity: 0.45, roughness: 0.25, metalness: 0.3 })
+                new T.SphereGeometry(0.44, 16, 12),
+                new T.MeshStandardMaterial({ color: hex, emissive: hex, emissiveIntensity: 0.55, roughness: 0.22, metalness: 0.3 })
             )
             orb.position.set(Math.cos(ang) * 3.7, Math.sin(ang) * 0.9, Math.sin(ang) * 3.7)
-            core.add(orb)
+            pigmentOrbit.add(orb)
         })
-        core.add(canvasPlane, frame, paletteRing)
+        core.add(canvasPlane, frame, paletteRing, pigmentOrbit)
+        liveAnim = dt => {
+            pigmentOrbit.rotation.y += dt * 0.68
+        }
     } else if (dest.id === 'scientific-atlas') {
         const orb = new T.Mesh(
             new T.IcosahedronGeometry(2.4, 2),
@@ -320,10 +400,19 @@ const nodes = DESTINATIONS.map(dest => {
         halo.rotation.x = Math.PI / 2.4
         core.add(orb, halo)
     } else if (dest.id === 'meridian') {
-        const portal = new T.Mesh(
-            new T.RingGeometry(2.6, 4.9, 48),
-            new T.MeshBasicMaterial({ color: dest.color, transparent: true, opacity: 0.22, side: T.DoubleSide })
-        )
+        // Exhibition 002 DRIFT MONOLITH: TSL swirling champagne-gold & cyan orbital aperture
+        const portalMat = new T.MeshBasicNodeMaterial({ transparent: true, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending })
+        const portalNode = Fn(() => {
+            const r = positionLocal.xy.length()
+            const norm = clamp(r.sub(2.4).div(2.6), float(0.0), float(1.0))
+            const wave = sin(r.mul(6.5).sub(tslTime.mul(3.4))).mul(0.5).add(0.5)
+            const col = mix(vec3(0.92, 0.68, 0.42), vec3(0.46, 0.9, 1.0), norm.mul(0.55).add(wave.mul(0.25)))
+            const fade = smoothstep(float(0.0), float(0.2), norm).mul(float(1.0).sub(smoothstep(float(0.8), float(1.0), norm)))
+            return vec4(col, fade.mul(float(0.32).add(wave.mul(0.36))))
+        })()
+        portalMat.colorNode = portalNode.rgb
+        portalMat.opacityNode = portalNode.a
+        const portal = new T.Mesh(new T.RingGeometry(2.4, 5.0, 48), portalMat)
         core.add(portal)
     } else {
         const pillarL = new T.Mesh(new T.BoxGeometry(0.7, 5.2, 0.7), brassMetal)
@@ -335,7 +424,7 @@ const nodes = DESTINATIONS.map(dest => {
     }
     station.add(core)
 
-    return { ...dest, p, station, core }
+    return { ...dest, p, station, core, liveAnim }
 })
 
 // ---------------------------------------------------------------------------
@@ -423,6 +512,7 @@ scene.add(pilot)
 
 const contrails = createContrails(T, scene, { maxPts: 28 })
 const audio = new DriftAudio()
+const prefs = new FlightPreferences()
 
 let toastTimer = null
 function showToast(text) {
@@ -457,6 +547,7 @@ function applyActiveTrim() {
 const achievements = new AchievementStore({
     onPassport: (st, skin) => {
         updatePassportBtn()
+        prefs.overdrive()
         if (skin) {
             showBanner(`PASSPORT ${st.edition} · ${st.name}`, `UNLOCKED ${skin.name.toUpperCase()} TRIM`)
         } else {
@@ -480,7 +571,7 @@ const sharedSky = new SharedSky(T, scene, {
 })
 
 // ---------------------------------------------------------------------------
-// 6. Shared Flight Kinematics, Chase Camera, Spatial HUD & Controls
+// 6. Shared Flight Kinematics, Multi-Mode Camera, Spatial HUD & Controls
 // ---------------------------------------------------------------------------
 const kinematics = new FlightKinematics(T, {
     cruiseSpeed: 16,
@@ -493,7 +584,8 @@ const kinematics = new FlightKinematics(T, {
     maxExternalBoost: 95,
     nearMissMinSpeed: 40,
     nearMissBoost: 26,
-    rollScale: 0.58
+    rollScale: 0.58,
+    sensitivity: prefs.sensitivityMult
 })
 const chaseCam = new ChaseCamera(T, camera, {
     baseFov: 56,
@@ -508,6 +600,26 @@ const chaseCam = new ChaseCamera(T, camera, {
     lookAhead: -7.5
 })
 const spatialHud = new SpatialHud(T, { enableLockBracket: false })
+
+function updateCamBtn() {
+    if (!camBtn) return
+    const info = chaseCam.modeInfo
+    camBtn.textContent = `CAM · ${info.shortLabel}`
+    camBtn.classList.toggle('on', info.id !== 'chase')
+}
+updateCamBtn()
+
+function selectCameraMode(modeId, announce = true) {
+    const info = modeId ? chaseCam.setMode(modeId) : chaseCam.cycleMode()
+    updateCamBtn()
+    prefs.cameraSwitch()
+    if (announce) {
+        showToast(info.id === 'photo'
+            ? 'PHOTO ORBIT · DRAG TO INSPECT · V TO RESUME'
+            : `CAMERA · ${info.label.toUpperCase()}`)
+    }
+}
+if (camBtn) camBtn.onclick = () => selectCameraMode(null, true)
 
 let active = false
 let boost = false
@@ -530,8 +642,8 @@ const keys = new Set()
 const offset = new T.Vector3()
 
 $('instructions').textContent = isMobile
-    ? 'Drag to steer · Hold DRIFT to slide & snap-boost · Hold WARP to accelerate'
-    : 'Drag or WASD / Arrows to steer · Hold C / Ctrl to Drift · Shift to Warp · B for Beacon'
+    ? 'Drag to steer · Hold DRIFT to slide & snap-boost · Tap CAM to switch view'
+    : 'Drag or WASD / Arrows to steer · C / Ctrl: Drift · Shift: Warp · V: Camera · B: Beacon'
 
 function launch() {
     if (active) return
@@ -567,13 +679,21 @@ $('launch').onclick = () => {
 
 canvas.onpointerdown = e => {
     if (touch || descending) return
-    launch()
+    if (!chaseCam.isPhotoMode()) launch()
     auto = false
-    touch = { x: e.clientX, y: e.clientY, id: e.pointerId }
+    touch = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, id: e.pointerId }
     canvas.setPointerCapture(e.pointerId)
 }
 canvas.onpointermove = e => {
     if (touch?.id !== e.pointerId) return
+    if (chaseCam.isPhotoMode()) {
+        const dx = (e.clientX - touch.lastX) * 0.0065
+        const dy = (e.clientY - touch.lastY) * 0.0055
+        chaseCam.orbitBy(dx, dy)
+        touch.lastX = e.clientX
+        touch.lastY = e.clientY
+        return
+    }
     steerX = T.MathUtils.clamp((e.clientX - touch.x) / 68, -1, 1)
     steerY = T.MathUtils.clamp((touch.y - e.clientY) / 76, -1, 1)
 }
@@ -581,9 +701,15 @@ canvas.onlostpointercapture = () => {
     touch = null
     steerX = steerY = 0
 }
+canvas.addEventListener('wheel', e => {
+    if (!chaseCam.isPhotoMode()) return
+    e.preventDefault()
+    chaseCam.zoomBy(e.deltaY * 0.012)
+}, { passive: false })
 
 $('boost').onpointerdown = e => {
     if (descending) return
+    if (chaseCam.isPhotoMode()) selectCameraMode('chase', false)
     launch()
     boost = true
     e.currentTarget.setPointerCapture(e.pointerId)
@@ -598,6 +724,7 @@ const driftBtn = $('driftBtn')
 if (driftBtn) {
     driftBtn.onpointerdown = e => {
         if (descending) return
+        if (chaseCam.isPhotoMode()) selectCameraMode('chase', false)
         launch()
         auto = false
         driftHeld = true
@@ -663,6 +790,11 @@ $('gyroBtn').onclick = async () => {
 
 window.onkeydown = e => {
     if (panel.open || descending) return
+    if (e.code === 'KeyV') {
+        e.preventDefault()
+        selectCameraMode(null, true)
+        return
+    }
     if (e.code === 'KeyB') {
         e.preventDefault()
         triggerDropBeacon()
@@ -678,7 +810,7 @@ window.onkeydown = e => {
     }
     if (['ArrowUp', 'ArrowDown', 'ArrowRight', 'ArrowLeft', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight'].includes(e.code)) {
         e.preventDefault()
-        launch()
+        if (!chaseCam.isPhotoMode()) launch()
         keys.add(e.code)
         auto = false
     }
@@ -717,7 +849,7 @@ function openPanel(title, eyebrow = 'ORBITAL ATLAS') {
     $('panelEyebrow').textContent = eyebrow
     $('panelTitle').textContent = title
     $('panelBody').replaceChildren()
-    panel.showModal()
+    if (!panel.open) panel.showModal()
 }
 
 function addRow({ eyebrow, title, right, onClick, href }) {
@@ -748,6 +880,58 @@ function addRow({ eyebrow, title, right, onClick, href }) {
         el.onclick = onClick
     }
     $('panelBody').append(el)
+}
+
+function appendControlsSettings(container, refreshFn) {
+    const box = document.createElement('div')
+    box.className = 'settings-block'
+
+    const camLbl = document.createElement('small')
+    camLbl.textContent = 'CAMERA VIEW (V)'
+    const camRow = document.createElement('div')
+    camRow.className = 'skin-grid'
+    for (const m of CAMERA_MODES) {
+        const b = document.createElement('button')
+        b.type = 'button'
+        b.className = 'skin-chip' + (chaseCam.mode === m.id ? ' active' : '')
+        b.textContent = m.label
+        b.onclick = () => {
+            selectCameraMode(m.id, true)
+            refreshFn()
+        }
+        camRow.append(b)
+    }
+
+    const sensLbl = document.createElement('small')
+    sensLbl.textContent = 'STEERING SENSITIVITY & HAPTICS'
+    const sensRow = document.createElement('div')
+    sensRow.className = 'skin-grid'
+    for (const p of SENSITIVITY_PRESETS) {
+        const b = document.createElement('button')
+        b.type = 'button'
+        b.className = 'skin-chip' + (prefs.sensitivityId === p.id ? ' active' : '')
+        b.textContent = p.label
+        b.onclick = () => {
+            const preset = prefs.setSensitivity(p.id)
+            kinematics.setSensitivity(preset.mult)
+            showToast(`STEERING · ${preset.label.toUpperCase()}`)
+            refreshFn()
+        }
+        sensRow.append(b)
+    }
+    const hapBtn = document.createElement('button')
+    hapBtn.type = 'button'
+    hapBtn.className = 'skin-chip' + (prefs.hapticsEnabled ? ' active' : '')
+    hapBtn.textContent = `Haptics: ${prefs.hapticsEnabled ? 'On' : 'Off'}`
+    hapBtn.onclick = () => {
+        const on = prefs.toggleHaptics()
+        showToast(`HAPTICS · ${on ? 'ON' : 'OFF'}`)
+        refreshFn()
+    }
+    sensRow.append(hapBtn)
+
+    box.append(camLbl, camRow, sensLbl, sensRow)
+    container.append(box)
 }
 
 function openPassportModal() {
@@ -783,6 +967,7 @@ function openPassportModal() {
             right: stamped ? 'STAMPED ✓' : 'FLY TO ->',
             onClick: () => {
                 if (idx >= 0) {
+                    if (chaseCam.isPhotoMode()) selectCameraMode('chase', false)
                     selected = idx
                     auto = true
                     launch()
@@ -795,8 +980,9 @@ function openPassportModal() {
 }
 if ($('achBtn')) $('achBtn').onclick = openPassportModal
 
-$('nav').onclick = () => {
+function openAtlasModal() {
     openPanel('Orbital Atlas', 'THINGS UNIMAGINED · FLIGHT MODE')
+    appendControlsSettings($('panelBody'), openAtlasModal)
     nodes.forEach((n, i) => {
         const d = Math.round(n.p.distanceTo(pilot.position))
         const stamped = achievements.hasPassport(n.id)
@@ -805,6 +991,7 @@ $('nav').onclick = () => {
             title: n.name,
             right: `${d} m`,
             onClick: () => {
+                if (chaseCam.isPhotoMode()) selectCameraMode('chase', false)
                 selected = i
                 auto = true
                 launch()
@@ -824,6 +1011,7 @@ $('nav').onclick = () => {
     })
     addRow({ eyebrow: 'EDITORIAL PATH', title: 'Return to Catalogue', right: 'CATALOGUE ->', href: '/#catalogue' })
 }
+$('nav').onclick = openAtlasModal
 
 $('close').onclick = () => panel.close()
 
@@ -903,6 +1091,7 @@ function frame(ms) {
         slipAngle: 0,
         lateralSpeed: 0
     }
+    const photoMode = chaseCam.isPhotoMode()
 
     if (!panel.open) {
         if (descending) descentProgress = Math.min(1, descentProgress + dt * 0.85)
@@ -911,14 +1100,14 @@ function frame(ms) {
         const wantDrift = driftHeld || keys.has('KeyC') || keys.has('KeyQ') || keys.has('ControlLeft') || keys.has('ControlRight')
 
         let autoWanted = null
-        if (auto && !descending) {
+        if (auto && !descending && !photoMode) {
             autoWanted = dist < 13 ? 0 : Math.min(72, Math.max(0, (dist - 12) * 0.85))
         }
 
         flight = kinematics.step(dt, pilot, {
             active,
-            steerX: x,
-            steerY: y,
+            steerX: photoMode ? 0 : x,
+            steerY: photoMode ? 0 : y,
             boost: power,
             driftHeld: wantDrift,
             auto: auto && !descending,
@@ -926,20 +1115,23 @@ function frame(ms) {
             autoDist: dist,
             autoWanted,
             overridePitch: descending ? -0.95 : null,
-            overrideSpeed: descending ? 135 : null
+            overrideSpeed: descending ? 135 : null,
+            pauseLinear: photoMode
         })
 
         if (flight.snapTriggered) {
             audio.snapBoost(flight.snapCharge)
+            prefs.driftSnap()
             chaseCam.addShake(0.32 * flight.snapCharge, 1.2)
             showToast('SNAP-OUT BOOST')
         }
 
         // Near-Miss Adrenaline check
-        if (active && !descending) {
+        if (active && !descending && !photoMode) {
             const nm = kinematics.checkNearMisses(pilot.position, nearMissObstacles, ms)
             if (nm) {
                 audio.nearMiss(nm.side, 0.7 + nm.tightness * 0.5)
+                prefs.nearMiss()
                 chaseCam.addShake(0.28 + nm.tightness * 0.28, 1.1)
                 showToast(`NEAR MISS · ${nm.label}`)
             }
@@ -959,12 +1151,13 @@ function frame(ms) {
                 slipGlowMesh.setMatrixAt(i, ringDummy.matrix)
                 ringsChanged = true
             }
-            if (active && !descending && r.cooldown <= 0 && pilot.position.distanceTo(r.pos) < 10.5) {
+            if (active && !descending && !photoMode && r.cooldown <= 0 && pilot.position.distanceTo(r.pos) < 10.5) {
                 r.cooldown = 3.5
                 r.pulse = 1.0
                 kinematics.addExternalBoost(54, 96)
                 chaseCam.addShake(0.36, 1.2)
                 audio.slipstream(3)
+                prefs.slipstream()
                 showToast(`SLIPSTREAM · ${r.label}`)
             }
         }
@@ -987,8 +1180,8 @@ function frame(ms) {
 
         craft.rotation.z = kinematics.roll
         craft.position.y = 0.09 * Math.sin(time * 2.1)
-        const flare = (flight.driftActive ? flight.driftCharge * 0.45 : 0) + kinematics.snapFlash * 0.9
-        craft.userData.thrust(flight.speed / 78, time, flare)
+        const flare = photoMode ? 0.12 : (flight.driftActive ? flight.driftCharge * 0.45 : 0) + kinematics.snapFlash * 0.9
+        craft.userData.thrust(photoMode ? 0.2 : flight.speed / 78, time, flare)
 
         audio.update({
             speed: flight.speed,
@@ -1007,14 +1200,14 @@ function frame(ms) {
         refSpeed: 88,
         driftActive: flight.driftActive,
         snapFlash: kinematics.snapFlash,
-        visible: active && flight.speed > 4
+        visible: active && flight.speed > 4 && !chaseCam.isCockpitMode() && !photoMode
     })
 
     sharedSky.update(dt, time, pilot.position)
 
     // Velocity-reactive cosmic dust streaks around pilot
     const streakLen = 0.25 + (flight.speed / 88) * 5.2
-    streakMat.opacity = T.MathUtils.clamp(flight.speed / 95, 0.05, 0.55)
+    streakMat.opacity = photoMode ? 0.06 : T.MathUtils.clamp(flight.speed / 95, 0.05, 0.55)
     for (let i = 0; i < STREAK_COUNT; i++) {
         const s = streakOffsets[i]
         const wx = pilot.position.x + ((((s.x - pilot.position.x + 45) % 90) + 90) % 90) - 45
@@ -1031,20 +1224,28 @@ function frame(ms) {
     sky.position.copy(pilot.position)
 
     chaseCam.update(dt, pilot, {
+        craft,
         active,
         speed: flight.speed,
         driftActive: flight.driftActive,
         driftCharge: flight.driftCharge,
         lateralSpeed: flight.lateralSpeed,
         snapFlash: kinematics.snapFlash,
-        transitBoostFov: descending ? 14 * descentProgress : 0
+        transitBoostFov: descending ? 14 * descentProgress : 0,
+        photoSteerX: photoMode ? x : 0,
+        photoSteerY: photoMode ? y : 0
     })
 
     for (const n of nodes) {
         n.station.rotation.z += dt * 0.1
-        n.core.rotation.y += dt * 0.42
-        if (n.id === 'mote') n.core.rotation.x = Math.sin(time * 0.7) * 0.14
-        else n.core.rotation.x += dt * 0.18
+        if (n.id === 'mote') {
+            n.core.rotation.y = Math.sin(time * 0.55) * 0.42
+            n.core.rotation.x = Math.sin(time * 0.7) * 0.12
+        } else {
+            n.core.rotation.y += dt * 0.42
+            n.core.rotation.x += dt * 0.18
+        }
+        if (n.liveAnim) n.liveAnim(dt, time)
     }
 
     spatialHud.update({
@@ -1056,19 +1257,46 @@ function frame(ms) {
         driftActive: flight.driftActive,
         driftCharge: flight.driftCharge,
         snapFlash: kinematics.snapFlash,
-        hidden: !active || descending || panel.open,
+        hidden: !active || descending || panel.open || photoMode,
         nowMs: ms
     })
 
     $('targetEdition').textContent = target.edition
     $('targetName').textContent = target.name
-    $('range').textContent = Math.round(dist) + ' m' + (auto ? ' · AUTOPILOT' : flight.driftActive ? ' · DRIFT' : '')
-    $('speed').textContent = Math.round(flight.speed)
+    $('range').textContent = Math.round(dist) + ' m' + (photoMode ? ' · PHOTO' : auto ? ' · AUTOPILOT' : flight.driftActive ? ' · DRIFT' : '')
+    $('speed').textContent = Math.round(photoMode ? 0 : flight.speed)
     $('dock').textContent = target.kind === 'surface' ? 'Descend to DRIFT MONOLITH' : `Dock with ${target.name}`
-    $('dock').hidden = !active || descending || dist > 25
+    $('dock').hidden = !active || descending || dist > 25 || photoMode
 
     renderer.render(scene, camera)
     requestAnimationFrame(frame)
+}
+
+if (new URLSearchParams(location.search).get('debug') === '1') {
+    window.__orbitDebug = {
+        focusStation(id) {
+            const idx = nodes.findIndex(n => n.id === id)
+            if (idx < 0) return false
+            selected = idx
+            launch()
+            const st = nodes[idx]
+            pilot.position.set(st.p.x, st.p.y - 1.2, st.p.z + 24)
+            kinematics.yaw = 0
+            kinematics.pitch = 0
+            kinematics.speed = 0
+            kinematics.velocity.set(0, 0, 0)
+            pilot.rotation.set(0, 0, 0, 'YXZ')
+            chaseCam.initialized = false
+            return true
+        },
+        setCamera: id => selectCameraMode(id, true),
+        getState: () => ({
+            cameraMode: chaseCam.mode,
+            sensitivity: prefs.sensitivityId,
+            haptics: prefs.hapticsEnabled,
+            selected: nodes[selected].id
+        })
+    }
 }
 
 // ---------------------------------------------------------------------------

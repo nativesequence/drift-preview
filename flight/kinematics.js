@@ -18,6 +18,7 @@ export class FlightKinematics {
         this.nearMissMinSpeed = config.nearMissMinSpeed ?? 44
         this.nearMissBoost = config.nearMissBoost ?? 28
         this.rollScale = config.rollScale ?? 0.62
+        this.sensitivity = config.sensitivity ?? 1.0
 
         this.yaw = config.initialYaw ?? 0
         this.pitch = config.initialPitch ?? 0
@@ -49,11 +50,33 @@ export class FlightKinematics {
         this._toObs = new T.Vector3()
     }
 
+    setSensitivity(mult) {
+        this.sensitivity = Math.max(0.45, Math.min(2.0, Number(mult) || 1.0))
+    }
+
     addExternalBoost(amount, instantFloor = 0) {
         this.externalBoost = Math.min(this.maxExternalBoost, Math.max(this.externalBoost + amount, amount))
         if (instantFloor > 0 && this.speed < instantFloor) {
             this.speed = instantFloor
             this.velocity.copy(this.forward).multiplyScalar(Math.max(this.velocity.length(), instantFloor))
+        }
+    }
+
+    // Launches the vessel out of a Singularity gravity well along its true orbital exit tangent
+    launchSlingshot(exitDir, targetSpeed = 350, pilot = null) {
+        const dir = this._velDir.copy(exitDir).normalize()
+        const surge = Math.max(0, targetSpeed - this.warpSpeed)
+        this.externalBoost = Math.min(this.maxExternalBoost, Math.max(this.externalBoost, surge + 90))
+        this.speed = Math.max(this.speed, targetSpeed)
+        this.velocity.copy(dir).multiplyScalar(targetSpeed)
+        this.snapFlash = 1.0
+        if (pilot) {
+            this.yaw = Math.atan2(-dir.x, -dir.z)
+            this.pitch = this.T.MathUtils.clamp(Math.asin(this.T.MathUtils.clamp(dir.y, -0.92, 0.92)), -1.25, 1.25)
+            pilot.rotation.set(this.pitch, this.yaw, 0, 'YXZ')
+            this.forward.set(0, 0, -1).applyQuaternion(pilot.quaternion)
+            this.right.set(1, 0, 0).applyQuaternion(pilot.quaternion)
+            this.up.set(0, 1, 0).applyQuaternion(pilot.quaternion)
         }
     }
 
@@ -74,9 +97,30 @@ export class FlightKinematics {
         autoDist = 0,
         autoWanted = null,
         overridePitch = null,
-        overrideSpeed = null
+        overrideSpeed = null,
+        pauseLinear = false
     } = {}) {
         const T = this.T
+        if (pauseLinear) {
+            this.resetDrift()
+            this.snapFlash = Math.max(0, this.snapFlash - dt * 2.4)
+            pilot.rotation.set(this.pitch, this.yaw, 0, 'YXZ')
+            this.forward.set(0, 0, -1).applyQuaternion(pilot.quaternion)
+            this.right.set(1, 0, 0).applyQuaternion(pilot.quaternion)
+            this.up.set(0, 1, 0).applyQuaternion(pilot.quaternion)
+            this.roll = T.MathUtils.damp(this.roll, -0.06, 4.0, dt)
+            return {
+                speed: 0,
+                velMag: 0,
+                driftActive: false,
+                driftCharge: 0,
+                snapTriggered: false,
+                snapCharge: 0,
+                slipAngle: 0,
+                lateralSpeed: 0
+            }
+        }
+
         const canDrift = active && !auto && overrideSpeed === null && (this.velocity.length() > Math.max(10, this.cruiseSpeed * 0.65) || boost)
         const wantDrift = Boolean(driftHeld && canDrift)
 
@@ -107,7 +151,7 @@ export class FlightKinematics {
         this.snapFlash = Math.max(0, this.snapFlash - dt * 2.4)
         this.externalBoost = Math.max(0, this.externalBoost - dt * this.externalDecay)
 
-        // Orientation update
+        // Orientation update (scaled by persisted steering sensitivity)
         if (overridePitch !== null) {
             this.pitch = T.MathUtils.damp(this.pitch, overridePitch, 2.9, dt)
         } else if (auto && autoDelta) {
@@ -115,7 +159,7 @@ export class FlightKinematics {
             this.yaw += Math.atan2(Math.sin(goal - this.yaw), Math.cos(goal - this.yaw)) * Math.min(1, dt * 3.8)
             this.pitch = T.MathUtils.damp(this.pitch, Math.asin(T.MathUtils.clamp(autoDelta.y / Math.max(0.01, autoDist), -1, 1)), 4, dt)
         } else {
-            const turnMult = this.driftActive ? this.driftTurnBoost : 1.0
+            const turnMult = (this.driftActive ? this.driftTurnBoost : 1.0) * this.sensitivity
             this.yaw -= steerX * dt * this.yawRate * turnMult
             this.pitch = T.MathUtils.clamp(this.pitch + steerY * dt * this.pitchRate * turnMult, -1.32, 1.32)
         }

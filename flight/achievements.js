@@ -8,8 +8,8 @@ const FLOW_PB_KEY = 'tu-drift-flow-pb-v1'
 export const ACHIEVEMENTS = [
     { id: 'smash_name', title: 'Shatter the Monolith', desc: 'Ram or blast through the floating 3D DRIFT letters.' },
     { id: 'harp_play', title: 'Cosmic Harpist', desc: 'Pluck 3 luminous laser strings on the Chromatic Harp.' },
-    { id: 'slingshot', title: 'Gravity Slingshot', desc: 'Skim the Singularity Lens to trigger a 260 m/s hyper-slingshot.' },
-    { id: 'prism_align', title: 'Constellation Aligned', desc: 'Activate all 3 mirror satellites at the Prism Observatory.' },
+    { id: 'slingshot', title: 'Gravity Slingshot', desc: 'Skim the Singularity Lens along a curved orbit for a 340+ m/s slingshot overdrive.' },
+    { id: 'prism_align', title: 'Constellation Aligned', desc: 'Activate all 3 mirror satellites at the Prism Observatory to trigger Resonance Overdrive.' },
     { id: 'forge_ignite', title: 'Signal Forger', desc: 'Interact with and ignite the Signal Forge Citadel.' },
     { id: 'first_boom', title: 'First Detonation', desc: 'Explode a Volatile Plasma Core.' },
     { id: 'chain_boom', title: 'Chain Reaction', desc: 'Trigger a multi-core plasma chain explosion.' },

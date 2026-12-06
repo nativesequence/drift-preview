@@ -43,8 +43,13 @@
 
   <div class="telemetry-right">
     <div id="skyStatus" class="sky-status"><span class="dot"></span>1 PILOT · 4 BEACONS</div>
-    <span id="rendererBadge" class="renderer-badge">WEBGPU</span>
+    <div class="telemetry-row">
+      <button id="camBtn" class="cam-pill" type="button" title="Cycle camera view (V)">CAM · CHASE</button>
+      <span id="rendererBadge" class="renderer-badge">WEBGPU</span>
+    </div>
   </div>
+
+  <div id="canopyRim" aria-hidden="true"></div>
 
   <div id="reticle" aria-hidden="true">
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none">

@@ -1,5 +1,13 @@
-// Shared dynamic chase camera for Things Unimagined · DRIFT.
-// Handles portrait/landscape framing, decoupled drift lateral sway, dynamic warp/snap FOV, and damped shake.
+// Shared multi-mode dynamic camera for Things Unimagined · DRIFT.
+// Supports Cinematic Chase, Tight Follow, Cockpit / First-Person, and Photo Orbit inspection,
+// while honoring html.tu-window homepage embed mode cleanly.
+export const CAMERA_MODES = [
+    { id: 'chase', label: 'Cinematic Chase', shortLabel: 'CHASE' },
+    { id: 'tight', label: 'Tight Follow', shortLabel: 'TIGHT' },
+    { id: 'cockpit', label: 'Cockpit View', shortLabel: 'COCKPIT' },
+    { id: 'photo', label: 'Photo Orbit', shortLabel: 'PHOTO' }
+]
+
 export class ChaseCamera {
     constructor(T, camera, config = {}) {
         this.T = T
@@ -16,12 +24,68 @@ export class ChaseCamera {
         this.lookAhead = config.lookAhead ?? -7.8
         this.followRate = config.followRate ?? 5.4
 
+        this.mode = 'chase'
         this.initialized = false
         this.shake = 0
         this.swayX = 0
 
+        // Photo Orbit inspection state
+        this.orbitYaw = 0.55
+        this.orbitPitch = 0.24
+        this.orbitDist = 11.5
+
         this._offset = new T.Vector3()
         this._look = new T.Vector3()
+        this._photoPos = new T.Vector3()
+        this._applyDomClasses()
+    }
+
+    get modeInfo() {
+        return CAMERA_MODES.find(m => m.id === this.mode) || CAMERA_MODES[0]
+    }
+
+    isPhotoMode() {
+        return this.mode === 'photo'
+    }
+
+    isCockpitMode() {
+        return this.mode === 'cockpit'
+    }
+
+    setMode(id) {
+        const found = CAMERA_MODES.find(m => m.id === id)
+        if (!found) return this.modeInfo
+        this.mode = found.id
+        if (this.mode === 'photo') {
+            this.orbitYaw = 0.62
+            this.orbitPitch = 0.22
+            this.orbitDist = innerWidth < innerHeight ? 14.5 : 11.2
+        }
+        this._applyDomClasses()
+        return found
+    }
+
+    cycleMode() {
+        const idx = CAMERA_MODES.findIndex(m => m.id === this.mode)
+        const next = CAMERA_MODES[(idx + 1) % CAMERA_MODES.length]
+        return this.setMode(next.id)
+    }
+
+    orbitBy(dx, dy) {
+        if (this.mode !== 'photo') return
+        this.orbitYaw -= dx
+        this.orbitPitch = this.T.MathUtils.clamp(this.orbitPitch + dy, -1.18, 1.18)
+    }
+
+    zoomBy(delta) {
+        if (this.mode !== 'photo') return
+        this.orbitDist = this.T.MathUtils.clamp(this.orbitDist + delta, 6.2, 28)
+    }
+
+    _applyDomClasses() {
+        if (typeof document === 'undefined' || !document.body) return
+        document.body.classList.toggle('cam-cockpit', this.mode === 'cockpit')
+        document.body.classList.toggle('cam-photo', this.mode === 'photo')
     }
 
     addShake(amount, cap = 2.6) {
@@ -29,47 +93,119 @@ export class ChaseCamera {
     }
 
     update(dt, pilot, {
+        craft = null,
         active = true,
         speed = 0,
         driftActive = false,
         driftCharge = 0,
         lateralSpeed = 0,
         snapFlash = 0,
-        transitBoostFov = 0
+        transitBoostFov = 0,
+        tidalPull = 0,
+        photoSteerX = 0,
+        photoSteerY = 0
     } = {}) {
         const T = this.T
         const cam = this.camera
 
-        // Dynamic FOV: velocity warp + snap-out boost kick + slight pullback during drift
-        const velNorm = Math.min(1.45, speed / Math.max(1, this.refWarpSpeed))
+        // Always keep homepage #home-orbit window preview in clean Cinematic Chase
+        if (typeof document !== 'undefined' && document.documentElement.classList.contains('tu-window') && this.mode !== 'chase') {
+            this.setMode('chase')
+        }
+
+        if (craft) {
+            craft.visible = this.mode !== 'cockpit'
+        }
+
+        const velNorm = Math.min(1.65, speed / Math.max(1, this.refWarpSpeed))
+
+        // Mode 4: Photo Orbit (pauses flight velocity in caller; orbits vessel smoothly for framing)
+        if (this.mode === 'photo') {
+            this.orbitYaw -= photoSteerX * dt * 1.45
+            this.orbitPitch = T.MathUtils.clamp(this.orbitPitch + photoSteerY * dt * 1.1, -1.18, 1.18)
+            // Gentle slow studio drift when hands are off
+            if (Math.abs(photoSteerX) < 0.01 && Math.abs(photoSteerY) < 0.01) {
+                this.orbitYaw += dt * 0.14
+            }
+            const targetFov = Math.max(44, this.baseFov - 6)
+            if (Math.abs(cam.fov - targetFov) > 0.04) {
+                cam.fov = T.MathUtils.damp(cam.fov, targetFov, 5.0, dt)
+                cam.updateProjectionMatrix()
+            }
+            const cosP = Math.cos(this.orbitPitch)
+            this._photoPos.set(
+                Math.sin(this.orbitYaw) * cosP * this.orbitDist,
+                Math.sin(this.orbitPitch) * this.orbitDist + 0.85,
+                Math.cos(this.orbitYaw) * cosP * this.orbitDist
+            ).applyQuaternion(pilot.quaternion).add(pilot.position)
+            cam.position.lerp(this._photoPos, 1 - Math.exp(-7.5 * dt))
+            this._look.set(0, 0.35, -0.4).applyQuaternion(pilot.quaternion).add(pilot.position)
+            cam.lookAt(this._look)
+            return
+        }
+
+        // Mode 3: Cockpit / First-Person (clean forward view ahead of nose canopy, zero hull clipping)
+        if (this.mode === 'cockpit') {
+            const targetFov =
+                this.baseFov + 8 +
+                Math.min(this.maxFovBoost + 4, velNorm * (this.maxFovBoost * 0.88)) +
+                snapFlash * 8.5 +
+                tidalPull * 9.5 +
+                transitBoostFov
+            if (Math.abs(cam.fov - targetFov) > 0.04) {
+                cam.fov = T.MathUtils.damp(cam.fov, targetFov, snapFlash > 0.2 ? 8.0 : 5.0, dt)
+                cam.updateProjectionMatrix()
+            }
+            this._offset.set(0, 0.56, -1.75).applyQuaternion(pilot.quaternion).add(pilot.position)
+            cam.position.copy(this._offset)
+            if (this.shake > 0.01) {
+                cam.position.x += (Math.random() - 0.5) * this.shake * 0.35
+                cam.position.y += (Math.random() - 0.5) * this.shake * 0.35
+                this.shake *= Math.exp(-7.5 * dt)
+            } else {
+                this.shake = 0
+            }
+            this._look.set(0, 0.45, -42).applyQuaternion(pilot.quaternion).add(pilot.position)
+            cam.lookAt(this._look)
+            return
+        }
+
+        // Modes 1 & 2: Cinematic Chase (default) & Tight Follow
+        const isTight = this.mode === 'tight'
+        const modeBaseFov = isTight ? this.baseFov + 5 : this.baseFov
         const targetFov =
-            this.baseFov +
-            Math.min(this.maxFovBoost, velNorm * (this.maxFovBoost * 0.82)) +
-            snapFlash * 7.5 +
+            modeBaseFov +
+            Math.min(this.maxFovBoost + 6, velNorm * (this.maxFovBoost * 0.84)) +
+            snapFlash * 7.8 +
             (driftActive ? 2.8 * driftCharge : 0) +
+            tidalPull * 11.0 +
             transitBoostFov
 
         if (Math.abs(cam.fov - targetFov) > 0.04) {
-            cam.fov = T.MathUtils.damp(cam.fov, targetFov, snapFlash > 0.2 ? 7.5 : 4.2, dt)
+            cam.fov = T.MathUtils.damp(cam.fov, targetFov, snapFlash > 0.2 ? 7.8 : 4.4, dt)
             cam.updateProjectionMatrix()
         }
 
-        // Lateral drift sway: camera lags gently behind the velocity slide so the ship sweeps dramatically across frame
+        const swayMax = isTight ? 1.55 : 2.4
         const desiredSway = driftActive
-            ? T.MathUtils.clamp(-lateralSpeed / Math.max(18, this.refWarpSpeed * 0.35), -1, 1) * 2.4
+            ? T.MathUtils.clamp(-lateralSpeed / Math.max(18, this.refWarpSpeed * 0.35), -1, 1) * swayMax
             : 0
-        this.swayX = T.MathUtils.damp(this.swayX, desiredSway, 4.5, dt)
+        this.swayX = T.MathUtils.damp(this.swayX, desiredSway, isTight ? 6.2 : 4.5, dt)
 
-        const chase = (innerWidth < innerHeight ? this.chasePortrait : this.chaseLandscape) + (driftActive ? 1.15 : 0) - snapFlash * 0.85
+        const baseChase = innerWidth < innerHeight
+            ? (isTight ? this.chasePortrait * 0.68 : this.chasePortrait)
+            : (isTight ? this.chaseLandscape * 0.67 : this.chaseLandscape)
+        const chase = baseChase + (driftActive ? (isTight ? 0.72 : 1.15) : 0) - snapFlash * 0.85 + tidalPull * 2.1
         const sideX = (active ? 0 : this.idleSideOffset) + this.swayX
-        const heightY = active ? this.heightActive : this.heightIdle
+        const heightY = isTight ? this.heightActive * 0.66 : (active ? this.heightActive : this.heightIdle)
 
         this._offset.set(sideX, heightY, chase).applyQuaternion(pilot.quaternion).add(pilot.position)
         if (!this.initialized) {
             cam.position.copy(this._offset)
             this.initialized = true
         } else {
-            cam.position.lerp(this._offset, 1 - Math.exp(-this.followRate * dt))
+            const rate = isTight ? this.followRate * 1.65 : this.followRate
+            cam.position.lerp(this._offset, 1 - Math.exp(-rate * dt))
         }
 
         if (this.shake > 0.01) {
@@ -80,7 +216,9 @@ export class ChaseCamera {
             this.shake = 0
         }
 
-        this._look.set(-this.swayX * 0.35, this.lookY, this.lookAhead).applyQuaternion(pilot.quaternion).add(pilot.position)
+        const lookY = isTight ? this.lookY * 0.78 : this.lookY
+        const lookAhead = isTight ? this.lookAhead * 1.35 : this.lookAhead
+        this._look.set(-this.swayX * 0.35, lookY, lookAhead).applyQuaternion(pilot.quaternion).add(pilot.position)
         cam.lookAt(this._look)
     }
 }

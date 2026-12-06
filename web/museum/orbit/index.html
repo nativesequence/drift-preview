@@ -56,7 +56,7 @@
           <dl>
             <div><dt>Epistemic</dt><dd>Imagined spatial lobby linking measured, computed and live-data exhibitions.</dd></div>
             <div><dt>Portals</dt><dd>MOTE (000), FROM WITHIN (001), DRIFT MONOLITH (002), MENISCUS (003), THE LIVING ENCYCLOPEDIA (004), THE SECOND HAND (005) and Scientific Atlas.</dd></div>
-            <div><dt>Controls</dt><dd>Mouse or touch to steer, C / Ctrl or DRIFT to decouple and snap-boost, Shift / Warp to accelerate, B to drop a beacon, Gyro on mobile, or open Atlas to jump directly.</dd></div>
+            <div><dt>Controls</dt><dd>Mouse or touch to steer, C / Ctrl or DRIFT to decouple and snap-boost, Shift / Warp to accelerate, V or CAM to cycle 4 camera views (Chase, Tight, Cockpit, Photo Orbit), B to drop a beacon, Gyro and sensitivity/haptics on mobile, or open Atlas to jump directly.</dd></div>
             <div><dt>Plain text</dt><dd>Every exhibition is also reachable through the editorial catalogue without WebGPU or JavaScript.</dd></div>
           </dl>
           <div class="wall-links">
@@ -89,8 +89,13 @@
 
   <div class="telemetry-right">
     <div id="skyStatus" class="sky-status"><span class="dot"></span>1 PILOT · 4 BEACONS</div>
-    <span id="rendererBadge" class="renderer-badge">WEBGPU</span>
+    <div class="telemetry-row">
+      <button id="camBtn" class="cam-pill" type="button" title="Cycle camera view (V)">CAM · CHASE</button>
+      <span id="rendererBadge" class="renderer-badge">WEBGPU</span>
+    </div>
   </div>
+
+  <div id="canopyRim" aria-hidden="true"></div>
 
   <div id="reticle" aria-hidden="true">
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none">

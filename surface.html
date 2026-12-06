@@ -50,8 +50,14 @@
       <div class="flow-track"><i id="flowBar"></i></div>
     </div>
     <div id="skyStatus" class="sky-status"><span class="dot"></span>1 PILOT · 4 BEACONS</div>
-    <span id="rendererBadge" class="renderer-badge">WEBGPU</span>
+    <div class="telemetry-row">
+      <button id="camBtn" class="cam-pill" type="button" title="Cycle camera view (V)">CAM · CHASE</button>
+      <span id="rendererBadge" class="renderer-badge">WEBGPU</span>
+    </div>
+    <div id="overdrivePill" class="overdrive-pill" hidden>✦ OVERDRIVE · 60S</div>
   </div>
+
+  <div id="canopyRim" aria-hidden="true"></div>
 
   <div id="reticle" aria-hidden="true">
     <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
@@ -63,6 +69,14 @@
   <div id="toast" role="status" aria-live="polite"></div>
   <div id="achBanner" role="status" aria-live="polite"></div>
   <div id="instructions"></div>
+  <div id="melodyHud" class="stage-pill" role="region" aria-label="Captured Sky Melody" hidden>
+    <span id="melodyNotes">♪ 4 NOTES</span>
+    <button id="melodyReplayBtn" class="mini-btn" type="button" title="Replay Chromatic Harp sky melody (P)">REPLAY</button>
+  </div>
+  <div id="slingHud" class="stage-pill sling-pill" aria-live="polite" hidden>
+    <span id="slingPct">GRAVITY WELL</span>
+    <div class="sling-track"><i id="slingFill"></i></div>
+  </div>
   <button id="interactBtn" class="cta" type="button" hidden>INTERACT · IGNITE SIGNAL FORGE</button>
 
   <footer class="hud-bottom">

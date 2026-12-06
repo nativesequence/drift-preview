@@ -13,6 +13,7 @@ export class DriftAudio {
         this.engineGain = null
         this.padOscs = []
         this.padGain = null
+        this.padFilter = null
         this.noiseGain = null
         this.noiseFilter = null
     }
@@ -54,11 +55,11 @@ export class DriftAudio {
         // Celestial proximity chord pad
         this.padGain = this.ctx.createGain()
         this.padGain.gain.value = 0.02
-        const padFilter = this.ctx.createBiquadFilter()
-        padFilter.type = 'lowpass'
-        padFilter.frequency.value = 680
-        this.padGain.connect(padFilter)
-        padFilter.connect(this.master)
+        this.padFilter = this.ctx.createBiquadFilter()
+        this.padFilter.type = 'lowpass'
+        this.padFilter.frequency.value = 680
+        this.padGain.connect(this.padFilter)
+        this.padFilter.connect(this.master)
 
         for (const freq of [130.81, 196.0, 293.66]) {
             const osc = this.ctx.createOscillator()
@@ -69,7 +70,7 @@ export class DriftAudio {
             this.padOscs.push(osc)
         }
 
-        // Filtered noise bed for boost rush, zero-G drift slip & atmospheric entry
+        // Filtered noise bed for boost rush, zero-G drift slip, gravity well & atmospheric entry
         const bufferSize = this.ctx.sampleRate * 2
         const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate)
         const data = noiseBuffer.getChannelData(0)
@@ -119,38 +120,55 @@ export class DriftAudio {
         dist = 200,
         chord = [130.81, 196.0, 293.66],
         descending = false,
-        flowLevel = 1
+        flowLevel = 1,
+        gravWell = 0,
+        gravRadial = 0,
+        overdrive = false
     }) {
         if (!this.enabled || !this.ctx || !this.engineOsc1) return
         const now = this.ctx.currentTime
-        const norm = Math.min(1.3, speed / 95)
+        const norm = Math.min(1.65, speed / 95)
         const flowPitch = (Math.max(1, flowLevel) - 1) * 3.5
         const slipNorm = Math.min(1, Math.abs(slip) * 1.4)
+        const grav = Math.max(0, Math.min(1, gravWell))
+        // Gravitational redshift/time-dilation bends pitch down deep in the well, with Doppler lift on outward escape
+        const gravMult = 1 - grav * 0.24 + Math.max(-0.1, Math.min(0.16, gravRadial * 0.14))
 
-        // Engine harmonic pitch & cutoff sweep with velocity, drift slip & flow state
-        this.engineOsc1.frequency.setTargetAtTime(48 + norm * 42 + (boost ? 14 : 0) + (drift ? -6 + slipNorm * 12 : 0) + flowPitch, now, 0.12)
-        this.engineOsc2.frequency.setTargetAtTime(72 + norm * 63 + (boost ? 21 : 0) + (drift ? slipNorm * 18 : 0) + flowPitch * 1.5, now, 0.12)
-        this.engineFilter.frequency.setTargetAtTime(140 + norm * 720 + (boost ? 480 : 0) + (drift ? 280 * slipNorm : 0), now, 0.1)
-        this.engineGain.gain.setTargetAtTime(0.08 + Math.min(1, norm) * 0.16, now, 0.15)
+        // Engine harmonic pitch & cutoff sweep with velocity, drift slip, gravity warp & flow state
+        const f1 = (48 + norm * 38 + (boost ? 14 : 0) + (drift ? -6 + slipNorm * 12 : 0) + flowPitch) * gravMult
+        const f2 = (72 + norm * 57 + (boost ? 21 : 0) + (drift ? slipNorm * 18 : 0) + flowPitch * 1.5) * gravMult
+        this.engineOsc1.frequency.setTargetAtTime(Math.max(28, f1), now, 0.1)
+        this.engineOsc2.frequency.setTargetAtTime(Math.max(42, f2), now, 0.1)
 
-        // Celestial proximity pad swells as you near a monolith or climb Flow
+        const baseCutoff = 140 + Math.min(1.35, norm) * 720 + (boost ? 480 : 0) + (drift ? 280 * slipNorm : 0)
+        const gravCutoff = baseCutoff * (1 - grav * 0.42) + (overdrive ? 160 : 0)
+        this.engineFilter.frequency.setTargetAtTime(Math.max(95, gravCutoff), now, 0.09)
+        this.engineFilter.Q.setTargetAtTime(2.4 + grav * 4.2, now, 0.12)
+        this.engineGain.gain.setTargetAtTime(0.08 + Math.min(1.1, norm) * 0.16 + grav * 0.05, now, 0.14)
+
+        // Celestial proximity pad swells as you near a monolith, climb Flow, or awaken Resonance Overdrive
         const proximity = Math.max(0, 1 - dist / 240)
         const flowPad = Math.min(0.04, (Math.max(1, flowLevel) - 1) * 0.006)
-        this.padGain.gain.setTargetAtTime(0.02 + proximity * 0.11 + flowPad, now, 0.3)
+        this.padGain.gain.setTargetAtTime(0.02 + proximity * 0.11 + flowPad + (overdrive ? 0.035 : 0), now, 0.28)
+        if (this.padFilter) {
+            this.padFilter.frequency.setTargetAtTime(overdrive ? 1120 : 680 - grav * 260, now, 0.35)
+        }
         for (let i = 0; i < this.padOscs.length && i < chord.length; i++) {
-            this.padOscs[i].frequency.setTargetAtTime(chord[i], now, 0.6)
+            const targetChordFreq = chord[i] * (1 - grav * 0.16 + (overdrive ? 0.0 : 0))
+            this.padOscs[i].frequency.setTargetAtTime(Math.max(55, targetChordFreq), now, 0.45)
         }
 
-        // Boost warp, zero-G drift whisper & atmospheric descent noise rush
+        // Boost warp, zero-G drift whisper, gravity-well turbulence & atmospheric descent noise rush
         const driftRush = drift ? (0.04 + 0.11 * slipNorm) * Math.min(1, norm + 0.3) : 0
-        const rush = descending ? 0.28 : Math.max(driftRush, boost ? 0.11 * Math.min(1, norm) : 0.015 * Math.min(1, norm))
+        const gravRush = grav > 0.05 ? grav * 0.14 : 0
+        const rush = descending ? 0.28 : Math.max(driftRush, gravRush, boost ? 0.11 * Math.min(1.2, norm) : 0.015 * Math.min(1, norm))
         this.noiseGain.gain.setTargetAtTime(Math.max(0.0001, rush), now, 0.12)
         this.noiseFilter.frequency.setTargetAtTime(
-            descending ? 540 : drift ? 460 + slipNorm * 580 : 240 + Math.min(1, norm) * 600,
+            descending ? 540 : grav > 0.18 ? 160 + (1 - grav) * 320 : drift ? 460 + slipNorm * 580 : 240 + Math.min(1.2, norm) * 600,
             now,
-            0.12
+            0.11
         )
-        this.noiseFilter.Q.setTargetAtTime(drift ? 2.4 : 0.9, now, 0.15)
+        this.noiseFilter.Q.setTargetAtTime(grav > 0.15 ? 3.2 : drift ? 2.4 : 0.9, now, 0.14)
     }
 
     chime(freq = 587.33, duration = 0.85, gainPeak = 0.14) {
@@ -355,5 +373,113 @@ export class DriftAudio {
         ;[523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
             setTimeout(() => this.chime(f, 0.7, 0.12), i * 85)
         })
+    }
+
+    // Multi-oscillator spatial harmonic chord accompaniment for Chromatic Harp
+    harpChord(freq = 392.0, pan = 0, overdrive = false) {
+        if (!this.enabled || !this.ctx || !this.master) return
+        const now = this.ctx.currentTime
+        const dest = typeof this.ctx.createStereoPanner === 'function'
+            ? (() => {
+                const p = this.ctx.createStereoPanner()
+                p.pan.setValueAtTime(Math.max(-0.85, Math.min(0.85, pan * 0.72)), now)
+                p.connect(this.master)
+                return p
+            })()
+            : this.master
+
+        const partials = [
+            { mult: 1.0, type: 'sine', peak: 0.17, dur: 1.75, delay: 0 },
+            { mult: 1.5, type: 'triangle', peak: 0.085, dur: 1.45, delay: 0.015 },
+            { mult: 2.0, type: 'sine', peak: 0.065, dur: 1.2, delay: 0.03 }
+        ]
+        if (overdrive) {
+            partials.push({ mult: 3.0, type: 'sine', peak: 0.055, dur: 1.35, delay: 0.055 })
+        }
+
+        for (const pt of partials) {
+            const osc = this.ctx.createOscillator()
+            const g = this.ctx.createGain()
+            const t0 = now + pt.delay
+            osc.type = pt.type
+            osc.frequency.setValueAtTime(freq * pt.mult, t0)
+            osc.frequency.exponentialRampToValueAtTime(freq * pt.mult * 1.004, t0 + pt.dur)
+            g.gain.setValueAtTime(0.0001, t0)
+            g.gain.linearRampToValueAtTime(pt.peak, t0 + 0.022)
+            g.gain.exponentialRampToValueAtTime(0.0001, t0 + pt.dur)
+            osc.connect(g)
+            g.connect(dest)
+            osc.start(t0)
+            osc.stop(t0 + pt.dur + 0.06)
+        }
+    }
+
+    // Rising magnetic harmonic swell for DRIFT Monolith Gravitational Reassembly
+    reassembleSwell(duration = 2.45) {
+        if (!this.enabled || !this.ctx || !this.master) return
+        const now = this.ctx.currentTime
+        const pairs = [
+            [110, 261.63, 'triangle', 0.14],
+            [164.81, 392.0, 'sine', 0.11],
+            [220, 523.25, 'sine', 0.075]
+        ]
+        for (const [f0, f1, type, peak] of pairs) {
+            const osc = this.ctx.createOscillator()
+            const g = this.ctx.createGain()
+            osc.type = type
+            osc.frequency.setValueAtTime(f0, now)
+            osc.frequency.exponentialRampToValueAtTime(f1, now + duration * 0.92)
+            g.gain.setValueAtTime(0.0001, now)
+            g.gain.linearRampToValueAtTime(peak, now + duration * 0.85)
+            g.gain.exponentialRampToValueAtTime(0.0001, now + duration + 0.35)
+            osc.connect(g)
+            g.connect(this.master)
+            osc.start(now)
+            osc.stop(now + duration + 0.4)
+        }
+        setTimeout(() => {
+            this.chime(523.25, 0.95, 0.12)
+            this.chime(783.99, 1.1, 0.09)
+        }, Math.round(duration * 880))
+    }
+
+    // Dramatic periapsis exit release for Singularity Slingshot Overdrive
+    slingshotBurst(intensity = 1) {
+        if (!this.enabled || !this.ctx || !this.master) return
+        const now = this.ctx.currentTime
+        const s = Math.max(0.5, Math.min(1.3, intensity))
+
+        const sub = this.ctx.createOscillator()
+        const sg = this.ctx.createGain()
+        sub.type = 'sine'
+        sub.frequency.setValueAtTime(52, now)
+        sub.frequency.exponentialRampToValueAtTime(196 * s, now + 0.48)
+        sg.gain.setValueAtTime(0.0001, now)
+        sg.gain.linearRampToValueAtTime(0.28, now + 0.04)
+        sg.gain.exponentialRampToValueAtTime(0.0001, now + 0.72)
+        sub.connect(sg)
+        sg.connect(this.master)
+        sub.start(now)
+        sub.stop(now + 0.76)
+
+        ;[392.0, 587.33, 783.99, 1174.66].forEach((f, i) => {
+            setTimeout(() => this.chime(f, 1.05, 0.11), i * 55)
+        })
+    }
+
+    // Sector-wide Prism Observatory Resonance Overdrive awakening chord
+    overdriveAwaken() {
+        if (!this.enabled || !this.ctx || !this.master) return
+        const notes = [261.63, 329.63, 392.0, 523.25, 659.25, 783.99, 1046.5]
+        notes.forEach((f, i) => {
+            setTimeout(() => this.chime(f, 1.45, 0.11), i * 75)
+        })
+    }
+
+    // Fractured monolith interior passage surge
+    monolithPassage(pan = 0) {
+        if (!this.enabled || !this.ctx || !this.master) return
+        this.nearMiss(pan, 1.15)
+        this.harpChord(523.25, pan, true)
     }
 }
