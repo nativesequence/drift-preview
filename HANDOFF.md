@@ -1,9 +1,9 @@
 # HANDOFF.md - Project DRIFT Live State, Decisions & Pickup Guide
 
 Last updated: `2026-12-06`
-Active feature branches (Phase 5 complete and verified; ready for owner review and promotion to `main`):
-- `nativesequence/drift-preview`: `feat/drift-phase-5` (Phase 5 source, standalone bundles, Shared Sky Worker v5, updated continuity docs)
-- `nativesequence/things-unimagined`: `feat/drift-phase-5` (Phase 5 museum bundles, Exhibition `002` graduation `Preview` -> `Open`, refreshed WebP/MP4/OG media, regenerated discovery layer)
+Production branches (Phase 5 live on `main`):
+- `nativesequence/drift-preview`: `main` (Phase 5 promoted from `feat/drift-phase-5`, `feac377`, auto-deploying Shared Sky Worker v5 to `drift.thingsunimagined.com`)
+- `nativesequence/things-unimagined`: `main` (Phase 5 promoted from `feat/drift-phase-5`, `1dd497e`, auto-deploying to `thingsunimagined.com`)
 
 ---
 
@@ -14,7 +14,7 @@ Active feature branches (Phase 5 complete and verified; ready for owner review a
 - **Phase 2 (Showpiece Landmarks, Emergent Physics & Camera Craft)**: **Complete & Live on `main`** (`drift-preview` `75cdd12`, `things-unimagined` `5d9a85b`).
 - **Phase 3 (Viral Infrastructure, Capture Ladder, Playable Deep Links & Live Shared Sky)**: **Complete & Live on `main`** (`drift-preview` `b257b5f`, `things-unimagined` `506d6f6`, live Worker at `wss://drift.thingsunimagined.com/ws`).
 - **Phase 4 (Landmarks 5 & 6, Personal Exploration Archive & First Radical Tier-2 Region: *The Porcelain Expanse*)**: **Complete & Live on `main`** (`drift-preview` `ed69924`, `things-unimagined` `ae4409c`).
-- **Phase 5 (The Flagship Finish - *The Ink Sea*, 3 Unlockable Sculptural Vessel Hulls, Shareable Museum Passport Sheet, Accessibility, Refreshed Media & Exhibition `002` Graduation)**: **Complete & Verified on `feat/drift-phase-5`.**
+- **Phase 5 (The Flagship Finish - *The Ink Sea*, 3 Unlockable Sculptural Vessel Hulls, Shareable Museum Passport Sheet, Accessibility, Refreshed Media & Exhibition `002` Graduation)**: **Complete & Live on `main`** (`drift-preview` promoted from `feac377`, `things-unimagined` `1dd497e`).
   - **A. Second Radical Tier-2 Visual Region - *The Ink Sea* (`flight/inksea.js`, `?region=ink`)**:
     - Completes Things Unimagined's **Cosmos (Meridian Frontier) / Bone (The Porcelain Expanse) / Ink (The Ink Sea)** spatial triptych with zero-reload `WorldGroup` swapping (`meridianWorldGroup` / `porcelainWorldGroup` / `inkWorldGroup`; `0` idle draws when inactive; `40` total draw calls inside *The Ink Sea* on both desktop and mobile, `15` below the `< 55` mobile target).
     - Reachable via Landmark 08 (**Sumi Threshold Torii** at `(235, 58, -640)` in Meridian Frontier), Sector Map (`08 · THRESHOLD · THE INK SEA`), or `?region=ink` deep link behind a 0.9s `#shroud.ink` calligraphic monochrome veil, with a luminous chalk-and-gold **Meridian Return Aperture** inside the sea.
@@ -104,13 +104,13 @@ See `ARCHITECTURE.md` Section 4 for complete Phase 0 / 1 / 2 / 3 / 4 / 5 compari
 
 ---
 
-## 4. Post-Phase-5 Promotion & Next Steps
+## 4. Production Deployment & Optional Future Explorations
 
-Both repositories are clean and pushed on `feat/drift-phase-5` awaiting owner approval to merge into `main`:
+Phase 5 is live on `main` in both repositories:
 
-1. **Production Promotion (Owner Approval Required)**:
-   - Merge `nativesequence/drift-preview` `feat/drift-phase-5` -> `main` (auto-deploys Cloudflare Worker `drift-shared-sky` Protocol v5 to `https://drift.thingsunimagined.com`; verify `https://drift.thingsunimagined.com/health` returns `{"ok":true,"protocol":5,"beacons":false}`).
-   - Merge `nativesequence/things-unimagined` `feat/drift-phase-5` -> `main` (auto-deploys Exhibition `002` `Open`, Phase 5 Orbital Atlas + DRIFT MONOLITH + *The Ink Sea*, refreshed WebP/MP4/OG media, and updated discovery layer to `https://thingsunimagined.com`).
+1. **Live Production Endpoints**:
+   - `nativesequence/drift-preview` `main` auto-deploys Cloudflare Worker `drift-shared-sky` Protocol v5 to `https://drift.thingsunimagined.com` (check `https://drift.thingsunimagined.com/health` for `{"ok":true,"protocol":5,"beacons":false}`).
+   - `nativesequence/things-unimagined` `main` auto-deploys Exhibition `002` (`Open`), Phase 5 Orbital Atlas (`/orbit/`), DRIFT MONOLITH (`/exhibitions/drift/`), *The Porcelain Expanse* (`?region=porcelain`), *The Ink Sea* (`?region=ink`), refreshed WebP/MP4/OG media, and updated discovery layer to `https://thingsunimagined.com`.
 2. **Future Post-Flagship Explorations (Optional / On Request)**:
    - Hardware WebGPU vs WebGL2 HDR/tone-mapping & touch/haptics audit on physical macOS/iOS Safari and desktop Chrome WebGPU devices.
    - Deferred **Gamepad API** support (explicitly deferred out of Phase 5 per owner direction).
