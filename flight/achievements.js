@@ -1,7 +1,8 @@
-// Persistent Achievements, Museum Passport Stamps, Flow Personal Best & Vessel Trims
+// Persistent Achievements, Museum Passport Stamps, Flow Personal Best, Vessel Hulls & Trims
 // Shared seamlessly across Orbital Atlas (/orbit/) and DRIFT MONOLITH (/exhibitions/drift/).
 const STORAGE_KEY = 'tu-drift-achievements-v2'
 const SKIN_KEY = 'tu-drift-skin-v1'
+const HULL_KEY = 'tu-drift-hull-v1'
 const PASSPORT_KEY = 'tu-drift-passport-v1'
 const FLOW_PB_KEY = 'tu-drift-flow-pb-v1'
 const SPECIAL_KEY = 'tu-drift-specials-v1'
@@ -28,6 +29,40 @@ export const PASSPORT_STATIONS = [
     { id: 'the-second-hand', edition: '005', name: 'THE SECOND HAND', trimId: 'second-hand-pigment' }
 ]
 
+export const HULLS = [
+    {
+        id: 'interceptor',
+        index: 0,
+        name: 'Meridian Interceptor',
+        shortName: 'Interceptor',
+        desc: 'Faceted obsidian-and-brass lifting-body delta',
+        specialId: null,
+        hint: 'Default'
+    },
+    {
+        id: 'glider',
+        index: 1,
+        name: 'Porcelain Glider',
+        shortName: 'Glider',
+        desc: 'Crescent acoustic manta wings & twin ceramic stabilizers',
+        specialId: 'porcelain_awaken',
+        hint: 'Awaken Expanse'
+    },
+    {
+        id: 'dart',
+        index: 2,
+        name: 'Calligrapher Dart',
+        shortName: 'Dart',
+        desc: 'Architectural needle fuselage & tilted gyroscopic brass ring',
+        specialId: 'ink_awaken',
+        hint: 'Awaken Ink Sea'
+    }
+]
+
+export function hullByIndex(idx) {
+    return HULLS[Number(idx)] || HULLS[0]
+}
+
 export const SKINS = [
     // Meridian Achievement Trims
     { id: 'brass', name: 'Champagne Brass', hex: 0xd9a166, plasma: 0x45bfff, trailL: 0xffb86b, trailR: 0x7beeff, css: '#d9a166', need: 0, passportId: null, specialId: null, hint: 'Default' },
@@ -41,7 +76,7 @@ export const SKINS = [
     { id: 'meniscus-acoustic', name: 'Meniscus Acoustic', hex: 0x56d4e0, plasma: 0x8be8ff, trailL: 0x56d4e0, trailR: 0xf1eee7, css: '#56d4e0', need: 0, passportId: 'meniscus', specialId: null, hint: 'Dock 003' },
     { id: 'living-lattice', name: 'Living Lattice', hex: 0x7fe0b5, plasma: 0x5ef2b0, trailL: 0x7fe0b5, trailR: 0xc7da58, css: '#7fe0b5', need: 0, passportId: 'living-encyclopedia', specialId: null, hint: 'Dock 004' },
     { id: 'second-hand-pigment', name: 'Second Hand Pigment', hex: 0xd49a5a, plasma: 0x5c88ff, trailL: 0xd49a5a, trailR: 0x4e78d4, css: '#d49a5a', need: 0, passportId: 'the-second-hand', specialId: null, hint: 'Dock 005' },
-    // Tier-2 Region Discovery Trim (unlocked by awakening all 3 Resonance Arches in The Porcelain Expanse)
+    // Tier-2 Region Discovery Trims
     {
         id: 'porcelain-ceramic',
         name: 'Porcelain Ceramic',
@@ -58,6 +93,23 @@ export const SKINS = [
         passportId: null,
         specialId: 'porcelain_awaken',
         hint: 'Awaken Expanse'
+    },
+    {
+        id: 'sumi-obsidian',
+        name: 'Sumi Obsidian',
+        hex: 0xe8e6de,
+        hullHex: 0x11110f,
+        hullRoughness: 0.16,
+        hullMetalness: 0.36,
+        detailHex: 0xd9d7cf,
+        plasma: 0xc7da58,
+        trailL: 0xf1eee7,
+        trailR: 0xc7da58,
+        css: 'linear-gradient(135deg,#11110f 52%,#e8e6de 52%,#e8e6de 78%,#c7da58 78%)',
+        need: 0,
+        passportId: null,
+        specialId: 'ink_awaken',
+        hint: 'Awaken Ink Sea'
     }
 ]
 
@@ -71,6 +123,7 @@ export class AchievementStore {
         this.passport = new Set()
         this.specials = new Set()
         this.skinId = 'brass'
+        this.hullId = 'interceptor'
         this.flowBest = { mult: 1, chainScore: 0 }
         try {
             const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]')
@@ -81,6 +134,8 @@ export class AchievementStore {
             for (const id of savedSpec) this.specials.add(id)
             const savedSkin = localStorage.getItem(SKIN_KEY) || 'brass'
             this.skinId = savedSkin
+            const savedHull = localStorage.getItem(HULL_KEY) || 'interceptor'
+            if (HULLS.some(h => h.id === savedHull)) this.hullId = savedHull
             const savedFlow = JSON.parse(localStorage.getItem(FLOW_PB_KEY) || 'null')
             if (savedFlow && typeof savedFlow.mult === 'number') {
                 this.flowBest = {
@@ -107,8 +162,9 @@ export class AchievementStore {
         this.specials.add(specialId)
         try { localStorage.setItem(SPECIAL_KEY, JSON.stringify([...this.specials])) } catch {}
         const skin = SKINS.find(s => s.specialId === specialId) || null
-        this.onSpecial(specialId, skin)
-        return skin
+        const hull = HULLS.find(h => h.specialId === specialId) || null
+        this.onSpecial(specialId, skin, hull)
+        return { skin, hull }
     }
 
     hasSpecial(specialId) {
@@ -127,6 +183,25 @@ export class AchievementStore {
 
     hasPassport(stationId) {
         return this.passport.has(stationId)
+    }
+
+    isHullUnlocked(hull) {
+        if (!hull) return false
+        if (hull.specialId) return this.specials.has(hull.specialId)
+        return true
+    }
+
+    setHull(id) {
+        const h = HULLS.find(x => x.id === id)
+        if (!h || !this.isHullUnlocked(h)) return null
+        this.hullId = id
+        try { localStorage.setItem(HULL_KEY, id) } catch {}
+        return h
+    }
+
+    currentHull() {
+        const h = HULLS.find(x => x.id === this.hullId)
+        return h && this.isHullUnlocked(h) ? h : HULLS[0]
     }
 
     isSkinUnlocked(skin) {

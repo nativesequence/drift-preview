@@ -1,8 +1,33 @@
-// Shared Things Unimagined "DRIFT" architectural vessel & wingtip ribbon contrails.
-// Used in both Orbital Atlas (flight/main.js) and DRIFT MONOLITH (flight/meridian.js).
+// Shared Things Unimagined "DRIFT" sculptural spacecraft family & wingtip ribbon contrails.
+// 3 distinct unlockable architectural silhouettes:
+//   0: 'interceptor' - Meridian Interceptor (faceted obsidian-and-brass lifting-body delta)
+//   1: 'glider'      - Porcelain Glider (sweeping crescent acoustic manta wings & twin ceramic stabilizers)
+//   2: 'dart'        - Calligrapher Dart (razor-thin architectural needle fuselage & tilted gyroscopic brass ring)
+// Used across Orbital Atlas, Meridian Frontier, The Porcelain Expanse, The Ink Sea, Ghost Racing & Shared Sky peers.
+
+export function disposeShip(ship) {
+    if (!ship) return
+    const geos = new Set()
+    const mats = new Set()
+    ship.traverse(obj => {
+        if (obj.geometry) geos.add(obj.geometry)
+        if (obj.material) {
+            if (Array.isArray(obj.material)) obj.material.forEach(m => mats.add(m))
+            else mats.add(obj.material)
+        }
+    })
+    for (const g of geos) {
+        try { g.dispose() } catch {}
+    }
+    for (const m of mats) {
+        try { m.dispose() } catch {}
+    }
+}
+
 export function createShip(T, options = {}) {
     const spectral = Boolean(options.spectral)
     const accentHex = options.accentHex ?? 0x8be8ff
+    const hullId = (options.hullId === 'glider' || options.hullId === 'dart') ? options.hullId : 'interceptor'
     const ship = new T.Group()
 
     const spectralHullCol = new T.Color(accentHex)
@@ -22,10 +47,10 @@ export function createShip(T, options = {}) {
         ? new T.MeshBasicMaterial({ color: spectralTintCol, transparent: true, opacity: 0.55, depthWrite: false })
         : new T.MeshStandardMaterial({ color: 0x10293e, emissive: 0x174566, emissiveIntensity: 0.55, metalness: 0.9, roughness: 0.1 })
 
-    function addMesh(geometry, material, x = 0, y = 0, z = 0) {
+    function addMesh(geometry, material, x = 0, y = 0, z = 0, parentObj = ship) {
         const part = new T.Mesh(geometry, material)
         part.position.set(x, y, z)
-        ship.add(part)
+        parentObj.add(part)
         return part
     }
 
@@ -39,98 +64,28 @@ export function createShip(T, options = {}) {
         return addMesh(flat, material)
     }
 
-    // Faceted obsidian lifting-body fuselage with razor nose and sculpted dorsal spine
-    panel(
-        [
-            [0, -0.02, -3.75],
-            [-0.92, -0.18, 0.78],
-            [0, 0.56, 0.52],
-            [0.92, -0.18, 0.78],
-            [0, -0.32, 1.72],
-            [0, 0.18, 1.78]
-        ],
-        [
-            0, 1, 2, 0, 2, 3,
-            1, 4, 5, 1, 5, 2,
-            2, 5, 3, 3, 5, 4,
-            0, 4, 1, 0, 3, 4
-        ],
-        hull
-    )
-
-    // Dorsal champagne-brass meridian rib along the spine
-    addMesh(new T.BoxGeometry(0.08, 0.08, 2.35), trim, 0, 0.44, -0.62).rotation.x = 0.17
-
-    // Recessed smoked-glass panoramic canopy
-    const canopy = addMesh(new T.SphereGeometry(1, 16, 12), canopyMat, 0, 0.36, -0.68)
-    canopy.scale.set(0.42, 0.25, 1.24)
-
-    // Canopy brass collar
-    const collar = addMesh(new T.TorusGeometry(0.45, 0.032, 8, 24), trim, 0, 0.25, -0.68)
-    collar.rotation.x = Math.PI / 2
-    collar.scale.set(1, 2.55, 1)
-
-    ship.userData.trim = trim
-
     const coreFlames = []
     const haloFlames = []
     const nozzleCores = []
     const strobes = []
+    const flameBases = []
+    let gyroOuter = null
+    let gyroInner = null
+    let wingtips = [[-2.92, -0.13, 1.62], [2.92, -0.13, 1.62]]
 
-    for (const side of [-1, 1]) {
-        const x = v => v * side
-
-        // Swept forward-canted obsidian delta wing
-        panel(
-            [
-                [x(0.48), -0.02, -1.95],
-                [x(3.05), -0.14, 1.48],
-                [x(2.86), -0.17, 1.98],
-                [x(0.48), -0.14, 1.05],
-                [x(1.08), 0.14, 0.08]
-            ],
-            [0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4, 0, 3, 2, 2, 1, 0],
-            hull
-        )
-
-        // Brass leading-edge inlay strip
-        panel(
-            [
-                [x(0.95), 0.15, -0.34],
-                [x(2.94), -0.09, 1.45],
-                [x(2.58), -0.06, 1.42]
-            ],
-            [0, 1, 2],
-            trim
-        )
-
-        // Angled architectural stabilizer fin
-        panel(
-            [
-                [x(0.84), 0.12, 0.35],
-                [x(1.42), 0.96, 1.56],
-                [x(1.26), 0.16, 1.72]
-            ],
-            [0, 1, 2],
-            trim
-        )
-
-        // Recessed titanium engine nacelle
-        const pod = addMesh(new T.CylinderGeometry(0.28, 0.38, 1.92, 12), titanium, x(0.92), -0.03, 0.84)
+    function addThrusterRig(xPos, yPos, zNozzle, { podLen = 1.92, podRFront = 0.28, podRBack = 0.38, coreR = 0.24, flameScale = 1.0 } = {}) {
+        const pod = addMesh(new T.CylinderGeometry(podRFront, podRBack, podLen, 12), titanium, xPos, yPos, zNozzle - podLen * 0.5)
         pod.rotation.x = -Math.PI / 2
 
-        // Concentric brass + titanium exhaust ring
-        addMesh(new T.TorusGeometry(0.3, 0.075, 10, 20), titanium, x(0.92), -0.03, 1.8)
-        addMesh(new T.TorusGeometry(0.24, 0.025, 8, 20), trim, x(0.92), -0.03, 1.85)
+        addMesh(new T.TorusGeometry(coreR * 1.25, coreR * 0.3, 10, 20), titanium, xPos, yPos, zNozzle)
+        addMesh(new T.TorusGeometry(coreR, coreR * 0.11, 8, 20), trim, xPos, yPos, zNozzle + 0.05)
 
-        // Ion core disc
         const coreMat = new T.MeshBasicMaterial({ color: spectral ? 0xd8fbff : 0xcbfaff })
-        const core = addMesh(new T.CircleGeometry(0.24, 20), coreMat, x(0.92), -0.03, 1.84)
+        const core = addMesh(new T.CircleGeometry(coreR, 20), coreMat, xPos, yPos, zNozzle + 0.04)
         nozzleCores.push(core)
 
-        // Inner intense plasma plume
         const innerFlame = addMesh(
-            new T.ConeGeometry(0.16, 1, 16, 1, true),
+            new T.ConeGeometry(coreR * 0.68, 1, 14, 1, true),
             new T.MeshBasicMaterial({
                 color: 0xbaf6ff,
                 transparent: true,
@@ -138,16 +93,15 @@ export function createShip(T, options = {}) {
                 depthWrite: false,
                 blending: T.AdditiveBlending
             }),
-            x(0.92),
-            -0.03,
-            2.2
+            xPos,
+            yPos,
+            zNozzle + 0.4
         )
         innerFlame.rotation.x = Math.PI / 2
         coreFlames.push(innerFlame)
 
-        // Outer translucent ion halo plume
         const outerFlame = addMesh(
-            new T.ConeGeometry(0.28, 1.35, 16, 1, true),
+            new T.ConeGeometry(coreR * 1.16, 1.35, 14, 1, true),
             new T.MeshBasicMaterial({
                 color: 0x45bfff,
                 transparent: true,
@@ -155,25 +109,316 @@ export function createShip(T, options = {}) {
                 depthWrite: false,
                 blending: T.AdditiveBlending
             }),
-            x(0.92),
-            -0.03,
-            2.35
+            xPos,
+            yPos,
+            zNozzle + 0.55
         )
         outerFlame.rotation.x = Math.PI / 2
         haloFlames.push(outerFlame)
+        flameBases.push({ zNozzle: zNozzle + 0.04, flameScale })
+    }
 
-        // Wingtip navigation strobe
-        if (!spectral) {
-            const strobe = addMesh(
-                new T.SphereGeometry(0.055, 8, 8),
-                new T.MeshBasicMaterial({ color: side < 0 ? 0xff7a5c : 0x7af0ff }),
-                x(2.96),
-                -0.13,
-                1.62
+    function addStrobe(xPos, yPos, zPos, side) {
+        if (spectral) return
+        const strobe = addMesh(
+            new T.SphereGeometry(0.058, 8, 8),
+            new T.MeshBasicMaterial({ color: side < 0 ? 0xff7a5c : 0x7af0ff }),
+            xPos,
+            yPos,
+            zPos
+        )
+        strobes.push(strobe)
+    }
+
+    if (hullId === 'glider') {
+        // ===================================================================
+        // HULL 1: PORCELAIN GLIDER
+        // Sweeping crescent acoustic manta wings, elongated sculpted spine,
+        // twin angled ceramic stabilizers, and wide graceful contrail anchors.
+        // ===================================================================
+        wingtips = [[-4.12, -0.02, 1.18], [4.12, -0.02, 1.18]]
+
+        // Elongated sculpted acoustic spine fuselage
+        panel(
+            [
+                [0, -0.02, -4.25],  // 0: graceful elongated nose
+                [-0.78, -0.14, 0.35], // 1: left mid
+                [0, 0.48, -0.25],   // 2: dorsal crest
+                [0.78, -0.14, 0.35], // 3: right mid
+                [0, -0.24, 2.08],   // 4: ventral tail tip
+                [0, 0.14, 2.18]     // 5: dorsal tail tip
+            ],
+            [
+                0, 1, 2, 0, 2, 3,
+                1, 4, 5, 1, 5, 2,
+                2, 5, 3, 3, 5, 4,
+                0, 4, 1, 0, 3, 4
+            ],
+            hull
+        )
+
+        // Slender champagne-brass acoustic crest running the full spine
+        const spine = addMesh(new T.BoxGeometry(0.065, 0.065, 3.15), trim, 0, 0.36, -0.68)
+        spine.rotation.x = 0.12
+
+        // Elongated panoramic teardrop canopy + brass rim collar
+        const canopy = addMesh(new T.SphereGeometry(1, 16, 12), canopyMat, 0, 0.32, -1.02)
+        canopy.scale.set(0.38, 0.22, 1.48)
+        const collar = addMesh(new T.TorusGeometry(0.41, 0.028, 8, 24), trim, 0, 0.21, -1.02)
+        collar.rotation.x = Math.PI / 2
+        collar.scale.set(1, 3.2, 1)
+
+        // Ventral resonance keel fin
+        panel(
+            [
+                [0, -0.12, -1.6],
+                [0, -0.44, 0.65],
+                [0, -0.22, 1.85]
+            ],
+            [0, 1, 2],
+            titanium
+        )
+
+        for (const side of [-1, 1]) {
+            const x = v => v * side
+
+            // Sweeping crescent inner wing root (forward-arched acoustic manta)
+            panel(
+                [
+                    [x(0.42), -0.02, -2.55],
+                    [x(2.35), 0.05, -0.95],
+                    [x(2.25), -0.08, 0.85],
+                    [x(0.46), -0.1, 1.28],
+                    [x(1.32), 0.16, -0.35]
+                ],
+                [0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4, 0, 3, 2, 2, 1, 0],
+                hull
             )
-            strobes.push(strobe)
+
+            // Outer curved crescent manta wingtip sweeping gracefully aft
+            panel(
+                [
+                    [x(2.28), 0.04, -0.95],
+                    [x(3.62), 0.02, -0.15],
+                    [x(4.15), -0.03, 1.2],
+                    [x(3.38), -0.06, 1.05],
+                    [x(2.18), -0.07, 0.85],
+                    [x(2.98), 0.11, 0.28]
+                ],
+                [0, 1, 5, 1, 2, 5, 2, 3, 5, 3, 4, 5, 4, 0, 5, 0, 4, 3, 3, 2, 1, 1, 0, 3],
+                hull
+            )
+
+            // Inlaid brass crescent leading-edge ribbon
+            panel(
+                [
+                    [x(1.15), 0.12, -1.52],
+                    [x(3.55), 0.04, -0.14],
+                    [x(3.98), -0.01, 1.04],
+                    [x(3.42), 0.02, 0.16]
+                ],
+                [0, 1, 3, 1, 2, 3],
+                trim
+            )
+
+            // Twin outward-canted ceramic acoustic dorsal stabilizers
+            panel(
+                [
+                    [x(1.18), 0.12, 0.15],
+                    [x(1.92), 1.08, 1.52],
+                    [x(1.62), 0.1, 1.72]
+                ],
+                [0, 1, 2],
+                hull
+            )
+            panel(
+                [
+                    [x(1.24), 0.16, 0.3],
+                    [x(1.92), 1.08, 1.52],
+                    [x(1.75), 0.94, 1.54]
+                ],
+                [0, 1, 2],
+                trim
+            )
+
+            // Sleek twin recessed acoustic thruster nacelles
+            addThrusterRig(x(0.82), -0.04, 1.72, { podLen: 1.78, podRFront: 0.22, podRBack: 0.3, coreR: 0.21, flameScale: 0.95 })
+            addStrobe(x(4.08), -0.02, 1.16, side)
+        }
+    } else if (hullId === 'dart') {
+        // ===================================================================
+        // HULL 2: CALLIGRAPHER DART
+        // Razor-thin architectural needle fuselage encircled by a tilted
+        // gyroscopic brass stabilizer ring and focused twin tail ion plumes.
+        // ===================================================================
+        wingtips = [[-2.18, 0.0, 0.56], [2.18, 0.0, 0.56]]
+
+        // Razor-thin elongated architectural needle fuselage
+        panel(
+            [
+                [0, 0.0, -4.75],    // 0: needle spire tip
+                [-0.52, -0.06, 0.35], // 1: slim left waist
+                [0, 0.36, 0.15],    // 2: narrow dorsal crest
+                [0.52, -0.06, 0.35], // 3: slim right waist
+                [0, -0.22, 2.38],   // 4: ventral tail spire
+                [0, 0.16, 2.42]     // 5: dorsal tail spire
+            ],
+            [
+                0, 1, 2, 0, 2, 3,
+                1, 4, 5, 1, 5, 2,
+                2, 5, 3, 3, 5, 4,
+                0, 4, 1, 0, 3, 4
+            ],
+            hull
+        )
+
+        // Calligraphic dorsal & ventral razor fins
+        panel(
+            [
+                [0, 0.24, -1.95],
+                [0, 0.96, 1.15],
+                [0, 0.22, 1.98]
+            ],
+            [0, 1, 2],
+            hull
+        )
+        panel(
+            [
+                [0, -0.14, -1.2],
+                [0, -0.78, 1.1],
+                [0, -0.18, 1.88]
+            ],
+            [0, 1, 2],
+            titanium
+        )
+
+        // Brass meridian lance nose spine
+        const lance = addMesh(new T.BoxGeometry(0.055, 0.055, 3.6), trim, 0, 0.26, -1.42)
+        lance.rotation.x = 0.085
+
+        // Flush slit panoramic canopy
+        const canopy = addMesh(new T.SphereGeometry(1, 14, 10), canopyMat, 0, 0.23, -1.18)
+        canopy.scale.set(0.27, 0.17, 1.38)
+        const collar = addMesh(new T.TorusGeometry(0.29, 0.024, 8, 22), trim, 0, 0.16, -1.18)
+        collar.rotation.x = Math.PI / 2
+        collar.scale.set(1, 4.1, 1)
+
+        // Signature Tilted Gyroscopic Brass Stabilizer Ring encircling the mid-aft needle
+        gyroOuter = new T.Group()
+        gyroOuter.position.set(0, 0.02, 0.56)
+        gyroOuter.rotation.set(0.22, 0, 0.12)
+        ship.add(gyroOuter)
+        addMesh(new T.TorusGeometry(2.14, 0.085, 10, 44), trim, 0, 0, 0, gyroOuter)
+        // Four crisp architectural cardinal mount nodes on the gyro ring
+        for (let i = 0; i < 4; i++) {
+            const ang = (i / 4) * Math.PI * 2 + Math.PI / 4
+            const node = addMesh(new T.BoxGeometry(0.16, 0.26, 0.28), hull, Math.cos(ang) * 2.14, Math.sin(ang) * 2.14, 0, gyroOuter)
+            node.rotation.z = ang
+        }
+
+        // Inner counter-rotating titanium balance ring
+        gyroInner = new T.Group()
+        gyroInner.position.set(0, 0.02, 0.56)
+        gyroInner.rotation.set(-0.18, 0, -0.08)
+        ship.add(gyroInner)
+        addMesh(new T.TorusGeometry(1.74, 0.042, 8, 38), titanium, 0, 0, 0, gyroInner)
+
+        for (const side of [-1, 1]) {
+            const x = v => v * side
+
+            // Stubby razor side needle-fins bridging fuselage toward gyro plane
+            panel(
+                [
+                    [x(0.38), 0.0, -0.85],
+                    [x(1.68), -0.02, 0.42],
+                    [x(1.56), -0.03, 0.92],
+                    [x(0.38), -0.04, 1.25]
+                ],
+                [0, 1, 2, 0, 2, 3],
+                hull
+            )
+            // Brass wingtip caliper rail
+            addMesh(new T.BoxGeometry(0.06, 0.08, 0.72), trim, x(1.62), -0.02, 0.66)
+
+            // Focused tight twin tail ion plumes
+            addThrusterRig(x(0.46), -0.02, 2.02, { podLen: 1.65, podRFront: 0.19, podRBack: 0.24, coreR: 0.19, flameScale: 1.18 })
+            addStrobe(x(2.16), 0.0, 0.56, side)
+        }
+    } else {
+        // ===================================================================
+        // HULL 0: MERIDIAN INTERCEPTOR (Canonical Default)
+        // Faceted obsidian-and-brass lifting-body delta
+        // ===================================================================
+        panel(
+            [
+                [0, -0.02, -3.75],
+                [-0.92, -0.18, 0.78],
+                [0, 0.56, 0.52],
+                [0.92, -0.18, 0.78],
+                [0, -0.32, 1.72],
+                [0, 0.18, 1.78]
+            ],
+            [
+                0, 1, 2, 0, 2, 3,
+                1, 4, 5, 1, 5, 2,
+                2, 5, 3, 3, 5, 4,
+                0, 4, 1, 0, 3, 4
+            ],
+            hull
+        )
+
+        addMesh(new T.BoxGeometry(0.08, 0.08, 2.35), trim, 0, 0.44, -0.62).rotation.x = 0.17
+
+        const canopy = addMesh(new T.SphereGeometry(1, 16, 12), canopyMat, 0, 0.36, -0.68)
+        canopy.scale.set(0.42, 0.25, 1.24)
+
+        const collar = addMesh(new T.TorusGeometry(0.45, 0.032, 8, 24), trim, 0, 0.25, -0.68)
+        collar.rotation.x = Math.PI / 2
+        collar.scale.set(1, 2.55, 1)
+
+        for (const side of [-1, 1]) {
+            const x = v => v * side
+
+            panel(
+                [
+                    [x(0.48), -0.02, -1.95],
+                    [x(3.05), -0.14, 1.48],
+                    [x(2.86), -0.17, 1.98],
+                    [x(0.48), -0.14, 1.05],
+                    [x(1.08), 0.14, 0.08]
+                ],
+                [0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4, 0, 3, 2, 2, 1, 0],
+                hull
+            )
+
+            panel(
+                [
+                    [x(0.95), 0.15, -0.34],
+                    [x(2.94), -0.09, 1.45],
+                    [x(2.58), -0.06, 1.42]
+                ],
+                [0, 1, 2],
+                trim
+            )
+
+            panel(
+                [
+                    [x(0.84), 0.12, 0.35],
+                    [x(1.42), 0.96, 1.56],
+                    [x(1.26), 0.16, 1.72]
+                ],
+                [0, 1, 2],
+                trim
+            )
+
+            addThrusterRig(x(0.92), -0.03, 1.8, { podLen: 1.92, podRFront: 0.28, podRBack: 0.38, coreR: 0.24, flameScale: 1.0 })
+            addStrobe(x(2.96), -0.13, 1.62, side)
         }
     }
+
+    ship.userData.hullId = hullId
+    ship.userData.trim = trim
+    ship.userData.wingtips = wingtips
 
     const basePlasma = new T.Color(0x45bfff)
     const innerTint = new T.Color(0xbaf6ff)
@@ -212,41 +457,46 @@ export function createShip(T, options = {}) {
         for (const cNode of nozzleCores) cNode.material.color.copy(innerTint)
     }
 
-    ship.userData.thrust = (power, time, flare = 0) => {
+    ship.userData.thrust = (power, time, flare = 0, { reducedMotion = false } = {}) => {
         const p = Math.max(0, Math.min(1.8, power + flare * 0.65))
-        const flicker = 0.08 * Math.sin(time * 31) + 0.04 * Math.cos(time * 53)
-        const innerLen = 0.42 + p * 1.95 + flicker
-        const outerLen = 0.65 + p * 2.85 + flicker * 1.4
-        const widthScale = 1 + flare * 0.32
-        for (const f of coreFlames) {
-            f.scale.set(widthScale, innerLen, widthScale)
-            f.position.z = 1.84 + innerLen * 0.5
+        const flicker = reducedMotion ? 0 : (0.08 * Math.sin(time * 31) + 0.04 * Math.cos(time * 53))
+        const widthScale = 1 + flare * (reducedMotion ? 0.14 : 0.32)
+        for (let i = 0; i < coreFlames.length; i++) {
+            const cfg = flameBases[i]
+            const innerLen = (0.42 + p * 1.95 + flicker) * cfg.flameScale
+            const outerLen = (0.65 + p * 2.85 + flicker * 1.4) * cfg.flameScale
+            coreFlames[i].scale.set(widthScale, innerLen, widthScale)
+            coreFlames[i].position.z = cfg.zNozzle + innerLen * 0.5
+            haloFlames[i].scale.set(widthScale * (1 + flare * 0.16), outerLen, widthScale * (1 + flare * 0.16))
+            haloFlames[i].position.z = cfg.zNozzle + outerLen * 0.55
+            nozzleCores[i].scale.setScalar(0.88 + p * 0.24)
         }
-        for (const f of haloFlames) {
-            f.scale.set(widthScale * (1 + flare * 0.16), outerLen, widthScale * (1 + flare * 0.16))
-            f.position.z = 1.84 + outerLen * 0.55
-        }
-        for (const c of nozzleCores) {
-            c.scale.setScalar(0.88 + p * 0.24)
-        }
-        const pulse = 0.65 + 0.35 * Math.sin(time * (4.5 + flare * 6))
+        const pulse = reducedMotion ? 0.86 : (0.65 + 0.35 * Math.sin(time * (4.5 + flare * 6)) + flare * 0.35)
         for (const s of strobes) {
-            s.scale.setScalar(pulse + flare * 0.35)
+            s.scale.setScalar(pulse)
+        }
+        // Subtle living gyroscopic stabilization on Calligrapher Dart
+        if (gyroOuter && gyroInner) {
+            const spinRate = reducedMotion ? 0.18 : (0.65 + p * 1.15)
+            gyroOuter.rotation.z = 0.12 + time * spinRate * 0.55
+            gyroInner.rotation.z = -0.08 - time * spinRate * 0.9
+            gyroOuter.rotation.x = 0.22 + Math.sin(time * (reducedMotion ? 0.3 : 1.1)) * (reducedMotion ? 0.02 : 0.07)
         }
     }
 
     return ship
 }
 
-// Shared zero-allocation wingtip ribbon contrails synced to vessel trim, drift state & Flow Resonance.
+// Shared zero-allocation wingtip ribbon contrails synced to vessel hull anchors, trim, drift state & Flow Resonance.
 export function createContrails(T, scene, { maxPts = 32, leftColor = 0xffb86b, rightColor = 0x7beeff } = {}) {
     const wingPos = new T.Vector3()
-    const trails = [-1, 1].map(side => {
+    let anchors = [[-2.9, -0.1, 1.65], [2.9, -0.1, 1.65]]
+    const trails = [0, 1].map(idx => {
         const arr = new Float32Array(maxPts * 3)
         const geo = new T.BufferGeometry()
         geo.setAttribute('position', new T.BufferAttribute(arr, 3))
         const mat = new T.LineBasicMaterial({
-            color: side < 0 ? leftColor : rightColor,
+            color: idx === 0 ? leftColor : rightColor,
             transparent: true,
             opacity: 0.45,
             depthWrite: false,
@@ -255,19 +505,34 @@ export function createContrails(T, scene, { maxPts = 32, leftColor = 0xffb86b, r
         const line = new T.Line(geo, mat)
         line.frustumCulled = false
         scene.add(line)
-        return { side, arr, filled: 0, line, mat }
+        return { idx, arr, filled: 0, line, mat }
     })
 
     return {
+        setAnchors(wingtips) {
+            if (Array.isArray(wingtips) && wingtips.length === 2) {
+                anchors = wingtips
+            }
+        },
         setColors(leftHex, rightHex) {
             if (leftHex != null) trails[0].mat.color.setHex(leftHex)
             if (rightHex != null) trails[1].mat.color.setHex(rightHex)
+        },
+        setBlending(additive = true) {
+            const mode = additive ? T.AdditiveBlending : T.NormalBlending
+            for (const tr of trails) {
+                if (tr.mat.blending !== mode) {
+                    tr.mat.blending = mode
+                    tr.mat.needsUpdate = true
+                }
+            }
         },
         reset(pilot) {
             for (const tr of trails) {
                 tr.filled = 0
                 if (pilot) {
-                    wingPos.set(tr.side * 2.9, -0.1, 1.65).applyQuaternion(pilot.quaternion).add(pilot.position)
+                    const a = anchors[tr.idx]
+                    wingPos.set(a[0], a[1], a[2]).applyQuaternion(pilot.quaternion).add(pilot.position)
                     for (let i = 0; i < maxPts; i++) {
                         tr.arr[i * 3] = wingPos.x
                         tr.arr[i * 3 + 1] = wingPos.y
@@ -287,7 +552,8 @@ export function createContrails(T, scene, { maxPts = 32, leftColor = 0xffb86b, r
             for (const tr of trails) {
                 tr.line.visible = targetOpacity > 0.02
                 tr.mat.opacity = targetOpacity
-                wingPos.set(tr.side * 2.9, -0.1, 1.65).applyEuler(craft.rotation).applyQuaternion(pilot.quaternion).add(pilot.position)
+                const a = anchors[tr.idx]
+                wingPos.set(a[0], a[1], a[2]).applyEuler(craft.rotation).applyQuaternion(pilot.quaternion).add(pilot.position)
                 const arr = tr.arr
                 if (tr.filled === 0) {
                     for (let i = 0; i < maxPts; i++) {

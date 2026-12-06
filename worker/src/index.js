@@ -5,7 +5,7 @@
 // Respects ADR-011: zero user-dropped beacons.
 import { DurableObject } from 'cloudflare:workers'
 
-const VALID_SECTORS = new Set(['orbit', 'meridian', 'porcelain'])
+const VALID_SECTORS = new Set(['orbit', 'meridian', 'porcelain', 'ink'])
 const VALID_FORGE_FORMS = new Set(['helix', 'crown', 'lattice'])
 const VALID_FORGE_CHORDS = new Set(['lydian', 'dorian', 'aeolian'])
 const VALID_FORGE_PALETTES = new Set(['gold', 'cyan', 'signal'])
@@ -55,6 +55,12 @@ function clampNum(v, min, max, fallback = 0) {
 function sanitizeTrim(raw) {
     const n = Number(raw)
     if (!Number.isInteger(n) || n < 0 || n > 0xffffff) return 0xd9a166
+    return n
+}
+
+function sanitizeHull(raw) {
+    const n = Number(raw)
+    if (!Number.isInteger(n) || n < 0 || n > 2) return 0
     return n
 }
 
@@ -167,6 +173,7 @@ export class SharedSkyRoom extends DurableObject {
             sector,
             room,
             trim: 0xd9a166,
+            hull: 0,
             pose: null,
             msgCount: 0,
             windowStart: Date.now(),
@@ -206,6 +213,7 @@ export class SharedSkyRoom extends DurableObject {
             sector: 'meridian',
             room: 'public',
             trim: 0xd9a166,
+            hull: 0,
             pose: null,
             msgCount: 0,
             windowStart: now,
@@ -245,6 +253,7 @@ export class SharedSkyRoom extends DurableObject {
             const id = sanitizePilotId(msg.id)
             if (id) att.id = id
             if (msg.trim != null) att.trim = sanitizeTrim(msg.trim)
+            if (msg.hull != null) att.hull = sanitizeHull(msg.hull)
             ws.serializeAttachment(att)
             return
         }
@@ -257,6 +266,7 @@ export class SharedSkyRoom extends DurableObject {
             }
             att.id = id
             if (msg.trim != null) att.trim = sanitizeTrim(msg.trim)
+            if (msg.hull != null) att.hull = sanitizeHull(msg.hull)
             const pose = {
                 type: 'pose',
                 id,
@@ -267,7 +277,8 @@ export class SharedSkyRoom extends DurableObject {
                 pitch: +clampNum(msg.pitch, -7, 7).toFixed(3),
                 roll: +clampNum(msg.roll, -7, 7).toFixed(3),
                 s: Math.round(clampNum(msg.s, 0, 600)),
-                trim: att.trim
+                trim: att.trim,
+                hull: att.hull || 0
             }
             att.pose = pose
             ws.serializeAttachment(att)
@@ -333,7 +344,7 @@ export default {
             return new Response(JSON.stringify({
                 service: 'drift-shared-sky',
                 ok: true,
-                protocol: 4,
+                protocol: 5,
                 hibernation: true,
                 sqlite: true,
                 beacons: false
@@ -345,24 +356,28 @@ export default {
             const orbitStub = env.SHARED_SKY.get(env.SHARED_SKY.idFromName(`orbit:${room}`))
             const meridianStub = env.SHARED_SKY.get(env.SHARED_SKY.idFromName(`meridian:${room}`))
             const porcelainStub = env.SHARED_SKY.get(env.SHARED_SKY.idFromName(`porcelain:${room}`))
-            const [orbitRes, meridianRes, porcelainRes] = await Promise.all([
+            const inkStub = env.SHARED_SKY.get(env.SHARED_SKY.idFromName(`ink:${room}`))
+            const [orbitRes, meridianRes, porcelainRes, inkRes] = await Promise.all([
                 orbitStub.fetch(new Request(`https://shared-sky.internal/stats?sector=orbit&room=${encodeURIComponent(room)}`)),
                 meridianStub.fetch(new Request(`https://shared-sky.internal/stats?sector=meridian&room=${encodeURIComponent(room)}`)),
-                porcelainStub.fetch(new Request(`https://shared-sky.internal/stats?sector=porcelain&room=${encodeURIComponent(room)}`))
+                porcelainStub.fetch(new Request(`https://shared-sky.internal/stats?sector=porcelain&room=${encodeURIComponent(room)}`)),
+                inkStub.fetch(new Request(`https://shared-sky.internal/stats?sector=ink&room=${encodeURIComponent(room)}`))
             ])
-            const [orbitStats, meridianStats, porcelainStats] = await Promise.all([
+            const [orbitStats, meridianStats, porcelainStats, inkStats] = await Promise.all([
                 orbitRes.json(),
                 meridianRes.json(),
-                porcelainRes.json()
+                porcelainRes.json(),
+                inkRes.json()
             ])
             return new Response(JSON.stringify({
                 ok: true,
                 room,
-                totalPilots: (orbitStats.pilots || 0) + (meridianStats.pilots || 0) + (porcelainStats.pilots || 0),
+                totalPilots: (orbitStats.pilots || 0) + (meridianStats.pilots || 0) + (porcelainStats.pilots || 0) + (inkStats.pilots || 0),
                 sectors: {
                     orbit: orbitStats.pilots || 0,
                     meridian: meridianStats.pilots || 0,
-                    porcelain: porcelainStats.pilots || 0
+                    porcelain: porcelainStats.pilots || 0,
+                    ink: inkStats.pilots || 0
                 },
                 forgeCount: meridianStats.forgeCount || 0,
                 verified: true

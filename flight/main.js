@@ -22,7 +22,7 @@ import {
     vec3,
     vec4
 } from 'three/tsl'
-import { createShip, createContrails } from './ship.js'
+import { createShip, disposeShip, createContrails } from './ship.js'
 import { DESTINATIONS, ORBIT_SLIPSTREAM_RINGS } from './atlas.js'
 import { DriftAudio } from './audio.js'
 import { SharedSky } from './presence.js'
@@ -30,9 +30,9 @@ import { installEmbedAPI } from './embed.js'
 import { FlightKinematics } from './kinematics.js'
 import { CAMERA_MODES, ChaseCamera } from './camera.js'
 import { SpatialHud } from './hud.js'
-import { ACHIEVEMENTS, PASSPORT_STATIONS, SKINS, AchievementStore } from './achievements.js'
+import { ACHIEVEMENTS, PASSPORT_STATIONS, HULLS, SKINS, AchievementStore } from './achievements.js'
 import { FlightPreferences, SENSITIVITY_PRESETS } from './haptics.js'
-import { CaptureController, shareOrCopyUrl } from './capture.js'
+import { CaptureController, shareOrCopyUrl, exportPassportSheet } from './capture.js'
 import { ExplorationArchive, renderArchivePanel } from './archive.js'
 
 const $ = id => document.getElementById(id)
@@ -509,14 +509,8 @@ for (let i = 0; i < STREAK_COUNT; i++) {
 scene.add(streaks)
 
 // ---------------------------------------------------------------------------
-// 5. Player Vessel, Contrails, Shared Achievements/Passport, Audio & Shared Sky
+// 5. Player Vessel (3 Unlockable Hulls), Contrails, Passport, Audio & Shared Sky
 // ---------------------------------------------------------------------------
-const craft = createShip(T)
-const pilot = new T.Group()
-pilot.add(craft)
-scene.add(pilot)
-
-const contrails = createContrails(T, scene, { maxPts: 28 })
 const audio = new DriftAudio()
 const prefs = new FlightPreferences()
 
@@ -539,21 +533,9 @@ function showBanner(eyebrow, title) {
     bannerTimer = setTimeout(() => achBanner.classList.remove('show'), 3800)
 }
 
-function updatePassportBtn() {
-    const el = $('achBtn')
-    if (el) el.textContent = `✦ ${achievements.passport.size}/${PASSPORT_STATIONS.length}`
-}
-
 let sessionPeakSpeed = 0
 let sharedSky = null
 let tuOrbit = null
-
-function applyActiveTrim() {
-    const skin = achievements.currentSkin()
-    craft.userData.applyTrim(skin)
-    contrails.setColors(skin.trailL, skin.trailR)
-    if (sharedSky) sharedSky.setTrim(skin.hex)
-}
 
 const achievements = new AchievementStore({
     onPassport: (st, skin) => {
@@ -566,12 +548,59 @@ const achievements = new AchievementStore({
         }
     }
 })
+
+function updatePassportBtn() {
+    const el = $('achBtn')
+    if (el) el.textContent = `✦ ${achievements.passport.size}/${PASSPORT_STATIONS.length}`
+}
+
+let craft = createShip(T, { hullId: achievements.currentHull().id })
+const pilot = new T.Group()
+pilot.add(craft)
+scene.add(pilot)
+
+const contrails = createContrails(T, scene, { maxPts: 28, anchors: craft.userData.wingtips })
+
+function applyActiveTrim() {
+    const skin = achievements.currentSkin()
+    craft.userData.applyTrim(skin)
+    contrails.setColors(skin.trailL, skin.trailR)
+    if (sharedSky) sharedSky.setTrim(skin.hex)
+}
+
+function equipVesselHull(hullId, { announce = false } = {}) {
+    const chosen = achievements.setHull(hullId)
+    if (!chosen) return null
+    if (craft.userData.hullId !== chosen.id) {
+        const prevVisible = craft.visible
+        const prevRotZ = craft.rotation.z
+        const prevY = craft.position.y
+        pilot.remove(craft)
+        disposeShip(craft)
+        craft = createShip(T, { hullId: chosen.id })
+        craft.visible = prevVisible
+        craft.rotation.z = prevRotZ
+        craft.position.y = prevY
+        pilot.add(craft)
+        contrails.setAnchors(craft.userData.wingtips)
+        contrails.reset(pilot)
+    }
+    applyActiveTrim()
+    if (sharedSky) sharedSky.setHull(chosen.index)
+    if (announce) {
+        audio.chime(587.33, 0.55, 0.1)
+        showToast(`VESSEL HULL · ${chosen.name.toUpperCase()}`)
+    }
+    return chosen
+}
+
 applyActiveTrim()
 updatePassportBtn()
 
 sharedSky = new SharedSky(T, scene, {
     sector: 'orbit',
     trimHex: achievements.currentSkin().hex,
+    hullIdx: achievements.currentHull().index,
     onCount: ({ pilots, live }) => {
         const el = $('skyStatus')
         if (el) el.innerHTML = `<span class="dot ${live ? 'live' : ''}"></span>${pilots} ${pilots === 1 ? 'PILOT' : 'PILOTS'}`
@@ -608,8 +637,10 @@ const chaseCam = new ChaseCamera(T, camera, {
     heightIdle: 3.85,
     idleSideOffset: 0.72,
     lookY: 1.05,
-    lookAhead: -7.5
+    lookAhead: -7.5,
+    reducedMotion: prefs.reducedMotion
 })
+prefs.onReducedMotionChange(rm => chaseCam.setReducedMotion(rm))
 const spatialHud = new SpatialHud(T, { enableLockBracket: false })
 
 function updateCamBtn() {
@@ -892,16 +923,35 @@ if (new URLSearchParams(location.search).get('entry') === 'ascent') {
     setTimeout(() => shroud.classList.remove('ascending'), 900)
 }
 
+let lastDialogTrigger = null
+function showPanelModal() {
+    if (!panel.open) {
+        const ae = document.activeElement
+        if (ae && ae !== document.body && !panel.contains(ae)) lastDialogTrigger = ae
+        panel.showModal()
+        const firstFocusable = panel.querySelector('button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])')
+        if (firstFocusable && typeof firstFocusable.focus === 'function') firstFocusable.focus()
+    }
+}
+panel.addEventListener('close', () => {
+    const trigger = lastDialogTrigger
+    lastDialogTrigger = null
+    if (trigger && trigger.isConnected && !trigger.hidden && typeof trigger.focus === 'function') {
+        try { trigger.focus() } catch {}
+    }
+})
+
 function openPanel(title, eyebrow = 'ORBITAL ATLAS') {
     release()
     $('panelEyebrow').textContent = eyebrow
     $('panelTitle').textContent = title
     $('panelBody').replaceChildren()
-    if (!panel.open) panel.showModal()
+    showPanelModal()
 }
 
 function addRow({ eyebrow, title, right, onClick, href }) {
     const el = document.createElement(href ? 'a' : 'button')
+    if (!href) el.type = 'button'
     el.className = 'row'
     if (eyebrow) {
         const sm = document.createElement('small')
@@ -983,12 +1033,44 @@ function appendControlsSettings(container, refreshFn) {
 }
 
 function openPassportModal() {
-    openPanel('Museum Passport & Vessel Trim', `PASSPORT ${achievements.passport.size} / ${PASSPORT_STATIONS.length} · MERIDIAN ★ ${achievements.unlocked.size} / ${ACHIEVEMENTS.length}`)
+    openPanel('Museum Passport & Vessel', `PASSPORT ${achievements.passport.size} / ${PASSPORT_STATIONS.length} · MERIDIAN ★ ${achievements.unlocked.size} / ${ACHIEVEMENTS.length}`)
+    const body = $('panelBody')
+
+    const hullLbl = document.createElement('div')
+    hullLbl.className = 'vessel-subhead'
+    hullLbl.textContent = `VESSEL ARCHITECTURE (HULL) · ${achievements.currentHull().name.toUpperCase()}`
+    body.append(hullLbl)
+
+    const hullWrap = document.createElement('div')
+    hullWrap.className = 'skin-grid'
+    for (const h of HULLS) {
+        const unlocked = achievements.isHullUnlocked(h)
+        const btn = document.createElement('button')
+        btn.type = 'button'
+        btn.className = 'skin-chip' + (achievements.hullId === h.id ? ' active' : '') + (unlocked ? '' : ' locked')
+        btn.dataset.hull = h.id
+        btn.textContent = `${h.name}${unlocked ? '' : ` (${h.hint})`}`
+        btn.title = h.desc
+        btn.disabled = !unlocked
+        btn.onclick = () => {
+            const chosen = equipVesselHull(h.id, { announce: true })
+            if (chosen) openPassportModal()
+        }
+        hullWrap.append(btn)
+    }
+    body.append(hullWrap)
+
+    const trimLbl = document.createElement('div')
+    trimLbl.className = 'vessel-subhead'
+    trimLbl.textContent = `VESSEL TRIM · ${achievements.currentSkin().name.toUpperCase()}`
+    body.append(trimLbl)
+
     const skinWrap = document.createElement('div')
     skinWrap.className = 'skin-grid'
     for (const s of SKINS) {
         const unlocked = achievements.isSkinUnlocked(s)
         const btn = document.createElement('button')
+        btn.type = 'button'
         btn.className = 'skin-chip' + (achievements.skinId === s.id ? ' active' : '') + (unlocked ? '' : ' locked')
         btn.innerHTML = `<span class="swatch" style="background:${s.css}"></span>${s.name}${unlocked ? '' : ` (${s.hint})`}`
         btn.disabled = !unlocked
@@ -1003,7 +1085,14 @@ function openPassportModal() {
         }
         skinWrap.append(btn)
     }
-    $('panelBody').append(skinWrap)
+    body.append(skinWrap)
+
+    addRow({
+        eyebrow: 'DISCOVERIES · PASSPORT SHEET · POSTCARDS (KEY J)',
+        title: 'Open Personal Exploration Archive',
+        right: 'ARCHIVE ->',
+        onClick: () => openArchiveModal('discoveries')
+    })
 
     for (const st of PASSPORT_STATIONS) {
         const stamped = achievements.hasPassport(st.id)
@@ -1189,7 +1278,7 @@ function openArchiveModal(tab = archiveTab, confirmClear = false) {
         },
         onToast: showToast
     })
-    if (!panel.open) panel.showModal()
+    showPanelModal()
 }
 
 function openAtlasModal() {
@@ -1407,9 +1496,9 @@ function frame(ms) {
         }
 
         craft.rotation.z = kinematics.roll
-        craft.position.y = 0.09 * Math.sin(time * 2.1)
+        craft.position.y = prefs.reducedMotion ? 0.025 * Math.sin(time * 1.4) : 0.09 * Math.sin(time * 2.1)
         const flare = photoMode ? 0.12 : (flight.driftActive ? flight.driftCharge * 0.45 : 0) + kinematics.snapFlash * 0.9
-        craft.userData.thrust(photoMode ? 0.2 : flight.speed / 78, time, flare)
+        craft.userData.thrust(photoMode ? 0.2 : flight.speed / 78, time, flare, { reducedMotion: prefs.reducedMotion })
 
         audio.update({
             speed: flight.speed,
@@ -1523,20 +1612,68 @@ if (new URLSearchParams(location.search).get('debug') === '1') {
             chaseCam.initialized = false
             return true
         },
+        setPose(x, y, z, yaw = 0, pitch = 0, speed = 28) {
+            launch()
+            pilot.position.set(x, y, z)
+            kinematics.yaw = yaw
+            kinematics.pitch = pitch
+            kinematics.speed = speed
+            pilot.rotation.set(pitch, yaw, 0, 'YXZ')
+            kinematics.forward.set(0, 0, -1).applyQuaternion(pilot.quaternion)
+            kinematics.velocity.copy(kinematics.forward).multiplyScalar(speed)
+            chaseCam.initialized = false
+            contrails.reset(pilot)
+        },
+        setAutopilot(stationId) {
+            const idx = nodes.findIndex(n => n.id === stationId)
+            if (idx < 0) return false
+            selected = idx
+            launch()
+            auto = true
+            return true
+        },
         setCamera: id => selectCameraMode(id, true),
+        setHull(id, { force = true } = {}) {
+            const hull = HULLS.find(h => h.id === id)
+            if (!hull) return false
+            if (force && hull.specialId) achievements.unlockSpecial(hull.specialId)
+            return Boolean(equipVesselHull(hull.id, { announce: false }))
+        },
+        setTrim(id) {
+            const skin = SKINS.find(s => s.id === id)
+            if (!skin) return false
+            achievements.skinId = skin.id
+            applyActiveTrim()
+            return true
+        },
+        unlockSpecial: id => achievements.unlockSpecial(id),
         capturePostcard: (aspect = '16:9') => capture.capturePostcard({ aspect, share: false, download: false }),
+        exportPassport: (aspect = '16:9') => exportPassportSheet({ aspect, achievements, archive, share: false, download: false }),
+        setReducedMotion: on => {
+            prefs.reducedMotion = Boolean(on)
+            chaseCam.setReducedMotion(prefs.reducedMotion)
+            return prefs.reducedMotion
+        },
+        triggerShake: (amt = 0.85) => chaseCam.addShake(amt, 2.0),
         setCinemaMode: (on, opts) => capture.setCinemaMode(on, opts),
         openCaptureModal: () => openCaptureModal(),
+        openPassport: () => openPassportModal(),
+        openAtlas: () => openAtlasModal(),
         openArchive: (tab = 'discoveries') => openArchiveModal(tab, false),
         clearArchive: () => archive.clearAll(),
         getDrawCalls: () => renderer.info?.render?.drawCalls ?? renderer.info?.render?.calls ?? 0,
         getState: () => ({
             cameraMode: chaseCam.mode,
+            cameraShake: +chaseCam.shake.toFixed(3),
+            cameraFov: +camera.fov.toFixed(2),
+            reducedMotion: prefs.reducedMotion,
             sensitivity: prefs.sensitivityId,
             haptics: prefs.hapticsEnabled,
             selected: nodes[selected].id,
+            hullId: achievements.currentHull().id,
             trimId: achievements.currentSkin().id,
             porcelainTrimUnlocked: achievements.hasSpecial('porcelain_awaken'),
+            inkTrimUnlocked: achievements.hasSpecial('ink_awaken'),
             capture: capture.getStatus(),
             archive: archive.getSummary(),
             presence: sharedSky.getStatus()

@@ -1,8 +1,10 @@
-// Live spectral pilot presence & verified Signal Forge relay client for DRIFT (Phase 3).
+// Live spectral pilot presence & verified Signal Forge relay client for DRIFT (Phase 5, Protocol v5).
 // Speaks the unified protocol shared by server/relay.mjs and worker/src/index.js (Cloudflare Durable Object).
+// Supports orbit, meridian, porcelain, and ink sectors, synced vessel trim & hull silhouettes, and verified Signal Forge echoes.
 // Respects ADR-011 (zero user-dropped beacons) and connects to wss://drift.thingsunimagined.com/ws by default
 // (override via ?relay=ws://... or disable via ?relay=off).
-import { createShip } from './ship.js'
+import { createShip, disposeShip } from './ship.js'
+import { hullByIndex } from './achievements.js'
 
 // Live Cloudflare Worker + SQLite Durable Object WebSocket endpoint (drift-shared-sky).
 // Whitelisted in things-unimagined/public/_headers; override with ?relay=ws://... or disable with ?relay=off.
@@ -14,13 +16,20 @@ function sanitizeRoomSlug(raw) {
     return clean || 'public'
 }
 
-const VALID_SECTORS = new Set(['orbit', 'meridian', 'porcelain'])
+function sanitizeHullIdx(raw) {
+    const n = Number(raw)
+    if (!Number.isInteger(n) || n < 0 || n > 2) return 0
+    return n
+}
+
+const VALID_SECTORS = new Set(['orbit', 'meridian', 'porcelain', 'ink'])
 
 export class SharedSky {
     constructor(T, scene, {
         sector = 'meridian',
         room = null,
         trimHex = 0xd9a166,
+        hullIdx = 0,
         onCount = null,
         onForgeSync = null,
         onForgeEcho = null
@@ -29,6 +38,7 @@ export class SharedSky {
         this.scene = scene
         this.sector = VALID_SECTORS.has(sector) ? sector : 'meridian'
         this.trimHex = Number.isInteger(trimHex) ? trimHex : 0xd9a166
+        this.hullIdx = sanitizeHullIdx(hullIdx)
         this.onCount = onCount || (() => {})
         this.onForgeSync = onForgeSync || (() => {})
         this.onForgeEcho = onForgeEcho || (() => {})
@@ -50,7 +60,7 @@ export class SharedSky {
         this._reconnectTimer = null
         this._connEpoch = 0
 
-        this.peers = new Map() // id -> { group, ship, trimHex, targetPos, targetQuat, trailPts, trailLine, lastSeen }
+        this.peers = new Map() // id -> { group, ship, trimHex, hullIdx, targetPos, targetQuat, trailPts, trailLine, lastSeen }
 
         this.notifyCount()
         this.connect()
@@ -111,7 +121,8 @@ export class SharedSky {
                     id: this.clientId,
                     sector: this.sector,
                     room: this.room,
-                    trim: this.trimHex
+                    trim: this.trimHex,
+                    hull: this.hullIdx
                 }))
                 this.notifyCount()
             }
@@ -162,9 +173,7 @@ export class SharedSky {
         } catch {}
     }
 
-    setTrim(hex) {
-        if (!Number.isInteger(hex)) return
-        this.trimHex = hex
+    _sendHello() {
         if (this.connected && this.ws?.readyState === 1) {
             try {
                 this.ws.send(JSON.stringify({
@@ -172,10 +181,22 @@ export class SharedSky {
                     id: this.clientId,
                     sector: this.sector,
                     room: this.room,
-                    trim: this.trimHex
+                    trim: this.trimHex,
+                    hull: this.hullIdx
                 }))
             } catch {}
         }
+    }
+
+    setTrim(hex) {
+        if (!Number.isInteger(hex)) return
+        this.trimHex = hex
+        this._sendHello()
+    }
+
+    setHull(hullIdx) {
+        this.hullIdx = sanitizeHullIdx(hullIdx)
+        this._sendHello()
     }
 
     sendForgeEcho(sig = null) {
@@ -202,10 +223,12 @@ export class SharedSky {
     upsertPeer(p) {
         const T = this.T
         const peerTrim = Number.isInteger(p.trim) ? p.trim : 0x8be8ff
+        const peerHull = sanitizeHullIdx(p.hull)
+        const peerHullId = hullByIndex(peerHull).id
         let peer = this.peers.get(p.id)
         if (!peer) {
             const group = new T.Group()
-            const ship = createShip(T, { spectral: true, accentHex: peerTrim })
+            const ship = createShip(T, { spectral: true, accentHex: peerTrim, hullId: peerHullId })
             group.add(ship)
             this.scene.add(group)
 
@@ -225,6 +248,7 @@ export class SharedSky {
                 group,
                 ship,
                 trimHex: peerTrim,
+                hullIdx: peerHull,
                 targetPos: new T.Vector3(p.x, p.y, p.z),
                 targetQuat: new T.Quaternion(),
                 speed: p.s || 0,
@@ -235,10 +259,20 @@ export class SharedSky {
             }
             group.position.copy(peer.targetPos)
             this.peers.set(p.id, peer)
-        } else if (peer.trimHex !== peerTrim) {
-            peer.trimHex = peerTrim
-            peer.ship.userData.setSpectralTint(peerTrim)
-            peer.trailLine.material.color.setHex(peerTrim)
+        } else {
+            if (peer.hullIdx !== peerHull) {
+                peer.group.remove(peer.ship)
+                disposeShip(peer.ship)
+                peer.hullIdx = peerHull
+                peer.trimHex = peerTrim
+                peer.ship = createShip(T, { spectral: true, accentHex: peerTrim, hullId: peerHullId })
+                peer.group.add(peer.ship)
+                peer.trailLine.material.color.setHex(peerTrim)
+            } else if (peer.trimHex !== peerTrim) {
+                peer.trimHex = peerTrim
+                peer.ship.userData.setSpectralTint(peerTrim)
+                peer.trailLine.material.color.setHex(peerTrim)
+            }
         }
         peer.targetPos.set(p.x, p.y, p.z)
         peer.targetQuat.setFromEuler(new T.Euler(p.pitch || 0, p.yaw || 0, p.roll || 0, 'YXZ'))
@@ -250,7 +284,10 @@ export class SharedSky {
         const peer = this.peers.get(id)
         if (!peer) return
         this.scene.remove(peer.group)
+        disposeShip(peer.ship)
         this.scene.remove(peer.trailLine)
+        try { peer.trailLine.geometry.dispose() } catch {}
+        try { peer.trailLine.material.dispose() } catch {}
         this.peers.delete(id)
     }
 
@@ -269,7 +306,8 @@ export class SharedSky {
                 pitch: +pitch.toFixed(3),
                 roll: +roll.toFixed(3),
                 s: Math.round(speed),
-                trim: this.trimHex
+                trim: this.trimHex,
+                hull: this.hullIdx
             }))
         } catch {}
     }
@@ -306,9 +344,11 @@ export class SharedSky {
         return {
             pilots: this.peers.size + 1,
             peers: this.peers.size,
+            peerHulls: [...this.peers.values()].map(p => p.hullIdx),
             live: this.connected,
             sector: this.sector,
             room: this.room,
+            hull: this.hullIdx,
             forgeCount: this.verifiedForgeCount
         }
     }

@@ -1,9 +1,8 @@
-// Things Unimagined · DRIFT MONOLITH - Meridian Frontier & The Porcelain Expanse (Phase 4)
-// Modular 2,400m+ open cosmos with all 6 transformed showpiece landmarks (Monolith Shattering & Reassembly,
-// Chromatic Harp TSL Strings & Shareable Melodies, Singularity Lensing & Curved Slingshot,
-// Prism Observatory 60s Resonance Overdrive, Signal Forge Generative Sculpture Hearth, Sentinel Kinetic Arena),
-// Local-First Personal Exploration Archive, Capture Ladder, Daily Routes, Ghost Racing, Shared Sky,
-// and seamless zero-reload threshold transit into The Porcelain Expanse (Tier-2 Visual Region).
+// Things Unimagined · DRIFT MONOLITH - Meridian Frontier, The Porcelain Expanse & The Ink Sea (Phase 5)
+// Modular 2,400m+ open cosmos with 6 transformed landmarks, 3 unlockable architectural vessel hulls,
+// Local-First Personal Exploration Archive + Shareable Museum Passport Collector Sheet, Capture Ladder,
+// Daily Routes, Ghost Racing, Shared Sky v5, and seamless zero-reload threshold transits into
+// The Porcelain Expanse (Bone) and The Ink Sea (Ink) completing the Cosmos / Bone / Ink triptych.
 import * as T from 'three/webgpu'
 import {
     Fn,
@@ -26,17 +25,17 @@ import {
     vec3,
     vec4
 } from 'three/tsl'
-import { createShip, createContrails } from './ship.js'
+import { createShip, disposeShip, createContrails } from './ship.js'
 import { DriftAudio } from './audio.js'
 import { SharedSky } from './presence.js'
-import { ACHIEVEMENTS, PASSPORT_STATIONS, SKINS, AchievementStore } from './achievements.js'
+import { ACHIEVEMENTS, PASSPORT_STATIONS, HULLS, SKINS, AchievementStore } from './achievements.js'
 import { installEmbedAPI } from './embed.js'
 import { FlightKinematics } from './kinematics.js'
 import { CAMERA_MODES, ChaseCamera } from './camera.js'
 import { SpatialHud } from './hud.js'
 import { FlightPreferences, SENSITIVITY_PRESETS } from './haptics.js'
 import { MelodyRecorder } from './melody.js'
-import { CaptureController, shareOrCopyUrl } from './capture.js'
+import { CaptureController, shareOrCopyUrl, exportPassportSheet } from './capture.js'
 import { DailyRouteSystem, formatRouteTime, formatSplitDelta } from './daily.js'
 import { GhostRecorder, GhostRacer, decodeGhost } from './ghost.js'
 import {
@@ -54,6 +53,7 @@ import {
 } from './landmarks-p4.js'
 import { ExplorationArchive, renderArchivePanel, formatForgeSigLabel } from './archive.js'
 import { createThresholdArch, createPorcelainExpanse } from './porcelain.js'
+import { createInkThresholdArch, createInkSea } from './inksea.js'
 
 const $ = id => document.getElementById(id)
 const canvas = $('space')
@@ -119,6 +119,9 @@ scene.add(meridianWorldGroup)
 const porcelainWorldGroup = new T.Group()
 porcelainWorldGroup.visible = false
 scene.add(porcelainWorldGroup)
+const inkWorldGroup = new T.Group()
+inkWorldGroup.visible = false
+scene.add(inkWorldGroup)
 
 let seed = 90421
 function random() {
@@ -243,6 +246,7 @@ const PRISM_POS = new T.Vector3(40, 120, -960)
 const FORGE_POS = new T.Vector3(520, -35, 240)
 const ARENA_POS = new T.Vector3(-480, 75, 260)
 const THRESHOLD_POS = new T.Vector3(-210, 68, -680)
+const INK_THRESHOLD_POS = new T.Vector3(245, 36, -690)
 
 // ---------------------------------------------------------------------------
 // Audio, Preferences, Exploration Archive, Toast, Achievements & Flow Core
@@ -277,9 +281,11 @@ function showAchBanner(def) {
 const achievements = new AchievementStore({
     onUnlock: def => showAchBanner(def),
     onChange: (count, total) => { const el = $('achBtn'); if (el) el.textContent = `★ ${count}/${total}` },
-    onSpecial: (specialId, skin) => {
-        if (skin) {
-            showBanner('THE PORCELAIN EXPANSE AWAKENED', `✦ UNLOCKED ${skin.name.toUpperCase()} TRIM`)
+    onSpecial: (specialId, skin, hull) => {
+        if (specialId === 'ink_awaken') {
+            showBanner('THE INK SEA AWAKENED', `✦ UNLOCKED ${skin ? skin.name.toUpperCase() : 'SUMI'} TRIM & ${hull ? hull.name.toUpperCase() : 'DART'} HULL`)
+        } else if (skin || hull) {
+            showBanner('THE PORCELAIN EXPANSE AWAKENED', `✦ UNLOCKED ${skin ? skin.name.toUpperCase() : 'PORCELAIN'} TRIM & ${hull ? hull.name.toUpperCase() : 'GLIDER'} HULL`)
         }
     }
 })
@@ -477,19 +483,26 @@ const chaseCam = new ChaseCamera(T, camera, {
     heightIdle: 3.1,
     idleSideOffset: 0,
     lookY: 1.0,
-    lookAhead: -8.5
+    lookAhead: -8.5,
+    reducedMotion: prefs.reducedMotion
 })
+prefs.onReducedMotionChange(rm => chaseCam.setReducedMotion(rm))
 const spatialHud = new SpatialHud(T, {
     enableLockBracket: true,
     onLockAcquire: () => audio.targetLock()
 })
 
 let monolith = null
-let activeRegion = 'meridian' // 'meridian' | 'porcelain'
+let activeRegion = 'meridian' // 'meridian' | 'porcelain' | 'ink'
+let lastTier2Region = 'porcelain'
 let regionTransitioning = false
 let portalCooldownUntil = 0
 let porcelainSelected = 0
 let lastPorcelainAwaken = 0
+let inkSelected = 0
+let lastInkAwaken = 0
+let lastInkSkim = 0
+let lastInkAltitude = 40
 
 function spawnExplosion(pos, { color = 0xff7442, radius = 22, count = 28, impulse = 58, intensity = 1 } = {}) {
     audio.explode(intensity)
@@ -691,9 +704,37 @@ const porcelain = createPorcelainExpanse(T, porcelainWorldGroup, {
     },
     onExpanseAwakened: () => {
         archive.recordDiscovery('spec_porcelain_awaken')
-        const unlockedSkin = achievements.unlockSpecial('porcelain_awaken')
-        if (!unlockedSkin) {
+        const unlocked = achievements.unlockSpecial('porcelain_awaken')
+        if (!unlocked) {
             showToast('THE PORCELAIN EXPANSE AWAKENED · FILIGREE ILLUMINATED')
+        }
+    }
+})
+
+// Landmark 8 (Northeast): Stark Matte-Obsidian Ink Aperture Torii -> The Ink Sea
+const inkThresholdArch = createInkThresholdArch(T, meridianWorldGroup, {
+    pos: INK_THRESHOLD_POS,
+    lookAt: DRIFT_POS,
+    brassMat
+})
+
+// Second Tier-2 Visual Region Commission: The Ink Sea (isolated in inkWorldGroup)
+const inkSea = createInkSea(T, inkWorldGroup, {
+    isMobile,
+    audio,
+    haptics: prefs,
+    onSparks: spawnSparks,
+    onToast: showToast,
+    onSealAwaken: ({ awakenedCount }) => {
+        const nextIdx = inkSea.SEAL_DEFS.findIndex(s => !s.awakened)
+        inkSelected = nextIdx >= 0 ? nextIdx : 3
+        if (awakenedCount >= 3) inkSelected = 3
+    },
+    onInkSeaAwakened: () => {
+        archive.recordDiscovery('spec_ink_awaken')
+        const unlocked = achievements.unlockSpecial('ink_awaken')
+        if (!unlocked) {
+            showToast('THE INK SEA AWAKENED · SUMI BRUSHWORK ILLUMINATED')
         }
     }
 })
@@ -804,16 +845,18 @@ const LANDMARKS = [
     { id: 'prism', discoveryId: 'lm_prism', edition: '04 · DEEP NORTH', name: 'Prism Observatory', subtitle: 'Align 3 mirrors for 60s Sector Overdrive', p: PRISM_POS, chord: [164.81, 246.94, 369.99], accent: '#8be8ff' },
     { id: 'forge', discoveryId: 'lm_forge', edition: '05 · SOUTHEAST', name: 'Signal Forge Citadel', subtitle: 'Generative light-and-sound sculpture kiln', p: FORGE_POS, chord: [130.81, 196.0, 329.63], accent: '#ffd166' },
     { id: 'arena', discoveryId: 'lm_arena', edition: '06 · SOUTHWEST', name: 'Sentinel Kinetic Arena', subtitle: 'Kinetic rings, evasive drones & chain cores', p: ARENA_POS, chord: [110.0, 146.83, 220.0], accent: '#ff5a6e' },
-    { id: 'threshold', discoveryId: 'lm_threshold', edition: '07 · THRESHOLD', name: 'The Porcelain Expanse', subtitle: 'Ivory Aperture Arch · Enter Tier-2 gallery region', p: THRESHOLD_POS, chord: [146.83, 220.0, 329.63], accent: '#f1eee7' }
+    { id: 'threshold', discoveryId: 'lm_threshold', edition: '07 · THRESHOLD', name: 'The Porcelain Expanse', subtitle: 'Ivory Aperture Arch · Enter Tier-2 gallery region', p: THRESHOLD_POS, chord: [146.83, 220.0, 329.63], accent: '#f1eee7' },
+    { id: 'ink-threshold', discoveryId: null, edition: '08 · THRESHOLD', name: 'The Ink Sea', subtitle: 'Obsidian Aperture Torii · Enter Tier-2 sumi-e region', p: INK_THRESHOLD_POS, chord: [130.81, 196.0, 293.66], accent: '#e8e6de' }
 ]
 
-const craft = createShip(T)
+let craft = createShip(T, { hullId: achievements.currentHull().id })
 const pilot = new T.Group()
 pilot.position.set(0, 6, 26)
 pilot.add(craft)
 scene.add(pilot)
 
 const contrails = createContrails(T, scene, { maxPts: 32 })
+contrails.setAnchors(craft.userData.wingtips)
 contrails.reset(pilot)
 
 let sessionPeakSpeed = 32
@@ -827,12 +870,39 @@ function applyActiveTrim() {
     contrails.setColors(skin.trailL, skin.trailR)
     if (sharedSky) sharedSky.setTrim(skin.hex)
 }
+
+function equipVesselHull(hullId, { announce = false } = {}) {
+    const chosen = achievements.setHull(hullId)
+    if (!chosen) return null
+    if (craft.userData.hullId !== chosen.id) {
+        const prevVisible = craft.visible
+        const prevRotZ = craft.rotation.z
+        const prevY = craft.position.y
+        pilot.remove(craft)
+        disposeShip(craft)
+        craft = createShip(T, { hullId: chosen.id })
+        craft.visible = prevVisible
+        craft.rotation.z = prevRotZ
+        craft.position.y = prevY
+        pilot.add(craft)
+        contrails.setAnchors(craft.userData.wingtips)
+        contrails.reset(pilot)
+    }
+    applyActiveTrim()
+    if (sharedSky) sharedSky.setHull(chosen.index)
+    if (announce) {
+        audio.chime(587.33, 0.55, 0.1)
+        showToast(`VESSEL HULL · ${chosen.name.toUpperCase()}`)
+    }
+    return chosen
+}
 applyActiveTrim()
 
 let tuOrbit = null
 sharedSky = new SharedSky(T, scene, {
     sector: 'meridian',
     trimHex: achievements.currentSkin().hex,
+    hullIdx: achievements.currentHull().index,
     onCount: ({ pilots, live }) => {
         const el = $('skyStatus')
         if (el) el.innerHTML = `<span class="dot ${live ? 'live' : ''}"></span>${pilots} ${pilots === 1 ? 'PILOT' : 'PILOTS'}`
@@ -938,6 +1008,22 @@ const capture = new CaptureController({
                 deepPath: '/exhibitions/drift/?region=porcelain'
             }
         }
+        if (activeRegion === 'ink') {
+            const iSt = inkSea.getState()
+            const wps = inkSea.getWaypoints()
+            const wp = wps[inkSelected] || wps[0]
+            return {
+                title: 'THE INK SEA',
+                kicker: 'TIER-2 COMMISSION · SUMI-E EXPANSE',
+                location: iSt.fullyAwakened ? 'INK SEA AWAKENED · 3/3 SEALS' : `${wp.name} · ${iSt.awakenedCount}/3 SEALS`,
+                region: 'ink',
+                speed: curSpeed,
+                peakSpeed: Math.round(sessionPeakSpeed),
+                flow: 1,
+                trim: achievements.currentSkin().name,
+                deepPath: '/exhibitions/drift/?region=ink'
+            }
+        }
         const lm = LANDMARKS[selected]
         const mel = melody.getStatus()
         const best = dailyRoute.getBest()
@@ -965,24 +1051,37 @@ const capture = new CaptureController({
 })
 
 // ---------------------------------------------------------------------------
-// Seamless Zero-Reload Region Switcher (Meridian Frontier <-> The Porcelain Expanse)
+// Seamless Zero-Reload 3-Realm Switcher (Meridian <-> Porcelain Expanse <-> Ink Sea)
 // ---------------------------------------------------------------------------
 const porcelainFog = new T.FogExp2(0xeae4d6, 0.00052)
+const inkFog = new T.FogExp2(0xd7d5ce, 0.00038)
+
+function normalizeRegion(r) {
+    if (r === 'porcelain' || r === 'ink') return r
+    return 'meridian'
+}
 
 function applyRegionSwap(nextRegion) {
-    activeRegion = nextRegion === 'porcelain' ? 'porcelain' : 'meridian'
+    const prevRegion = activeRegion
+    activeRegion = normalizeRegion(nextRegion)
+    const isMeridian = activeRegion === 'meridian'
     const isPorc = activeRegion === 'porcelain'
+    const isInk = activeRegion === 'ink'
+    if (isPorc || isInk) lastTier2Region = activeRegion
 
-    meridianWorldGroup.visible = !isPorc
+    meridianWorldGroup.visible = isMeridian
     porcelainWorldGroup.visible = isPorc
+    inkWorldGroup.visible = isInk
     document.body.classList.toggle('region-porcelain', isPorc)
+    document.body.classList.toggle('region-ink', isInk)
 
     clearSparksAndProjectiles()
+    inkSea.clearSpray()
     auto = false
     firingHeld = false
 
-    // Pause Daily Route & combat cleanly on Porcelain entry
-    if (isPorc) {
+    // Pause Daily Route & Harp replay cleanly on Tier-2 entry
+    if (!isMeridian) {
         if (dailyRoute.active) {
             dailyRoute.abort()
             ghostRecorder.abort()
@@ -991,21 +1090,25 @@ function applyRegionSwap(nextRegion) {
         if (melody.replaying) melody.stopReplay()
     }
 
-    // Swap combat buttons cleanly (calm exploration in Porcelain, full frontier in Meridian)
+    // Swap combat buttons cleanly (calm exploration in Porcelain & Ink Sea, full frontier in Meridian)
     const fireBtn = $('fireBtn')
     const missileBtn = $('missileBtn')
     const ascendBtn = $('ascendBtn')
-    if (fireBtn) fireBtn.hidden = isPorc
-    if (missileBtn) missileBtn.hidden = isPorc
+    if (fireBtn) fireBtn.hidden = !isMeridian
+    if (missileBtn) missileBtn.hidden = !isMeridian
     if (ascendBtn) {
-        ascendBtn.textContent = isPorc ? '← MERIDIAN' : '↑ ORBIT'
-        ascendBtn.title = isPorc ? 'Return to Meridian Frontier' : 'Ascend to the Orbital Atlas'
+        ascendBtn.textContent = !isMeridian ? '← MERIDIAN' : '↑ ORBIT'
+        ascendBtn.title = !isMeridian ? 'Return to Meridian Frontier' : 'Ascend to the Orbital Atlas'
     }
     if (brandSubEl) {
-        brandSubEl.textContent = isPorc ? 'TIER-2 REGION · THE PORCELAIN EXPANSE' : 'EXHIBITION 002 · MERIDIAN FRONTIER'
+        brandSubEl.textContent = isPorc
+            ? 'TIER-2 REGION · THE PORCELAIN EXPANSE'
+            : isInk
+                ? 'TIER-2 REGION · THE INK SEA'
+                : 'EXHIBITION 002 · MERIDIAN FRONTIER'
     }
 
-    // Swap studio lighting, atmospheric fog, exposure & physical flight law
+    // Swap lighting, atmospheric fog, contrail blending & physical flight law per realm
     if (isPorc) {
         scene.background.setHex(0xece7dc)
         scene.fog = porcelainFog
@@ -1019,6 +1122,7 @@ function applyRegionSwap(nextRegion) {
         rimLight.intensity = 1.35
         rimLight.position.set(-280, -140, -320)
         renderer.toneMappingExposure = 1.04
+        contrails.setBlending(false)
 
         // Low-Gravity Acoustic Drift kinematics profile
         kinematics.cruiseSpeed = 36
@@ -1038,6 +1142,39 @@ function applyRegionSwap(nextRegion) {
         const nextArch = porcelain.ARCH_DEFS.findIndex(a => !a.awakened)
         porcelainSelected = nextArch >= 0 ? nextArch : 3
         archive.recordDiscovery('spec_porcelain_entry')
+    } else if (isInk) {
+        scene.background.setHex(0xd7d5ce)
+        scene.fog = inkFog
+        hemiLight.color.setHex(0xefede6)
+        hemiLight.groundColor.setHex(0x1f2124)
+        hemiLight.intensity = 2.1
+        keyLight.color.setHex(0xf8f6ef)
+        keyLight.intensity = 3.15
+        keyLight.position.set(-240, 280, -480)
+        rimLight.color.setHex(0xdcdad2)
+        rimLight.intensity = 1.85
+        rimLight.position.set(240, 120, 280)
+        renderer.toneMappingExposure = 1.08
+        contrails.setBlending(false)
+
+        // Sea-Skimming Sumi Brushstroke Surge kinematics profile
+        kinematics.cruiseSpeed = 44
+        kinematics.warpSpeed = 186
+        kinematics.driftAlign = 0.26
+        kinematics.normalAlign = 3.35
+        kinematics.driftSpeedKeep = 0.98
+        kinematics.snapBoostMax = 78
+
+        pilot.position.copy(inkSea.SPAWN_POS)
+        kinematics.yaw = 0
+        kinematics.pitch = -0.02
+        kinematics.speed = 48
+        pilot.rotation.set(kinematics.pitch, kinematics.yaw, 0, 'YXZ')
+        kinematics.forward.set(0, 0, -1).applyQuaternion(pilot.quaternion)
+        kinematics.velocity.copy(kinematics.forward).multiplyScalar(48)
+        const nextSeal = inkSea.SEAL_DEFS.findIndex(s => !s.awakened)
+        inkSelected = nextSeal >= 0 ? nextSeal : 3
+        archive.recordDiscovery('spec_ink_entry')
     } else {
         scene.background.setHex(0x030509)
         scene.fog = null
@@ -1051,6 +1188,7 @@ function applyRegionSwap(nextRegion) {
         rimLight.intensity = 2.5
         rimLight.position.set(-180, -90, -260)
         renderer.toneMappingExposure = 1.16
+        contrails.setBlending(true)
 
         // Restore Meridian Frontier kinematics profile
         kinematics.cruiseSpeed = 32
@@ -1060,8 +1198,10 @@ function applyRegionSwap(nextRegion) {
         kinematics.driftSpeedKeep = 0.96
         kinematics.snapBoostMax = 95
 
-        // Emerge smoothly just outside the Ivory Threshold Arch facing Meridian Origin
-        pilot.position.copy(THRESHOLD_POS).add(new T.Vector3(36, 4, 68))
+        // Emerge smoothly just outside whichever Threshold portal we returned from
+        const exitPortal = (prevRegion === 'ink' || lastTier2Region === 'ink') ? INK_THRESHOLD_POS : THRESHOLD_POS
+        const offsetOut = exitPortal === INK_THRESHOLD_POS ? new T.Vector3(-36, 4, 68) : new T.Vector3(36, 4, 68)
+        pilot.position.copy(exitPortal).add(offsetOut)
         const toOrigin = DRIFT_POS.clone().sub(pilot.position).normalize()
         kinematics.yaw = Math.atan2(-toOrigin.x, -toOrigin.z)
         kinematics.pitch = Math.asin(T.MathUtils.clamp(toOrigin.y, -0.7, 0.7))
@@ -1075,13 +1215,13 @@ function applyRegionSwap(nextRegion) {
     chaseCam.initialized = false
     contrails.reset(pilot)
     portalCooldownUntil = performance.now() + 4200
-    sharedSky.setSector(isPorc ? 'porcelain' : 'meridian')
+    sharedSky.setSector(activeRegion)
     updateDailyHud()
     updateMelodyHud(melody.getStatus())
 }
 
 function enterRegion(nextRegion, { instant = false } = {}) {
-    const targetRegion = nextRegion === 'porcelain' ? 'porcelain' : 'meridian'
+    const targetRegion = normalizeRegion(nextRegion)
     if (ascending || regionTransitioning || activeRegion === targetRegion) return
     release()
     if (panel.open) panel.close()
@@ -1093,7 +1233,9 @@ function enterRegion(nextRegion, { instant = false } = {}) {
 
     regionTransitioning = true
     const toPorc = targetRegion === 'porcelain'
+    const toInk = targetRegion === 'ink'
     if (toPorc) audio.porcelainBell(0, false)
+    else if (toInk) audio.inkGate(0, false)
     else audio.chime(392.0, 0.9, 0.14)
     prefs.slipstream()
 
@@ -1101,9 +1243,12 @@ function enterRegion(nextRegion, { instant = false } = {}) {
     if (labelEl) {
         labelEl.textContent = toPorc
             ? 'APERTURE THRESHOLD · THE PORCELAIN EXPANSE'
-            : 'RETURN THRESHOLD · MERIDIAN FRONTIER'
+            : toInk
+                ? 'SUMI APERTURE · THE INK SEA'
+                : 'RETURN THRESHOLD · MERIDIAN FRONTIER'
     }
     shroud.classList.toggle('porcelain', toPorc)
+    shroud.classList.toggle('ink', toInk)
     shroud.classList.add('entering')
 
     setTimeout(() => {
@@ -1115,8 +1260,13 @@ function enterRegion(nextRegion, { instant = false } = {}) {
         regionTransitioning = false
         showToast(toPorc
             ? 'THE PORCELAIN EXPANSE · AWAKEN 3 RESONANCE ARCHES'
-            : 'MERIDIAN FRONTIER · OPEN SPACE')
-        setTimeout(() => shroud.classList.remove('porcelain'), 860)
+            : toInk
+                ? 'THE INK SEA · SKIM LOW & AWAKEN 3 CALLIGRAPHIC SEALS'
+                : 'MERIDIAN FRONTIER · OPEN SPACE')
+        setTimeout(() => {
+            shroud.classList.remove('porcelain')
+            shroud.classList.remove('ink')
+        }, 860)
     }, 900)
 }
 
@@ -1318,6 +1468,7 @@ function startDailyRoute({ seed = null, ghostCode = null } = {}) {
     const circuit = dailyRoute.start(pilot, kinematics, chaseCam, contrails, { seed })
     ghostRecorder.start({
         trimId: achievements.currentSkin().id,
+        hullId: achievements.currentHull().id,
         dailySeed: circuit.seed,
         pos: pilot.position,
         yaw: kinematics.yaw,
@@ -1400,6 +1551,7 @@ function toggleFreeGhostRecord() {
     freeGhostActive = true
     ghostRecorder.start({
         trimId: achievements.currentSkin().id,
+        hullId: achievements.currentHull().id,
         dailySeed: null,
         pos: pilot.position,
         yaw: kinematics.yaw,
@@ -1424,8 +1576,26 @@ async function shareGhostLink(code, seedStr = null) {
 
 // ---------------------------------------------------------------------------
 // Modals: Daily Finish, Forge Signature Composer, Personal Exploration Archive,
-// Capture & Share Studio, Sector Map, and Achievements & Vessel Trims
+// Capture & Share Studio, Sector Map, and Vessel Architecture & Achievements
 // ---------------------------------------------------------------------------
+let lastDialogTrigger = null
+function showPanelModal() {
+    if (!panel.open) {
+        const ae = document.activeElement
+        if (ae && ae !== document.body && !panel.contains(ae)) lastDialogTrigger = ae
+        panel.showModal()
+        const firstFocusable = panel.querySelector('button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])')
+        if (firstFocusable && typeof firstFocusable.focus === 'function') firstFocusable.focus()
+    }
+}
+panel.addEventListener('close', () => {
+    const trigger = lastDialogTrigger
+    lastDialogTrigger = null
+    if (trigger && trigger.isConnected && !trigger.hidden && typeof trigger.focus === 'function') {
+        try { trigger.focus() } catch {}
+    }
+})
+
 function openDailyFinishModal({ result, ghostCode, improved, best, ghostDelta, racedGhost }) {
     release()
     $('panelEyebrow').textContent = `DAILY MERIDIAN ROUTE · ${result.seed}${improved ? ' · NEW PERSONAL BEST' : ''}`
@@ -1476,7 +1646,7 @@ function openDailyFinishModal({ result, ghostCode, improved, best, ghostDelta, r
     doneRow.onclick = () => panel.close()
     body.append(doneRow)
 
-    if (!panel.open) panel.showModal()
+    showPanelModal()
 }
 
 function openForgeComposerModal() {
@@ -1571,7 +1741,7 @@ function openForgeComposerModal() {
     archRow.onclick = () => openArchiveModal('signals')
     body.append(archRow)
 
-    if (!panel.open) panel.showModal()
+    showPanelModal()
 }
 
 let archiveTab = 'discoveries'
@@ -1635,7 +1805,7 @@ function openArchiveModal(tab = archiveTab, confirmClear = false) {
         },
         onToast: showToast
     })
-    if (!panel.open) panel.showModal()
+    showPanelModal()
 }
 
 function openCaptureModal() {
@@ -1760,7 +1930,7 @@ function openCaptureModal() {
         }
     }
 
-    if (!panel.open) panel.showModal()
+    showPanelModal()
 }
 
 if (quickSnapBtn) quickSnapBtn.onclick = () => capture.capturePostcard({ aspect: capture.aspect })
@@ -1778,7 +1948,7 @@ const tmpDesired = new T.Vector3()
 const tmpLook = new T.Vector3()
 
 $('instructions').textContent = isMobile
-    ? 'Drag to steer · Hold DRIFT to slide · Tap SECTOR for Archive & Expanse'
+    ? 'Drag to steer · Hold DRIFT to slide · Tap SECTOR for Archive & Realms'
     : 'C / Ctrl: Drift · Space: Fire · E: Missile · R: Reform · J: Archive · V: Camera · K: Capture · H: Cinema'
 setTimeout(() => { $('instructions').hidden = true }, 6500)
 
@@ -1789,7 +1959,7 @@ if (new URLSearchParams(location.search).get('entry') === 'descent') {
 }
 updateMelodyHud(melody.getStatus())
 
-// Handle incoming playable deep links (?region=porcelain, ?ghost=, ?melody=, ?seed=, ?equipSig=)
+// Handle incoming playable deep links (?region=porcelain|ink, ?ghost=, ?melody=, ?seed=, ?equipSig=)
 ;(function initDeepLinks() {
     const params = new URLSearchParams(location.search)
 
@@ -1802,8 +1972,9 @@ updateMelodyHud(melody.getStatus())
         showToast(`SIGNATURE EQUIPPED · ${meta.summary.toUpperCase()}`)
     }
 
-    if (params.get('region') === 'porcelain') {
-        enterRegion('porcelain', { instant: true })
+    const regionParam = params.get('region')
+    if (regionParam === 'porcelain' || regionParam === 'ink') {
+        enterRegion(regionParam, { instant: true })
         return
     }
 
@@ -1868,6 +2039,7 @@ function beginAscent() {
     ascending = true; release(); auto = false
     audio.chime(523.25, 1.1, 0.14)
     shroud.classList.remove('porcelain')
+    shroud.classList.remove('ink')
     shroud.querySelector('.shroud-label').textContent = 'ORBITAL ASCENT · ORBITAL ATLAS'
     shroud.classList.add('entering')
     setTimeout(() => location.assign(isStandalone ? './index.html?entry=ascent' : ASCENT_URL), 900)
@@ -1959,7 +2131,7 @@ if (forgeComposeBtn) forgeComposeBtn.onclick = openForgeComposerModal
 if (interactBtn) interactBtn.onclick = () => igniteForge()
 
 $('ascendBtn').onclick = () => {
-    if (activeRegion === 'porcelain') enterRegion('meridian')
+    if (activeRegion !== 'meridian') enterRegion('meridian')
     else beginAscent()
 }
 
@@ -2087,19 +2259,19 @@ function openSectorModal() {
         $('panelTitle').textContent = 'The Porcelain Expanse'
         appendControlsSettings(body, openSectorModal)
 
-        const archRow = document.createElement('button'); archRow.className = 'row'
+        const archRow = document.createElement('button'); archRow.type = 'button'; archRow.className = 'row'
         archRow.innerHTML = `<small>DISCOVERIES · ROUTES · MELODIES · SIGNALS · POSTCARDS (KEY J)</small><span class="row-title">Personal Exploration Archive</span><span class="row-badge">${archSum.discoveries}/${archSum.totalDiscoveries}</span>`
         archRow.onclick = () => openArchiveModal('discoveries')
         body.append(archRow)
 
-        const capRow = document.createElement('button'); capRow.className = 'row'
+        const capRow = document.createElement('button'); capRow.type = 'button'; capRow.className = 'row'
         capRow.innerHTML = `<small>POSTCARD PNG · 8S CLIP · CINEMA MODE (KEY K)</small><span class="row-title">Capture & Share Studio</span><span class="row-badge">OPEN -></span>`
         capRow.onclick = () => openCaptureModal()
         body.append(capRow)
 
         const wps = porcelain.getWaypoints()
         wps.forEach((wp, i) => {
-            const el = document.createElement('button'); el.className = 'row'
+            const el = document.createElement('button'); el.type = 'button'; el.className = 'row'
             const d = Math.round(wp.p.distanceTo(pilot.position))
             el.innerHTML = `<small>${wp.edition} · ${wp.subtitle}</small><span class="row-title">${wp.name}</span><span class="row-badge">${wp.awakened ? 'AWAKE ✓' : `${d} m`}</span>`
             el.onclick = () => {
@@ -2111,17 +2283,61 @@ function openSectorModal() {
             body.append(el)
         })
 
-        const retRow = document.createElement('button'); retRow.className = 'row'
+        const retRow = document.createElement('button'); retRow.type = 'button'; retRow.className = 'row'
         retRow.innerHTML = '<small>CROSS BACK THROUGH RETURN APERTURE</small><span class="row-title">Return to Meridian Frontier</span><span class="row-badge">RETURN -></span>'
         retRow.onclick = () => enterRegion('meridian')
         body.append(retRow)
 
-        const asc = document.createElement('button'); asc.className = 'row'
+        const asc = document.createElement('button'); asc.type = 'button'; asc.className = 'row'
         asc.innerHTML = '<small>RETURN TO ORBITAL ATLAS</small><span class="row-title">Ascend to DRIFT Orbit</span><span class="row-badge">ASCEND -></span>'
         asc.onclick = () => { panel.close(); beginAscent() }
         body.append(asc)
 
-        if (!panel.open) panel.showModal()
+        showPanelModal()
+        return
+    }
+
+    if (activeRegion === 'ink') {
+        const iSt = inkSea.getState()
+        $('panelEyebrow').textContent = `TIER-2 SUMI-E REGION · CALLIGRAPHIC SEALS ${iSt.awakenedCount}/${iSt.totalSeals}`
+        $('panelTitle').textContent = 'The Ink Sea'
+        appendControlsSettings(body, openSectorModal)
+
+        const archRow = document.createElement('button'); archRow.type = 'button'; archRow.className = 'row'
+        archRow.innerHTML = `<small>DISCOVERIES · PASSPORT SHEET · POSTCARDS (KEY J)</small><span class="row-title">Personal Exploration Archive</span><span class="row-badge">${archSum.discoveries}/${archSum.totalDiscoveries}</span>`
+        archRow.onclick = () => openArchiveModal('discoveries')
+        body.append(archRow)
+
+        const capRow = document.createElement('button'); capRow.type = 'button'; capRow.className = 'row'
+        capRow.innerHTML = `<small>POSTCARD PNG · 8S CLIP · CINEMA MODE (KEY K)</small><span class="row-title">Capture & Share Studio</span><span class="row-badge">OPEN -></span>`
+        capRow.onclick = () => openCaptureModal()
+        body.append(capRow)
+
+        const wps = inkSea.getWaypoints()
+        wps.forEach((wp, i) => {
+            const el = document.createElement('button'); el.type = 'button'; el.className = 'row'
+            const d = Math.round(wp.p.distanceTo(pilot.position))
+            el.innerHTML = `<small>${wp.edition} · ${wp.subtitle}</small><span class="row-title">${wp.name}</span><span class="row-badge">${wp.awakened ? 'AWAKE ✓' : `${d} m`}</span>`
+            el.onclick = () => {
+                if (chaseCam.isPhotoMode()) selectCameraMode('chase', false)
+                inkSelected = i
+                auto = true
+                panel.close()
+            }
+            body.append(el)
+        })
+
+        const retRow = document.createElement('button'); retRow.type = 'button'; retRow.className = 'row'
+        retRow.innerHTML = '<small>CROSS BACK THROUGH MERIDIAN APERTURE</small><span class="row-title">Return to Meridian Frontier</span><span class="row-badge">RETURN -></span>'
+        retRow.onclick = () => enterRegion('meridian')
+        body.append(retRow)
+
+        const asc = document.createElement('button'); asc.type = 'button'; asc.className = 'row'
+        asc.innerHTML = '<small>RETURN TO ORBITAL ATLAS</small><span class="row-title">Ascend to DRIFT Orbit</span><span class="row-badge">ASCEND -></span>'
+        asc.onclick = () => { panel.close(); beginAscent() }
+        body.append(asc)
+
+        showPanelModal()
         return
     }
 
@@ -2131,35 +2347,41 @@ function openSectorModal() {
     $('panelTitle').textContent = `Sector Map · Score ${combatScore.toLocaleString()}`
     appendControlsSettings(body, openSectorModal)
 
-    const archRow = document.createElement('button'); archRow.className = 'row'
+    const archRow = document.createElement('button'); archRow.type = 'button'; archRow.className = 'row'
     archRow.innerHTML = `<small>DISCOVERIES · ROUTES · MELODIES · SIGNALS · POSTCARDS (KEY J)</small><span class="row-title">Personal Exploration Archive</span><span class="row-badge">${archSum.discoveries}/${archSum.totalDiscoveries}</span>`
     archRow.onclick = () => openArchiveModal('discoveries')
     body.append(archRow)
 
-    const dailyRow = document.createElement('button'); dailyRow.className = 'row'
+    const dailyRow = document.createElement('button'); dailyRow.type = 'button'; dailyRow.className = 'row'
     const pbLabel = dailySt.bestTime != null ? `PB ${formatRouteTime(dailySt.bestTime)}` : '6 GATES'
     dailyRow.innerHTML = `<small>DAILY SEEDED ROUTE · ${dailySt.seed} · ZERO STREAKS</small><span class="row-title">${dailySt.active ? 'Restart Daily Meridian Route' : 'Fly Today\'s Daily Route'}</span><span class="row-badge">${pbLabel}</span>`
     dailyRow.onclick = () => startDailyRoute({ seed: dailySt.seed })
     body.append(dailyRow)
 
-    const capRow = document.createElement('button'); capRow.className = 'row'
+    const capRow = document.createElement('button'); capRow.type = 'button'; capRow.className = 'row'
     capRow.innerHTML = `<small>POSTCARD PNG · 8S CLIP · CINEMA MODE · GHOST (KEY K)</small><span class="row-title">Capture & Share Studio</span><span class="row-badge">OPEN -></span>`
     capRow.onclick = () => openCaptureModal()
     body.append(capRow)
 
-    const forgeRow = document.createElement('button'); forgeRow.className = 'row'
+    const forgeRow = document.createElement('button'); forgeRow.type = 'button'; forgeRow.className = 'row'
     forgeRow.innerHTML = `<small>SIGNAL FORGE CITADEL · ${forge.getSignature().summary.toUpperCase()}</small><span class="row-title">Signal Forge Signature Composer</span><span class="row-badge">COMPOSE ✦</span>`
     forgeRow.onclick = () => openForgeComposerModal()
     body.append(forgeRow)
 
-    const porcRow = document.createElement('button'); porcRow.className = 'row'
+    const porcRow = document.createElement('button'); porcRow.type = 'button'; porcRow.className = 'row'
     const pSt = porcelain.getState()
     porcRow.innerHTML = `<small>07 · THRESHOLD · TIER-2 GALLERY REGION (${pSt.awakenedCount}/${pSt.totalArches} ARCHES)</small><span class="row-title">Enter The Porcelain Expanse</span><span class="row-badge">ENTER -></span>`
     porcRow.onclick = () => enterRegion('porcelain')
     body.append(porcRow)
 
+    const inkRow = document.createElement('button'); inkRow.type = 'button'; inkRow.className = 'row'
+    const iSt = inkSea.getState()
+    inkRow.innerHTML = `<small>08 · THRESHOLD · TIER-2 SUMI-E REGION (${iSt.awakenedCount}/${iSt.totalSeals} SEALS)</small><span class="row-title">Enter The Ink Sea</span><span class="row-badge">ENTER -></span>`
+    inkRow.onclick = () => enterRegion('ink')
+    body.append(inkRow)
+
     LANDMARKS.forEach((lm, i) => {
-        const el = document.createElement('button'); el.className = 'row'
+        const el = document.createElement('button'); el.type = 'button'; el.className = 'row'
         const d = Math.round(lm.p.distanceTo(pilot.position))
         const extra = lm.id === 'arena' ? ` · Wave ${arenaSt.wave}` : ''
         el.innerHTML = `<small>${lm.edition} · ${lm.subtitle}${extra}</small><span class="row-title">${lm.name}</span><span class="row-badge">${d} m</span>`
@@ -2171,22 +2393,22 @@ function openSectorModal() {
     })
 
     if (melody.hasPhrase()) {
-        const melRow = document.createElement('button'); melRow.className = 'row'
+        const melRow = document.createElement('button'); melRow.type = 'button'; melRow.className = 'row'
         melRow.innerHTML = `<small>CHROMATIC HARP · ?melody=${melody.getCode()}</small><span class="row-title">Replay & Share Sky Melody</span><span class="row-badge">PLAY ♪</span>`
         melRow.onclick = () => { panel.close(); toggleMelodyReplay() }
         body.append(melRow)
     }
 
-    const reform = document.createElement('button'); reform.className = 'row'
+    const reform = document.createElement('button'); reform.type = 'button'; reform.className = 'row'
     reform.innerHTML = '<small>GRAVITATIONAL REASSEMBLY · KEY R</small><span class="row-title">Reform DRIFT MONOLITH Letters</span><span class="row-badge">REASSEMBLE</span>'
     reform.onclick = () => { panel.close(); ensureAudioUnlocked(); monolith.startReassembly({ auto: false }) }
     body.append(reform)
 
-    const asc = document.createElement('button'); asc.className = 'row'
+    const asc = document.createElement('button'); asc.type = 'button'; asc.className = 'row'
     asc.innerHTML = '<small>RETURN TO ORBITAL ATLAS</small><span class="row-title">Ascend to DRIFT Orbit</span><span class="row-badge">ASCEND -></span>'
     asc.onclick = () => { panel.close(); beginAscent() }
     body.append(asc)
-    if (!panel.open) panel.showModal()
+    showPanelModal()
 }
 $('nav').onclick = openSectorModal
 
@@ -2194,12 +2416,44 @@ function openAchievementsModal() {
     release()
     const pb = achievements.getFlowBest()
     $('panelEyebrow').textContent = `★ ${achievements.unlocked.size} / ${ACHIEVEMENTS.length} · PASSPORT ${achievements.passport.size} / ${PASSPORT_STATIONS.length} · FLOW PB x${pb.mult}`
-    $('panelTitle').textContent = 'Achievements & Vessel Trim'
-    $('panelBody').replaceChildren()
+    $('panelTitle').textContent = 'Vessel & Achievements'
+    const body = $('panelBody')
+    body.replaceChildren()
+
+    const hullLbl = document.createElement('div')
+    hullLbl.className = 'vessel-subhead'
+    hullLbl.textContent = `VESSEL ARCHITECTURE (HULL) · ${achievements.currentHull().name.toUpperCase()}`
+    body.append(hullLbl)
+
+    const hullWrap = document.createElement('div')
+    hullWrap.className = 'skin-grid'
+    for (const h of HULLS) {
+        const unlocked = achievements.isHullUnlocked(h)
+        const btn = document.createElement('button')
+        btn.type = 'button'
+        btn.className = 'skin-chip' + (achievements.hullId === h.id ? ' active' : '') + (unlocked ? '' : ' locked')
+        btn.dataset.hull = h.id
+        btn.textContent = `${h.name}${unlocked ? '' : ` (${h.hint})`}`
+        btn.title = h.desc
+        btn.disabled = !unlocked
+        btn.onclick = () => {
+            const chosen = equipVesselHull(h.id, { announce: true })
+            if (chosen) openAchievementsModal()
+        }
+        hullWrap.append(btn)
+    }
+    body.append(hullWrap)
+
+    const trimLbl = document.createElement('div')
+    trimLbl.className = 'vessel-subhead'
+    trimLbl.textContent = `VESSEL TRIM · ${achievements.currentSkin().name.toUpperCase()}`
+    body.append(trimLbl)
+
     const skinWrap = document.createElement('div'); skinWrap.className = 'skin-grid'
     for (const s of SKINS) {
         const unlocked = achievements.isSkinUnlocked(s)
         const btn = document.createElement('button')
+        btn.type = 'button'
         btn.className = 'skin-chip' + (achievements.skinId === s.id ? ' active' : '') + (unlocked ? '' : ' locked')
         btn.innerHTML = `<span class="swatch" style="background:${s.css}"></span>${s.name}${unlocked ? '' : ` (${s.hint})`}`
         btn.disabled = !unlocked
@@ -2214,21 +2468,22 @@ function openAchievementsModal() {
         }
         skinWrap.append(btn)
     }
-    $('panelBody').append(skinWrap)
+    body.append(skinWrap)
 
     const archLink = document.createElement('button')
+    archLink.type = 'button'
     archLink.className = 'row'
-    archLink.innerHTML = '<small>DISCOVERIES · ROUTES · MELODIES · SIGNALS · POSTCARDS (KEY J)</small><span class="row-title">Open Personal Exploration Archive</span><span class="row-badge">ARCHIVE -></span>'
+    archLink.innerHTML = '<small>DISCOVERIES · PASSPORT SHEET · ROUTES · MELODIES · POSTCARDS (KEY J)</small><span class="row-title">Open Personal Exploration Archive</span><span class="row-badge">ARCHIVE -></span>'
     archLink.onclick = () => openArchiveModal('discoveries')
-    $('panelBody').append(archLink)
+    body.append(archLink)
 
     for (const a of ACHIEVEMENTS) {
         const done = achievements.unlocked.has(a.id)
         const el = document.createElement('div'); el.className = 'row'
         el.innerHTML = `<small>${done ? '★ UNLOCKED' : 'LOCKED'}</small><span class="row-title" style="opacity:${done ? 1 : 0.52}">${a.title}</span><span class="row-badge" style="color:${done ? '#6bf2b2' : '#7b8b9c'}">${done ? '✓' : '-'}</span><small style="margin-top:4px;opacity:.7;text-transform:none;letter-spacing:.02em">${a.desc}</small>`
-        $('panelBody').append(el)
+        body.append(el)
     }
-    if (!panel.open) panel.showModal()
+    showPanelModal()
 }
 $('achBtn').onclick = openAchievementsModal
 $('close').onclick = () => panel.close()
@@ -2242,16 +2497,23 @@ window.addEventListener('resize', resize)
 resize()
 
 // ---------------------------------------------------------------------------
-// Main Dual-Region Simulation Loop
+// Main 3-Realm Simulation Loop (Meridian Frontier / Porcelain Expanse / Ink Sea)
 // ---------------------------------------------------------------------------
 function frame(ms) {
     const rawDt = Math.min((ms - last) / 1000, 0.055)
     const dt = rawDt * capture.getTimeScale(dailyRoute.active)
     last = ms; time += dt
 
+    const isMeridian = activeRegion === 'meridian'
     const isPorc = activeRegion === 'porcelain'
+    const isInk = activeRegion === 'ink'
     const porcWaypoints = isPorc ? porcelain.getWaypoints() : null
-    const target = isPorc ? (porcWaypoints[porcelainSelected] || porcWaypoints[0]) : LANDMARKS[selected]
+    const inkWaypoints = isInk ? inkSea.getWaypoints() : null
+    const target = isPorc
+        ? (porcWaypoints[porcelainSelected] || porcWaypoints[0])
+        : isInk
+            ? (inkWaypoints[inkSelected] || inkWaypoints[0])
+            : LANDMARKS[selected]
     const delta = offset.copy(target.p).sub(pilot.position)
     const dist = delta.length()
 
@@ -2273,10 +2535,10 @@ function frame(ms) {
     const simPaused = panel.open || photoMode || ascending || regionTransitioning
 
     if (!panel.open) {
-        if (!isPorc && firingHeld && !photoMode && !regionTransitioning) fireCannons()
+        if (isMeridian && firingHeld && !photoMode && !regionTransitioning) fireCannons()
 
         // Flow Resonance decay timer (Meridian Frontier)
-        if (!isPorc && flowTimer > 0 && !photoMode) {
+        if (isMeridian && flowTimer > 0 && !photoMode) {
             flowTimer = Math.max(0, flowTimer - dt)
             if (flowTimer <= 0) {
                 flowLevel = 1
@@ -2290,8 +2552,8 @@ function frame(ms) {
 
         let autoWanted = null
         if (auto && !ascending && !regionTransitioning && !photoMode) {
-            autoWanted = Math.min(isPorc ? 135 : 185, Math.max(0, (dist - 30) * 0.95))
-            if (dist < (isPorc ? 18 : 42)) auto = false
+            autoWanted = Math.min(isMeridian ? 185 : isInk ? 148 : 135, Math.max(0, (dist - 30) * 0.95))
+            if (dist < (isMeridian ? 42 : 18)) auto = false
         }
 
         flight = kinematics.step(dt, pilot, {
@@ -2314,7 +2576,7 @@ function frame(ms) {
             prefs.driftSnap()
             chaseCam.addShake(0.36 * flight.snapCharge, 1.3)
             spawnSparks(pilot.position, achievements.currentSkin().plasma || 0x8be8ff, 12, 16, 48, 0.35)
-            if (!isPorc && flight.snapCharge >= 0.45) {
+            if (isMeridian && flight.snapCharge >= 0.45) {
                 bumpFlow(1, 60, false)
                 showToast(`SNAP-OUT BOOST · FLOW x${flowLevel}`)
             } else {
@@ -2322,7 +2584,7 @@ function frame(ms) {
             }
         }
 
-        if (!isPorc) {
+        if (isMeridian) {
             // Meridian Frontier landmark discovery logging
             if (!simPaused) {
                 for (let i = 0; i < LANDMARKS.length; i++) {
@@ -2333,9 +2595,13 @@ function frame(ms) {
                 }
             }
 
-            // Threshold Arch portal crossing -> seamless entry into The Porcelain Expanse
-            if (!simPaused && !dailyRoute.active && ms > portalCooldownUntil && pilot.position.distanceTo(THRESHOLD_POS) < 22) {
-                enterRegion('porcelain')
+            // Threshold Arch portal crossings -> seamless zero-reload entry into Tier-2 Realms
+            if (!simPaused && !dailyRoute.active && ms > portalCooldownUntil) {
+                if (pilot.position.distanceTo(THRESHOLD_POS) < 22) {
+                    enterRegion('porcelain')
+                } else if (pilot.position.distanceTo(INK_THRESHOLD_POS) < 22) {
+                    enterRegion('ink')
+                }
             }
 
             // Near-Miss Adrenaline check
@@ -2395,18 +2661,34 @@ function frame(ms) {
                 driftActive: flight.driftActive,
                 paused: simPaused
             })
-        } else {
+        } else if (isPorc) {
             // Soft 1,400m Expanse boundary
             if (pilot.position.length() > 1400) {
                 pilot.position.setLength(1400)
                 showToast('EXPANSE HORIZON · GLIDING INWARD')
             }
+        } else if (isInk) {
+            // Soft 1,400m Ink Sea horizon cushion + gentle upper cloud ceiling
+            const hDist = Math.hypot(pilot.position.x, pilot.position.z)
+            if (hDist > 1400) {
+                const s = 1400 / hDist
+                pilot.position.x *= s
+                pilot.position.z *= s
+                showToast('INK SEA HORIZON · GLIDING INWARD')
+            }
+            if (pilot.position.y > 460) pilot.position.y = 460
         }
 
         craft.rotation.z = kinematics.roll
-        craft.position.y = 0.08 * Math.sin(time * 2.2)
-        const flare = photoMode ? 0.12 : (flight.driftActive ? flight.driftCharge * 0.5 : 0) + kinematics.snapFlash * 0.95 + (!isPorc ? Math.min(0.45, (flowLevel - 1) * 0.07) + singState.charge * 0.65 : 0)
-        craft.userData.thrust(photoMode ? 0.22 : flight.speed / (isPorc ? 150 : 135), time, flare)
+        craft.position.y = prefs.reducedMotion ? 0.025 * Math.sin(time * 1.4) : 0.08 * Math.sin(time * 2.2)
+        const flare = photoMode
+            ? 0.12
+            : (flight.driftActive ? flight.driftCharge * 0.5 : 0) +
+                kinematics.snapFlash * 0.95 +
+                (isMeridian ? Math.min(0.45, (flowLevel - 1) * 0.07) + singState.charge * 0.65 : isInk ? lastInkSkim * 0.42 : 0)
+        craft.userData.thrust(photoMode ? 0.22 : flight.speed / (isMeridian ? 135 : 150), time, flare, {
+            reducedMotion: prefs.reducedMotion
+        })
 
         audio.update({
             speed: Math.max(flight.speed, kinematics.velocity.length()),
@@ -2416,12 +2698,16 @@ function frame(ms) {
             dist,
             chord: target.chord || [146.83, 220.0, 329.63],
             descending: ascending,
-            flowLevel: isPorc ? 1 : flowLevel,
+            flowLevel: isMeridian ? flowLevel : 1,
             gravWell: singState.gravWell,
             gravRadial: singState.gravRadial,
-            overdrive: !isPorc && overdriveActive,
+            overdrive: isMeridian && overdriveActive,
             porcelain: isPorc,
-            porcelainAwaken: lastPorcelainAwaken
+            porcelainAwaken: lastPorcelainAwaken,
+            ink: isInk,
+            inkAwaken: lastInkAwaken,
+            inkSkim: lastInkSkim,
+            inkAltitude: lastInkAltitude
         })
         sharedSky.broadcastPose(pilot.position, kinematics.yaw, kinematics.pitch, craft.rotation.z, flight.speed, ms)
     }
@@ -2429,8 +2715,8 @@ function frame(ms) {
     // Twin wingtip ribbon contrails
     contrails.update(pilot, craft, {
         speed: Math.max(flight.speed, kinematics.velocity.length()),
-        refSpeed: isPorc ? 140 : 180,
-        flowLevel: isPorc ? 2 : flowLevel,
+        refSpeed: isMeridian ? 180 : isInk ? 152 : 140,
+        flowLevel: isMeridian ? flowLevel : isInk ? (lastInkSkim > 0.25 ? 4 : 2) : 2,
         driftActive: flight.driftActive,
         snapFlash: kinematics.snapFlash,
         visible: !chaseCam.isCockpitMode() && !photoMode
@@ -2439,8 +2725,8 @@ function frame(ms) {
     const liveSpeed = Math.max(flight.speed, kinematics.velocity.length())
     if (!photoMode && liveSpeed > sessionPeakSpeed) sessionPeakSpeed = liveSpeed
 
-    if (!isPorc) {
-        // Showpiece Landmarks 1-7 Updates (Meridian Frontier)
+    if (isMeridian) {
+        // Showpiece Landmarks 1-8 Updates (Meridian Frontier)
         monolith.update(dt, time, pilot, liveSpeed, kinematics.right)
         harp.update(dt, pilot.position, kinematics.right, ms)
         prism.update(dt, time, pilot.position)
@@ -2450,6 +2736,7 @@ function frame(ms) {
             paused: simPaused
         })
         thresholdArch.update(dt, time)
+        inkThresholdArch.update(dt, time)
 
         // Pooled Plasma Bolts hit detection
         for (let i = 0; i < MAX_BOLTS; i++) {
@@ -2570,13 +2857,24 @@ function frame(ms) {
         }
         updateDailyHud()
         sky.position.copy(pilot.position)
-    } else {
+    } else if (isPorc) {
         // The Porcelain Expanse Simulation Update
         const pState = porcelain.update(dt, time, pilot, kinematics, { paused: simPaused })
         lastPorcelainAwaken = pState.awakenValue
 
         // Meridian Return Aperture portal crossing
         if (!simPaused && ms > portalCooldownUntil && pState.returnDist < 19) {
+            enterRegion('meridian')
+        }
+    } else if (isInk) {
+        // The Ink Sea Simulation Update (waves, live ship wake, skimming spray, Calligraphic Seals)
+        const iState = inkSea.update(dt, time, pilot, kinematics, { paused: simPaused, nowMs: ms })
+        lastInkAwaken = iState.awakenValue
+        lastInkSkim = iState.skimIntensity
+        lastInkAltitude = iState.altitude
+
+        // Meridian Return Aperture portal crossing
+        if (!simPaused && ms > portalCooldownUntil && iState.returnDist < 19) {
             enterRegion('meridian')
         }
     }
@@ -2614,18 +2912,18 @@ function frame(ms) {
         lateralSpeed: flight.lateralSpeed,
         snapFlash: kinematics.snapFlash,
         transitBoostFov: ascending ? 14 : 0,
-        tidalPull: isPorc ? 0 : singState.tidalPull,
+        tidalPull: isMeridian ? singState.tidalPull : 0,
         photoSteerX: photoMode ? x : 0,
         photoSteerY: photoMode ? y : 0
     })
 
     // 3D Diegetic HUD brackets & waypoint chevrons
-    const activeGate = !isPorc ? dailyRoute.getCurrentGate() : null
+    const activeGate = isMeridian ? dailyRoute.getCurrentGate() : null
     const wpPos = activeGate ? activeGate.pos : target.p
     const wpDist = activeGate ? pilot.position.distanceTo(activeGate.pos) : dist
     const wpAccent = activeGate ? '#c7da58' : target.accent
 
-    currentLockTarget = (isPorc || photoMode) ? null : findNearestLockTarget()
+    currentLockTarget = (!isMeridian || photoMode) ? null : findNearestLockTarget()
     spatialHud.update({
         camera,
         waypointPos: wpPos,
@@ -2641,12 +2939,12 @@ function frame(ms) {
     })
 
     // Contextual Stage Overlays (mutually exclusive -> zero overlap on 390px mobile)
-    const showForgeBar = !isPorc && pilot.position.distanceTo(FORGE_POS) <= 78 && !ascending && !regionTransitioning && !panel.open && !photoMode && !dailyRoute.active
+    const showForgeBar = isMeridian && pilot.position.distanceTo(FORGE_POS) <= 78 && !ascending && !regionTransitioning && !panel.open && !photoMode && !dailyRoute.active
     if (forgeBar) forgeBar.hidden = !showForgeBar
     if (interactBtn && !forgeBar) interactBtn.hidden = !showForgeBar
 
     if (slingHud) {
-        const showSling = !isPorc && singState.inWell && !panel.open && !ascending && !photoMode
+        const showSling = isMeridian && singState.inWell && !panel.open && !ascending && !photoMode
         slingHud.hidden = !showSling
         if (showSling) {
             const pct = Math.round(singState.charge * 100)
@@ -2655,7 +2953,7 @@ function frame(ms) {
         }
     }
     if (overdrivePill) {
-        const rem = !isPorc ? prism.getOverdriveRemaining() : 0
+        const rem = isMeridian ? prism.getOverdriveRemaining() : 0
         overdrivePill.hidden = rem <= 0
         if (rem > 0) overdrivePill.textContent = `✦ OVERDRIVE · ${Math.ceil(rem)}S`
     }
@@ -2663,7 +2961,7 @@ function frame(ms) {
         photoCaptureBar.hidden = !photoMode || panel.open || ascending || capture.cinemaMode
     }
     if (melodyHud) {
-        const blockedByOther = isPorc || showForgeBar || (arrivalPrompt && !arrivalPrompt.hidden) || dailyRoute.active || photoMode || singState.inWell
+        const blockedByOther = !isMeridian || showForgeBar || (arrivalPrompt && !arrivalPrompt.hidden) || dailyRoute.active || photoMode || singState.inWell
         melodyHud.hidden = !melody.hasPhrase() || panel.open || ascending || blockedByOther
     }
 
@@ -2674,7 +2972,8 @@ function frame(ms) {
     } else {
         $('targetEdition').textContent = target.edition
         $('targetName').textContent = target.name
-        $('range').textContent = Math.round(dist) + ' m' + (photoMode ? ' · PHOTO' : auto ? ' · AUTOPILOT' : flight.driftActive ? ' · DRIFT' : '')
+        const skimSuffix = isInk && lastInkSkim > 0.28 && !photoMode ? ' · SKIM' : ''
+        $('range').textContent = Math.round(dist) + ' m' + (photoMode ? ' · PHOTO' : auto ? ' · AUTOPILOT' : flight.driftActive ? ' · DRIFT' : skimSuffix)
     }
     $('speed').textContent = Math.round(photoMode ? 0 : liveSpeed)
 
@@ -2718,6 +3017,13 @@ if (new URLSearchParams(location.search).get('debug') === '1') {
             if (sharedSky) sharedSky.setTrim(skin.hex)
             return true
         },
+        setHull(id, { force = true } = {}) {
+            const hull = HULLS.find(h => h.id === id)
+            if (!hull) return false
+            if (force && hull.specialId) achievements.unlockSpecial(hull.specialId)
+            return Boolean(equipVesselHull(hull.id, { announce: false }))
+        },
+        unlockSpecial: id => achievements.unlockSpecial(id),
         setForgeSig: partial => { const m = forge.setSignature(partial); syncForgeBarUI(); return m },
         openForgeComposer: () => openForgeComposerModal(),
         igniteForge: () => igniteForge(),
@@ -2738,10 +3044,21 @@ if (new URLSearchParams(location.search).get('debug') === '1') {
             return true
         },
         enterPorcelain: (instant = false) => enterRegion('porcelain', { instant }),
+        enterInk: (instant = false) => enterRegion('ink', { instant }),
         returnMeridian: (instant = false) => enterRegion('meridian', { instant }),
         awakenPorcelainArch: idx => porcelain.awakenArch(idx),
+        awakenInkSeal: idx => inkSea.awakenSeal(idx),
         openArchive: (tab = 'discoveries') => openArchiveModal(tab, false),
+        openAchievements: () => openAchievementsModal(),
+        openSector: () => openSectorModal(),
         clearArchive: () => archive.clearAll(),
+        exportPassport: (aspect = '16:9') => exportPassportSheet({ aspect, achievements, archive, share: false, download: false }),
+        setReducedMotion: on => {
+            prefs.reducedMotion = Boolean(on)
+            chaseCam.setReducedMotion(prefs.reducedMotion)
+            return prefs.reducedMotion
+        },
+        triggerShake: (amt = 0.85) => chaseCam.addShake(amt, 2.0),
         startDailyRoute: (seed = null) => startDailyRoute({ seed }),
         abortDailyRoute: () => abortDailyRoute(),
         passCurrentGate() {
@@ -2767,8 +3084,13 @@ if (new URLSearchParams(location.search).get('debug') === '1') {
             speed: chaseCam.isPhotoMode() ? 0 : Math.round(Math.max(kinematics.speed, kinematics.velocity.length())),
             pos: pilot.position.toArray().map(v => +v.toFixed(1)),
             cameraMode: chaseCam.mode,
+            cameraShake: +chaseCam.shake.toFixed(3),
+            cameraFov: +camera.fov.toFixed(2),
+            reducedMotion: prefs.reducedMotion,
+            hullId: achievements.currentHull().id,
             trimId: achievements.currentSkin().id,
             porcelainTrimUnlocked: achievements.hasSpecial('porcelain_awaken'),
+            inkTrimUnlocked: achievements.hasSpecial('ink_awaken'),
             smashed: monolith.getSmashedCount(),
             reassembling: monolith.isReassembling(),
             melody: melody.getStatus(),
@@ -2786,6 +3108,7 @@ if (new URLSearchParams(location.search).get('debug') === '1') {
                 pos: ghostRacer.group ? ghostRacer.group.position.toArray().map(v => +v.toFixed(1)) : null,
                 finishSec: ghostRacer.ghost ? ghostRacer.ghost.finishSec : null,
                 trimId: ghostRacer.ghost ? ghostRacer.ghost.trimId : null,
+                hullId: ghostRacer.ghost ? ghostRacer.ghost.hullId : null,
                 lastCodeLen: ghostRecorder.lastCode ? ghostRecorder.lastCode.length : 0,
                 lastShareUrl: lastSharedGhostUrl
             },
@@ -2793,6 +3116,7 @@ if (new URLSearchParams(location.search).get('debug') === '1') {
             forge: forge.getState(),
             arena: arena.getState(),
             porcelain: porcelain.getState(),
+            ink: inkSea.getState(),
             archive: archive.getSummary(),
             presence: sharedSky.getStatus()
         })

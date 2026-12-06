@@ -6,15 +6,15 @@ Production-ready WebSocket relay for **Things Unimagined - Project DRIFT** (`/or
 
 - **SQLite Durable Objects (`new_sqlite_classes = ["SharedSkyRoom"]`)**: Compatible with the Cloudflare Workers **Free** plan.
 - **WebSocket Hibernation API (`ctx.acceptWebSocket`, `webSocketMessage`, `webSocketClose`)**: Idle connected pilots incur zero wall-clock compute cost.
-- **Sector & Private Room Partitioning**: Routes cleanly by `?sector=orbit|meridian|porcelain` and optional `?room=<slug>` (defaults to `public`). Entering *The Porcelain Expanse* switches cleanly to `sector=porcelain` so Meridian and Porcelain pilots stay spatially isolated.
-- **Verified Global Signal Forge Resonance (Protocol v4)**: Persists `forge_state.echo_count` in Durable Object SQLite storage and broadcasts live `forge_echo` golden shockwaves with optional sanitized generative sculpture signatures (`sig: { form, chord, palette }`) across connected Meridian pilots (100% backward compatible with Phase 3 clients).
-- **ADR-011 Compliant**: Zero user-dropped beacons; focuses strictly on live spectral pilots (with synced vessel trim tints) and verified Signal Forge resonance.
+- **Sector & Private Room Partitioning**: Routes cleanly by `?sector=orbit|meridian|porcelain|ink` and optional `?room=<slug>` (defaults to `public`). Entering *The Porcelain Expanse* or *The Ink Sea* switches cleanly to `sector=porcelain` or `sector=ink` so Meridian, Porcelain, and Ink Sea pilots stay spatially isolated.
+- **Verified Global Signal Forge Resonance & Vessel Hull Sync (Protocol v5)**: Persists `forge_state.echo_count` in Durable Object SQLite storage, broadcasts live `forge_echo` golden shockwaves with sanitized generative sculpture signatures (`sig: { form, chord, palette }`), and syncs sanitized 3-hull silhouette IDs (`hull: 0 | 1 | 2` for Meridian Interceptor, Porcelain Glider, Calligrapher Dart) across live peers (100% backward compatible with Phase 3 & 4 clients).
+- **ADR-011 Compliant**: Zero user-dropped beacons; focuses strictly on live spectral pilots (with synced vessel trims & hulls) and verified Signal Forge resonance.
 - **Guardrails**: Strict `Origin` validation via `ALLOWED_ORIGINS`, payload clamping, 1 KB max frame cap, per-socket rate limiting (25 msgs/sec), and 2.5s Signal Forge cooldown.
 
 ## Endpoints
 
-- `GET /health` - Service health and protocol metadata (`protocol: 4`).
-- `GET /stats` - Live pilot counts per sector (`orbit`, `meridian`, `porcelain`) and verified global Signal Forge `forgeCount` (for `#home-orbit` social proof when enabled).
+- `GET /health` - Service health and protocol metadata (`protocol: 5`, `beacons: false`).
+- `GET /stats` - Live pilot counts per sector (`orbit`, `meridian`, `porcelain`, `ink`) and verified global Signal Forge `forgeCount` (for `#home-orbit` social proof when enabled).
 - `GET /ws?sector=meridian&room=public` - WebSocket upgrade into the corresponding `SharedSkyRoom` Durable Object.
 
 ## Local Development
@@ -25,7 +25,7 @@ npm install
 npm run dev
 ```
 
-Or test end-to-end with the zero-dependency Node relay speaking the exact same Phase 4 protocol from the repository root:
+Or test end-to-end with the zero-dependency Node relay speaking the exact same Phase 5 protocol from the repository root:
 
 ```bash
 npm run dev

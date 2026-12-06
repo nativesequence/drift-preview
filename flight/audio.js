@@ -126,16 +126,53 @@ export class DriftAudio {
         gravRadial = 0,
         overdrive = false,
         porcelain = false,
-        porcelainAwaken = 0
+        porcelainAwaken = 0,
+        ink = false,
+        inkAwaken = 0,
+        inkSkim = 0,
+        inkAltitude = 40
     }) {
         if (!this.enabled || !this.ctx || !this.engineOsc1) return
         const now = this.ctx.currentTime
         const norm = Math.min(1.65, speed / 95)
         const flowPitch = (Math.max(1, flowLevel) - 1) * 3.5
         const slipNorm = Math.min(1, Math.abs(slip) * 1.4)
-        const grav = porcelain ? 0 : Math.max(0, Math.min(1, gravWell))
+        const grav = (porcelain || ink) ? 0 : Math.max(0, Math.min(1, gravWell))
         // Gravitational redshift/time-dilation bends pitch down deep in the well, with Doppler lift on outward escape
         const gravMult = 1 - grav * 0.24 + Math.max(-0.1, Math.min(0.16, gravRadial * 0.14))
+
+        if (ink) {
+            // The Ink Sea soundscape: deep bowed low-cello drone near the swells, quiet airy wind stillness at high altitude
+            const iNorm = Math.min(1.25, speed / 145)
+            const altStill = Math.max(0, Math.min(1, (inkAltitude - 24) / 56))
+            const seaPresence = 1 - altStill * 0.72
+            const celloRoot = 65.41 + inkAwaken * 8.01 + inkSkim * 7.5 + (boost ? 6.0 : 0) // Deep C2 -> D2 cello drone
+            this.engineOsc1.frequency.setTargetAtTime(celloRoot, now, 0.24)
+            this.engineOsc2.frequency.setTargetAtTime(celloRoot * 1.5, now, 0.24)
+            this.engineFilter.frequency.setTargetAtTime(125 + iNorm * 220 + inkSkim * 240 + inkAwaken * 95 - altStill * 60, now, 0.22)
+            this.engineFilter.Q.setTargetAtTime(2.6 + inkSkim * 1.8, now, 0.2)
+            this.engineGain.gain.setTargetAtTime((0.032 + iNorm * 0.068 + inkSkim * 0.055) * seaPresence, now, 0.25)
+
+            const proximity = Math.max(0, 1 - dist / 260)
+            this.padGain.gain.setTargetAtTime((0.014 + proximity * 0.088 + inkAwaken * 0.048) * (0.45 + 0.55 * seaPresence), now, 0.42)
+            if (this.padFilter) {
+                this.padFilter.frequency.setTargetAtTime(420 + inkAwaken * 360 + proximity * 210, now, 0.42)
+            }
+            // Pentatonic sumi cello & fifth harmonic voicing (D3, A3, E4 -> awakened D3, A3, F#4)
+            const inkChord = inkAwaken > 0.85 ? [146.83, 220.0, 369.99] : [130.81, 196.0, 293.66]
+            for (let i = 0; i < this.padOscs.length && i < inkChord.length; i++) {
+                this.padOscs[i].frequency.setTargetAtTime(inkChord[i], now, 0.6)
+            }
+
+            // Sea-skimming liquid brush rush below 22m; soft high-altitude rice-paper wind above
+            const skimRush = inkSkim > 0.05 ? 0.035 + inkSkim * 0.12 : 0
+            const highWind = altStill * (0.012 + iNorm * 0.022)
+            const inkNoise = descending ? 0.16 : Math.max(skimRush, highWind, drift ? 0.028 * slipNorm : 0.008)
+            this.noiseGain.gain.setTargetAtTime(Math.max(0.0001, inkNoise), now, 0.18)
+            this.noiseFilter.frequency.setTargetAtTime(inkSkim > 0.08 ? 520 + inkSkim * 680 : 280 + altStill * 360, now, 0.18)
+            this.noiseFilter.Q.setTargetAtTime(inkSkim > 0.08 ? 2.2 : 1.1, now, 0.2)
+            return
+        }
 
         if (porcelain) {
             // Minimalist Porcelain Expanse acoustic palette: airy open-fifth harmonic breeze & deliberate stillness
@@ -646,6 +683,94 @@ export class DriftAudio {
         g.connect(this.master)
         osc.start(now)
         osc.stop(now + 0.98)
+    }
+
+    // Resonant liquid-drop + muted taiko brush overtone while skimming The Ink Sea
+    inkSkim(intensity = 0.8) {
+        if (!this.enabled || !this.ctx || !this.master) return
+        const now = this.ctx.currentTime
+        const s = Math.max(0.3, Math.min(1.2, intensity))
+
+        // Liquid-drop pitched blip
+        const drop = this.ctx.createOscillator()
+        const dg = this.ctx.createGain()
+        drop.type = 'sine'
+        drop.frequency.setValueAtTime(330 + s * 140, now)
+        drop.frequency.exponentialRampToValueAtTime(587.33 + s * 120, now + 0.16)
+        dg.gain.setValueAtTime(0.0001, now)
+        dg.gain.linearRampToValueAtTime(0.075 * s, now + 0.015)
+        dg.gain.exponentialRampToValueAtTime(0.0001, now + 0.24)
+        drop.connect(dg)
+        dg.connect(this.master)
+        drop.start(now)
+        drop.stop(now + 0.26)
+
+        // Subtle warm taiko resonance beneath
+        const drum = this.ctx.createOscillator()
+        const tg = this.ctx.createGain()
+        drum.type = 'triangle'
+        drum.frequency.setValueAtTime(98, now)
+        drum.frequency.exponentialRampToValueAtTime(54, now + 0.28)
+        tg.gain.setValueAtTime(0.0001, now)
+        tg.gain.linearRampToValueAtTime(0.11 * s, now + 0.012)
+        tg.gain.exponentialRampToValueAtTime(0.0001, now + 0.34)
+        drum.connect(tg)
+        tg.connect(this.master)
+        drum.start(now)
+        drum.stop(now + 0.36)
+    }
+
+    // Deep taiko pulse + bowed cello harmonic resolution for The Ink Sea Calligraphic Seals
+    inkGate(stepIdx = 0, isFinal = false) {
+        if (!this.enabled || !this.ctx || !this.master) return
+        const now = this.ctx.currentTime
+        const roots = [146.83, 196.0, 220.0] // D3, G3, A3
+        const root = roots[Math.max(0, Math.min(roots.length - 1, stepIdx | 0))]
+
+        // Deep ceremonial taiko thrum
+        const taiko = this.ctx.createOscillator()
+        const tg = this.ctx.createGain()
+        taiko.type = 'sine'
+        taiko.frequency.setValueAtTime(112, now)
+        taiko.frequency.exponentialRampToValueAtTime(46, now + 0.65)
+        tg.gain.setValueAtTime(0.0001, now)
+        tg.gain.linearRampToValueAtTime(0.28, now + 0.016)
+        tg.gain.exponentialRampToValueAtTime(0.0001, now + 0.78)
+        taiko.connect(tg)
+        tg.connect(this.master)
+        taiko.start(now)
+        taiko.stop(now + 0.82)
+
+        // Bowed low-cello fifth & liquid overtone chime
+        const voices = [
+            { freq: root, type: 'sawtooth', peak: 0.085, dur: 2.1, delay: 0.04 },
+            { freq: root * 1.5, type: 'triangle', peak: 0.095, dur: 1.9, delay: 0.09 },
+            { freq: root * 3.0, type: 'sine', peak: 0.08, dur: 1.45, delay: 0.14 }
+        ]
+        for (const v of voices) {
+            const osc = this.ctx.createOscillator()
+            const flt = this.ctx.createBiquadFilter()
+            const g = this.ctx.createGain()
+            const t0 = now + v.delay
+            osc.type = v.type
+            osc.frequency.setValueAtTime(v.freq, t0)
+            flt.type = 'lowpass'
+            flt.frequency.setValueAtTime(920, t0)
+            g.gain.setValueAtTime(0.0001, t0)
+            g.gain.linearRampToValueAtTime(v.peak, t0 + 0.08)
+            g.gain.exponentialRampToValueAtTime(0.0001, t0 + v.dur)
+            osc.connect(flt)
+            flt.connect(g)
+            g.connect(this.master)
+            osc.start(t0)
+            osc.stop(t0 + v.dur + 0.08)
+        }
+
+        if (isFinal) {
+            ;[293.66, 392.0, 440.0, 587.33, 739.99, 880.0].forEach((f, idx) => {
+                setTimeout(() => this.chime(f, 1.35, 0.095), 180 + idx * 105)
+            })
+        }
     }
 
     // Tap master gain cleanly into a MediaStream for Tier-2 video clip recording

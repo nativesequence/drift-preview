@@ -14,7 +14,7 @@ const DIST = path.join(ROOT, 'dist')
 const STATIC_DIR = fs.existsSync(path.join(DIST, 'index.html')) ? DIST : ROOT
 const PORT = Number(process.argv[2] || process.env.PORT || 8000)
 
-const VALID_SECTORS = new Set(['orbit', 'meridian', 'porcelain'])
+const VALID_SECTORS = new Set(['orbit', 'meridian', 'porcelain', 'ink'])
 const VALID_FORGE_FORMS = new Set(['helix', 'crown', 'lattice'])
 const VALID_FORGE_CHORDS = new Set(['lydian', 'dorian', 'aeolian'])
 const VALID_FORGE_PALETTES = new Set(['gold', 'cyan', 'signal'])
@@ -86,6 +86,12 @@ function sanitizeTrim(raw) {
     return n
 }
 
+function sanitizeHull(raw) {
+    const n = Number(raw)
+    if (!Number.isInteger(n) || n < 0 || n > 2) return 0
+    return n
+}
+
 // Room registry: roomKey (`${sector}:${room}`) -> { clients: Map<socket, entry>, forgeCount: number }
 const rooms = new Map()
 function getRoom(sector, room) {
@@ -135,7 +141,7 @@ const server = http.createServer((req, res) => {
 
     if (url.pathname === '/health') {
         res.writeHead(200, { ...cors, 'Content-Type': 'application/json; charset=utf-8' })
-        res.end(JSON.stringify({ service: 'drift-shared-sky-local', ok: true, protocol: 4, beacons: false }))
+        res.end(JSON.stringify({ service: 'drift-shared-sky-local', ok: true, protocol: 5, beacons: false }))
         return
     }
 
@@ -144,12 +150,13 @@ const server = http.createServer((req, res) => {
         const orbitR = getRoom('orbit', room)
         const meridianR = getRoom('meridian', room)
         const porcelainR = getRoom('porcelain', room)
+        const inkR = getRoom('ink', room)
         res.writeHead(200, { ...cors, 'Content-Type': 'application/json; charset=utf-8' })
         res.end(JSON.stringify({
             ok: true,
             room,
-            totalPilots: orbitR.clients.size + meridianR.clients.size + porcelainR.clients.size,
-            sectors: { orbit: orbitR.clients.size, meridian: meridianR.clients.size, porcelain: porcelainR.clients.size },
+            totalPilots: orbitR.clients.size + meridianR.clients.size + porcelainR.clients.size + inkR.clients.size,
+            sectors: { orbit: orbitR.clients.size, meridian: meridianR.clients.size, porcelain: porcelainR.clients.size, ink: inkR.clients.size },
             forgeCount: meridianR.forgeCount,
             verified: true
         }))
@@ -193,6 +200,7 @@ server.on('upgrade', (req, socket) => {
     const entry = {
         id: null,
         trim: 0xd9a166,
+        hull: 0,
         pose: null,
         msgCount: 0,
         windowStart: Date.now(),
@@ -256,11 +264,13 @@ server.on('upgrade', (req, socket) => {
                     const id = sanitizePilotId(msg.id)
                     if (id) entry.id = id
                     if (msg.trim != null) entry.trim = sanitizeTrim(msg.trim)
+                    if (msg.hull != null) entry.hull = sanitizeHull(msg.hull)
                 } else if (msg.type === 'pose') {
                     const id = sanitizePilotId(msg.id) || entry.id
                     if (!id) continue
                     entry.id = id
                     if (msg.trim != null) entry.trim = sanitizeTrim(msg.trim)
+                    if (msg.hull != null) entry.hull = sanitizeHull(msg.hull)
                     const pose = {
                         type: 'pose',
                         id,
@@ -271,7 +281,8 @@ server.on('upgrade', (req, socket) => {
                         pitch: +clampNum(msg.pitch, -7, 7).toFixed(3),
                         roll: +clampNum(msg.roll, -7, 7).toFixed(3),
                         s: Math.round(clampNum(msg.s, 0, 600)),
-                        trim: entry.trim
+                        trim: entry.trim,
+                        hull: entry.hull || 0
                     }
                     entry.pose = pose
                     broadcastRoom(roomObj, pose, socket)
@@ -306,5 +317,5 @@ server.on('upgrade', (req, socket) => {
 })
 
 server.listen(PORT, () => {
-    console.log(`DRIFT preview + Phase 3 Shared Sky relay listening on http://localhost:${PORT}/ (static: ${STATIC_DIR})`)
+    console.log(`DRIFT preview + Phase 5 Shared Sky v5 relay listening on http://localhost:${PORT}/ (static: ${STATIC_DIR})`)
 })

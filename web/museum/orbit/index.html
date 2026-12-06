@@ -52,11 +52,11 @@
         <section class="wall-popover" aria-labelledby="wall-title">
           <p class="wall-kicker">Things Unimagined · Flight Mode</p>
           <h1 id="wall-title">Orbital Atlas</h1>
-          <p class="wall-summary">The Orbital Atlas is the spatial flight lobby of Things Unimagined. Visitors pilot a craft between six active orbital exhibition stations - MOTE (000), FROM WITHIN (001), DRIFT MONOLITH (002), MENISCUS (003), THE LIVING ENCYCLOPEDIA (004) and THE SECOND HAND (005) - alongside the Scientific Atlas, with decoupled zero-G drift, slipstream lanes, Museum Passport trims and full WebGPU and WebGL2 rendering.</p>
+          <p class="wall-summary">The Orbital Atlas is the spatial flight lobby of Things Unimagined. Visitors pilot three unlockable sculptural vessels between six active orbital exhibition stations - MOTE (000), FROM WITHIN (001), DRIFT MONOLITH (002), MENISCUS (003), THE LIVING ENCYCLOPEDIA (004) and THE SECOND HAND (005) - alongside the Scientific Atlas, with decoupled zero-G drift, slipstream lanes, Museum Passport Collector Sheets and full WebGPU and WebGL2 rendering.</p>
           <dl>
             <div><dt>Epistemic</dt><dd>Imagined spatial lobby linking measured, computed and live-data exhibitions.</dd></div>
             <div><dt>Portals</dt><dd>MOTE (000), FROM WITHIN (001), DRIFT MONOLITH (002), MENISCUS (003), THE LIVING ENCYCLOPEDIA (004), THE SECOND HAND (005) and Scientific Atlas.</dd></div>
-            <div><dt>Controls</dt><dd>Mouse or touch to steer, C / Ctrl or DRIFT to decouple and snap-boost, Shift / Warp to accelerate, V or CAM to cycle 4 camera views (Chase, Tight, Cockpit, Photo Orbit), J for Personal Exploration Archive, K for Capture &amp; Share (PNG Postcards, 8s clips, Director mode), H for Clean Cinema Mode, Gyro and sensitivity/haptics on mobile, or open Atlas to jump directly.</dd></div>
+            <div><dt>Controls</dt><dd>Mouse or touch to steer, C / Ctrl or DRIFT to decouple and snap-boost, Shift / Warp to accelerate, V or CAM to cycle 4 camera views (Chase, Tight, Cockpit, Photo Orbit), J for Exploration Archive and 16:9 / 9:16 Museum Passport Collector Sheets, K for Capture &amp; Share (PNG Postcards, 8s clips, Director mode), H for Clean Cinema Mode, Gyro, prefers-reduced-motion comfort support, or open Atlas to jump directly.</dd></div>
             <div><dt>Plain text</dt><dd>Every exhibition is also reachable through the editorial catalogue without WebGPU or JavaScript.</dd></div>
           </dl>
           <div class="wall-links">
@@ -76,7 +76,7 @@
         <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
       </button>
       <button id="gyroBtn" class="pill subtle" type="button" title="Toggle tilt-to-steer gyroscope">GYRO</button>
-      <button id="achBtn" class="pill accent" type="button" aria-haspopup="dialog" title="Museum Passport & Vessel Trims">✦ 0/6</button>
+      <button id="achBtn" class="pill accent" type="button" aria-haspopup="dialog" title="Museum Passport, Vessel Hulls & Trims">✦ 0/6</button>
       <button id="nav" class="pill primary" type="button" aria-haspopup="dialog">ATLAS</button>
     </div>
   </header>
@@ -138,7 +138,7 @@
         <small id="panelEyebrow">ORBITAL ATLAS</small>
         <h2 id="panelTitle">Orbital Atlas</h2>
       </div>
-      <button id="close" aria-label="Close">×</button>
+      <button id="close" type="button" aria-label="Close">×</button>
     </div>
     <div id="panelBody"></div>
   </dialog>

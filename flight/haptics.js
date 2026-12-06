@@ -14,12 +14,36 @@ export class FlightPreferences {
         this.hapticsEnabled = true
         this.sensitivityId = 'standard'
         this._lastVibMs = 0
+        this._reducedMotion = false
+        this._reducedMotionListeners = []
         try {
             const savedHap = localStorage.getItem(HAPTICS_KEY)
             if (savedHap === '0' || savedHap === 'false') this.hapticsEnabled = false
             const savedSens = localStorage.getItem(SENS_KEY)
             if (SENSITIVITY_PRESETS.some(p => p.id === savedSens)) this.sensitivityId = savedSens
         } catch {}
+        try {
+            if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+                const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
+                this._reducedMotion = Boolean(mq.matches)
+                const onChange = e => {
+                    this._reducedMotion = Boolean(e.matches)
+                    for (const fn of this._reducedMotionListeners) {
+                        try { fn(this._reducedMotion) } catch {}
+                    }
+                }
+                if (typeof mq.addEventListener === 'function') mq.addEventListener('change', onChange)
+                else if (typeof mq.addListener === 'function') mq.addListener(onChange)
+            }
+        } catch {}
+    }
+
+    get reducedMotion() {
+        return this._reducedMotion
+    }
+
+    onReducedMotionChange(fn) {
+        if (typeof fn === 'function') this._reducedMotionListeners.push(fn)
     }
 
     get hapticsSupported() {

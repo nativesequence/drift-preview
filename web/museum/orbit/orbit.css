@@ -1330,6 +1330,119 @@ body.region-porcelain #instructions {
   text-shadow: 0 1px 10px rgba(241, 238, 231, 0.98);
 }
 
+/* Phase 5: Sumi-e Ink Sea Veil transition, high-contrast Ink Sea HUD, Vessel & Passport bar */
+#shroud.ink {
+  background: radial-gradient(circle at 50% 52%, rgba(44, 46, 48, 0.96), rgba(15, 16, 18, 0.99) 56%, rgba(7, 8, 10, 0.995) 100%);
+}
+#shroud.ink .shroud-label {
+  color: #f1eee7;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.72);
+}
+
+body.region-ink .brand {
+  text-shadow: 0 1px 12px rgba(232, 230, 222, 0.92);
+}
+body.region-ink .title strong {
+  color: #11110f;
+}
+body.region-ink .title small {
+  color: #3d3e3a;
+}
+body.region-ink .velocity {
+  text-shadow: 0 2px 14px rgba(6, 7, 10, 0.94);
+}
+body.region-ink .velocity strong {
+  color: #f1eee7;
+}
+body.region-ink .velocity small {
+  color: rgba(241, 238, 231, 0.76);
+}
+body.region-ink .velocity i {
+  color: #e2c58a;
+}
+body.region-ink .target {
+  background: rgba(15, 16, 18, 0.86);
+  border-left-color: #f1eee7;
+  border-radius: 0 12px 12px 0;
+  padding: 6px 12px;
+  backdrop-filter: blur(14px);
+}
+body.region-ink .pill,
+body.region-ink .icon-pill,
+body.region-ink .sky-status,
+body.region-ink .cam-pill,
+body.region-ink .renderer-badge,
+body.region-ink .flow-hud {
+  background: rgba(15, 16, 18, 0.86);
+  border-color: rgba(241, 238, 231, 0.24);
+  color: var(--fg);
+  box-shadow: 0 4px 16px rgba(6, 7, 10, 0.28);
+}
+body.region-ink .pill.primary {
+  background: #f1eee7;
+  color: #11110f;
+  border-color: #f1eee7;
+}
+body.region-ink #reticle {
+  color: #f1eee7;
+  filter: drop-shadow(0 0 4px rgba(10, 11, 14, 0.85));
+}
+body.region-ink .wp-diamond {
+  box-shadow: 0 0 0 1.5px rgba(10, 11, 14, 0.75);
+}
+body.region-ink .wp-meta {
+  color: #f1eee7;
+  text-shadow: 0 1px 8px rgba(6, 7, 10, 0.98);
+  font-weight: 600;
+}
+body.region-porcelain #flowHud,
+body.region-ink #flowHud,
+body.region-porcelain .telemetry-right > .sky-status:first-child,
+body.region-ink .telemetry-right > .sky-status:first-child {
+  display: none;
+}
+
+.vessel-subhead {
+  margin: 4px 0 8px;
+  font: 600 9.5px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.16em;
+  color: var(--signal);
+  text-transform: uppercase;
+}
+
+.archive-passport-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  background: rgba(199, 218, 88, 0.08);
+  border: 1px solid rgba(199, 218, 88, 0.28);
+}
+.archive-passport-bar small {
+  font: 600 9.5px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.14em;
+  color: var(--signal);
+  text-transform: uppercase;
+}
+
+/* Keyboard navigation focus-visible ring across all interactive flight controls and dialogs */
+.pill:focus-visible,
+.icon-pill:focus-visible,
+.cam-pill:focus-visible,
+.skin-chip:focus-visible,
+.row:focus-visible,
+.mini-btn:focus-visible,
+#close:focus-visible,
+.cta:focus-visible,
+.wall-btn:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+}
+
 @media (max-width: 600px) {
   .hud-top, .hud-bottom {
     left: max(10px, env(safe-area-inset-left));
@@ -1409,6 +1522,20 @@ body.region-porcelain #instructions {
   .hide-sm { display: none !important; }
   .wall-popover { right: 10px; left: 10px; width: auto; }
   .wall-popover dl div { grid-template-columns: 1fr; gap: 2px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon-pill.on .eq i,
+  .rec-dot,
+  .hud-lock.pulse {
+    animation: none !important;
+  }
+  #shroud,
+  #toast,
+  #achBanner,
+  body > :not(#space):not(#shroud) {
+    transition-duration: 0.08s !important;
+  }
 }
 
 /* The Aperture (Things Unimagined's display face) on the titles: the mode or exhibition named in the HUD, the target,

@@ -4,6 +4,7 @@
 // guarded IndexedDB with graceful localStorage-only fallback. Zero fabricated activity.
 import { PASSPORT_STATIONS, SKINS } from './achievements.js'
 import { formatRouteTime } from './daily.js'
+import { exportPassportSheet } from './capture.js'
 
 const ARCHIVE_KEY = 'tu-drift-archive-v1'
 const DAILY_PB_KEY = 'tu-drift-daily-pb-v1'
@@ -22,6 +23,8 @@ export const DISCOVERY_CATALOG = [
     { id: 'spec_kinetic_ring', category: 'spectacle', region: 'Meridian Frontier', title: 'Kinetic Ring Resonance', desc: 'Threaded a precision Arena ring or drift-disarmed a Kinetic Drone.' },
     { id: 'spec_porcelain_entry', category: 'spectacle', region: 'The Porcelain Expanse', title: 'Threshold Crossed', desc: 'Passed through the Ivory Aperture Arch into The Porcelain Expanse.' },
     { id: 'spec_porcelain_awaken', category: 'spectacle', region: 'The Porcelain Expanse', title: 'The Porcelain Expanse Awakened', desc: 'Awakened all 3 Resonance Arches and illuminated the ceramic filigree.' },
+    { id: 'spec_ink_entry', category: 'spectacle', region: 'The Ink Sea', title: 'Ink Sea Crossed', desc: 'Passed through the Obsidian Aperture Torii into The Ink Sea.' },
+    { id: 'spec_ink_awaken', category: 'spectacle', region: 'The Ink Sea', title: 'The Ink Sea Awakened', desc: 'Awakened all 3 Calligraphic Seals and illuminated the sumi brushwork.' },
     { id: 'lm_monolith', category: 'landmark', region: 'Meridian Frontier', title: '01 · DRIFT Monolith', desc: 'Visited the Origin sculpture.' },
     { id: 'lm_harp', category: 'landmark', region: 'Meridian Frontier', title: '02 · Chromatic Harp', desc: 'Visited the spatial laser string instrument.' },
     { id: 'lm_singularity', category: 'landmark', region: 'Meridian Frontier', title: '03 · Singularity Slingshot', desc: 'Visited the gravitational lens anomaly.' },
@@ -395,16 +398,42 @@ export function renderArchivePanel({
 
     const tabBar = document.createElement('div')
     tabBar.className = 'archive-tabs'
+    tabBar.setAttribute('role', 'tablist')
     for (const t of tabs) {
         const b = document.createElement('button')
         b.type = 'button'
         b.className = 'skin-chip archive-tab' + (activeTab === t.id ? ' active' : '')
+        b.setAttribute('role', 'tab')
+        b.setAttribute('aria-selected', String(activeTab === t.id))
         b.dataset.tab = t.id
         b.textContent = t.label
         b.onclick = () => onTabChange(t.id)
         tabBar.append(b)
     }
     panelBodyEl.append(tabBar)
+
+    // One-tap Shareable Museum Passport Collector Sheet bar (16:9 & 9:16 PNG)
+    const passExport = document.createElement('div')
+    passExport.className = 'archive-passport-bar'
+    const passLbl = document.createElement('small')
+    passLbl.textContent = 'COLLECTOR PASSPORT SHEET · PNG'
+    const passBtns = document.createElement('div')
+    passBtns.className = 'archive-actions'
+    const exp169 = document.createElement('button')
+    exp169.type = 'button'
+    exp169.id = 'exportPassport169'
+    exp169.className = 'skin-chip active'
+    exp169.textContent = 'Export Passport 16:9'
+    exp169.onclick = () => exportPassportSheet({ aspect: '16:9', achievements, archive, onToast })
+    const exp916 = document.createElement('button')
+    exp916.type = 'button'
+    exp916.id = 'exportPassport916'
+    exp916.className = 'skin-chip'
+    exp916.textContent = 'Export 9:16'
+    exp916.onclick = () => exportPassportSheet({ aspect: '9:16', achievements, archive, onToast })
+    passBtns.append(exp169, exp916)
+    passExport.append(passLbl, passBtns)
+    panelBodyEl.append(passExport)
 
     const content = document.createElement('div')
     content.className = 'archive-section'
@@ -413,7 +442,7 @@ export function renderArchivePanel({
     if (activeTab === 'discoveries') {
         const note = document.createElement('p')
         note.className = 'panel-desc archive-note'
-        note.textContent = 'Recorded locally from your real flights across Meridian Frontier, The Porcelain Expanse, and Orbital Atlas.'
+        note.textContent = 'Recorded locally from your real flights across Meridian Frontier, The Porcelain Expanse, The Ink Sea, and Orbital Atlas.'
         content.append(note)
 
         const specHdr = document.createElement('div')
@@ -575,7 +604,7 @@ export function renderArchivePanel({
         if (!data.postcards.length) {
             const empty = document.createElement('p')
             empty.className = 'panel-desc'
-            empty.textContent = 'No Flight Postcards captured yet. Press K (or open Capture & Share Studio) in Orbital Atlas, Meridian Frontier, or The Porcelain Expanse to archive a postcard.'
+            empty.textContent = 'No Flight Postcards captured yet. Press K (or open Capture & Share Studio) in Orbital Atlas, Meridian Frontier, The Porcelain Expanse, or The Ink Sea to archive a postcard.'
             content.append(empty)
         } else {
             const grid = document.createElement('div')

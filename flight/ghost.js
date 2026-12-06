@@ -2,12 +2,14 @@
 // Samples at 4 Hz (0.25s) with error-carried 0.8m position deltas (supports 400+ m/s Slingshots with zero drift),
 // absolute quantized yaw/pitch, vessel trim index, finish centis, and optional Daily Route seed + 6 gate splits.
 // Zero server dependency: encodes into a compact ?ghost= deep link and renders a single spectral ghost ship only when active.
-import { createShip } from './ship.js'
-import { SKINS } from './achievements.js'
+import { createShip, disposeShip } from './ship.js'
+import { HULLS, SKINS, hullByIndex } from './achievements.js'
 import { seedToDayOffset, dayOffsetToSeed } from './daily.js'
 
 const CODEC_VERSION = 1
 const FLAG_DAILY = 0x10
+const HULL_SHIFT = 5
+const HULL_MASK = 0x03
 const SAMPLE_HZ = 4
 const SAMPLE_STEP_SEC = 1 / SAMPLE_HZ
 const MAX_SAMPLES = 180 // 45 seconds max at 4 Hz
@@ -42,6 +44,7 @@ function base64UrlToBytes(str) {
 export function encodeGhost({
     samples,
     trimId = 'brass',
+    hullId = 'interceptor',
     finishSec = 0,
     dailySeed = null,
     gateSplits = null
@@ -51,6 +54,7 @@ export function encodeGhost({
     const isDaily = Boolean(dailySeed)
     const splitList = isDaily && Array.isArray(gateSplits) ? gateSplits.slice(0, 6) : []
     const trimIdx = Math.max(0, SKINS.findIndex(s => s.id === trimId))
+    const hullIdx = Math.max(0, HULLS.findIndex(h => h.id === hullId)) & HULL_MASK
     const finishCentis = clampInt((finishSec || (list.length - 1) * SAMPLE_STEP_SEC) * 100, 0, 65535)
 
     // Header: 12 base bytes + (14 bytes if daily: 2-byte dayOffset + 6*2-byte gate splits)
@@ -59,7 +63,7 @@ export function encodeGhost({
     const buf = new Uint8Array(headerLen + bodyLen)
     const dv = new DataView(buf.buffer)
 
-    buf[0] = (CODEC_VERSION & 0x0f) | (isDaily ? FLAG_DAILY : 0)
+    buf[0] = (CODEC_VERSION & 0x0f) | (isDaily ? FLAG_DAILY : 0) | (hullIdx << HULL_SHIFT)
     buf[1] = ((trimIdx & 0x0f) << 4) | (SAMPLE_HZ & 0x0f)
     dv.setUint16(2, finishCentis, false)
 
@@ -118,6 +122,7 @@ export function decodeGhost(code) {
     const version = bytes[0] & 0x0f
     if (version !== CODEC_VERSION) return null
     const isDaily = (bytes[0] & FLAG_DAILY) !== 0
+    const hullIdx = (bytes[0] >>> HULL_SHIFT) & HULL_MASK
     const trimIdx = (bytes[1] >>> 4) & 0x0f
     const sampleHz = Math.max(1, bytes[1] & 0x0f)
     const finishSec = dv.getUint16(2, false) / 100
@@ -161,6 +166,7 @@ export function decodeGhost(code) {
     }
 
     const skin = SKINS[trimIdx] || SKINS[0]
+    const hull = hullByIndex(hullIdx)
     return {
         code: code.trim(),
         isDaily,
@@ -169,6 +175,8 @@ export function decodeGhost(code) {
         trimId: skin.id,
         trimName: skin.name,
         trimHex: skin.hex,
+        hullId: hull.id,
+        hullName: hull.name,
         sampleHz,
         durationSec: (samples.length - 1) / sampleHz,
         finishSec: finishSec || (samples.length - 1) / sampleHz,
@@ -183,17 +191,19 @@ export class GhostRecorder {
         this.elapsed = 0
         this._accum = 0
         this.trimId = 'brass'
+        this.hullId = 'interceptor'
         this.dailySeed = null
         this.lastCode = ''
         this.lastFinishSec = 0
     }
 
-    start({ trimId = 'brass', dailySeed = null, pos, yaw = 0, pitch = 0 }) {
+    start({ trimId = 'brass', hullId = 'interceptor', dailySeed = null, pos, yaw = 0, pitch = 0 }) {
         this.recording = true
         this.samples = []
         this.elapsed = 0
         this._accum = 0
         this.trimId = trimId
+        this.hullId = hullId
         this.dailySeed = dailySeed
         if (pos) {
             this.samples.push({ x: pos.x, y: pos.y, z: pos.z, yaw, pitch })
@@ -225,6 +235,7 @@ export class GhostRecorder {
         this.lastCode = encodeGhost({
             samples: this.samples,
             trimId: this.trimId,
+            hullId: this.hullId,
             finishSec: this.lastFinishSec,
             dailySeed: this.dailySeed,
             gateSplits
@@ -265,6 +276,7 @@ export class GhostRacer {
         this.elapsed = 0
         this.group = null
         this.ship = null
+        this.hullId = null
         this.trailLine = null
         this.trailPts = []
         this.maxPts = 36
@@ -273,11 +285,12 @@ export class GhostRacer {
         this._tmpPrev = new T.Vector3()
     }
 
-    _ensureMesh(accentHex) {
+    _ensureMesh(accentHex, hullId = 'interceptor') {
         const T = this.T
         if (!this.group) {
             this.group = new T.Group()
-            this.ship = createShip(T, { spectral: true, accentHex })
+            this.hullId = hullId
+            this.ship = createShip(T, { spectral: true, accentHex, hullId })
             this.group.add(this.ship)
             this.group.visible = false
             this.scene.add(this.group)
@@ -293,7 +306,15 @@ export class GhostRacer {
             this.trailLine.visible = false
             this.scene.add(this.trailLine)
         } else {
-            this.ship.userData.setSpectralTint(accentHex)
+            if (this.hullId !== hullId) {
+                this.group.remove(this.ship)
+                disposeShip(this.ship)
+                this.hullId = hullId
+                this.ship = createShip(T, { spectral: true, accentHex, hullId })
+                this.group.add(this.ship)
+            } else {
+                this.ship.userData.setSpectralTint(accentHex)
+            }
             this.trailLine.material.color.setHex(accentHex)
         }
     }
@@ -308,7 +329,7 @@ export class GhostRacer {
 
     startPlayback({ loop = false } = {}) {
         if (!this.ghost) return false
-        this._ensureMesh(this.ghost.trimHex || 0x8be8ff)
+        this._ensureMesh(this.ghost.trimHex || 0x8be8ff, this.ghost.hullId || 'interceptor')
         this.active = true
         this.loop = Boolean(loop)
         this.elapsed = 0
