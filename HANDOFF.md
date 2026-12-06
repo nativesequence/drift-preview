@@ -1,9 +1,9 @@
 # HANDOFF.md - Project DRIFT Live State, Decisions & Pickup Guide
 
 Last updated: `2026-12-06`
-Active feature branches (Phase 4 complete & verified on `feat/drift-phase-4`; `main` untouched pending owner approval):
-- `nativesequence/drift-preview`: `feat/drift-phase-4` (branched off `main` `b257b5f`)
-- `nativesequence/things-unimagined`: `feat/drift-phase-4` (branched off `main` `506d6f6`)
+Production branches (Phase 4 live on `main`; create `feat/drift-phase-5` off `main` for next milestone):
+- `nativesequence/drift-preview`: `main` (Phase 4 promoted from `feat/drift-phase-4`, auto-deploying Shared Sky Worker v4 to `drift.thingsunimagined.com`)
+- `nativesequence/things-unimagined`: `main` (Phase 4 promoted from `feat/drift-phase-4`, `ae4409c`, auto-deploying to `thingsunimagined.com`)
 
 ---
 
@@ -13,7 +13,7 @@ Active feature branches (Phase 4 complete & verified on `feat/drift-phase-4`; `m
 - **Phase 1 (Tactile Flight, Cohesion & Museum Sync)**: **Complete & Live on `main`** (`drift-preview` `4daae97`, `things-unimagined` `5fe4b6b`).
 - **Phase 2 (Showpiece Landmarks, Emergent Physics & Camera Craft)**: **Complete & Live on `main`** (`drift-preview` `75cdd12`, `things-unimagined` `5d9a85b`).
 - **Phase 3 (Viral Infrastructure, Capture Ladder, Playable Deep Links & Live Shared Sky)**: **Complete & Live on `main`** (`drift-preview` `b257b5f`, `things-unimagined` `506d6f6`, live Worker at `wss://drift.thingsunimagined.com/ws`).
-- **Phase 4 (Landmarks 5 & 6, Personal Exploration Archive & First Radical Tier-2 Region: *The Porcelain Expanse*)**: **Complete & Verified on `feat/drift-phase-4`.**
+- **Phase 4 (Landmarks 5 & 6, Personal Exploration Archive & First Radical Tier-2 Region: *The Porcelain Expanse*)**: **Complete & Live on `main`** (`drift-preview` promoted from `e961369`, `things-unimagined` `ae4409c`).
   - **A. Landmark 5 & 6 Transformations (`flight/landmarks-p4.js`, `flight/meridian.js`, `flight/audio.js`, `worker/src/index.js`, `server/relay.mjs`)**:
     - **Landmark 5 - Signal Forge Citadel**: Rebuilt as a monumental merged obsidian, champagne-brass, and matte Bone-porcelain orbital kiln with TSL luminous hearth ripples disc, hovering crucible gem, TSL spire shaft, honest `LOCAL ECHOES` vs `GLOBAL ECHOES` plaque displaying the active signature, contextual `#forgeBar` quick-cycle composer dock (`Form`: `Helix` / `Crown` / `Lattice`, `Chord`: `C Lydian` / `D Dorian` / `A Aeolian`, `Palette`: `Solar Gold` / `Porcelain Cyan` / `Signal Lime`), 48-instance rising 12-second generative light sculpture with bespoke multi-voice harmonic bloom (`audio.forgeSculptureBloom()`), Archive logging, and sanitized `forge_echo.sig` broadcast across the Shared Sky.
     - **Landmark 6 - Sentinel Kinetic Arena**: Rebuilt into a kinetic precision stadium with 6 pooled `InstancedMesh` Kinetic Precision Ring Gates (10s Gold Overdrive flip), 3-draw-call instanced evasive Kinetic Drones + Wave 3+ Golden-Halo **Sovereign Resonator** (2 HP shield + `SOVEREIGN` lock reticle), pure-flight Drift/near-miss/Ring disarm pulses alongside plasma cannons & homing missiles, and 2-draw-call instanced Volatile Plasma Cores + pooled chain-reaction shockwave ring.
@@ -87,9 +87,9 @@ See `ARCHITECTURE.md` Section 4 for complete Phase 0 / 1 / 2 / 3 / 4 comparison 
 
 ---
 
-## 4. Next Milestone Pickup: Phase 5 - Live Worker v4 Rollout, Second Tier-2 Region & Hardware WebGPU Polish
+## 4. Next Milestone Pickup: Phase 5 - Second Tier-2 Region, Hardware WebGPU Polish & Exhibition Curation
 
-After owner review and promotion of `feat/drift-phase-4` to `main` (and Cloudflare Worker redeploy of `worker/src/index.js` so production `drift.thingsunimagined.com` upgrades from `protocol: 3` -> `protocol: 4` with `sector=porcelain` & `forge_echo.sig`):
+Branch `feat/drift-phase-5` off `main` in both repositories (verify `https://drift.thingsunimagined.com/health` reports `protocol: 4` after Cloudflare Workers Builds completes for `worker/src/index.js`):
 
 1. **Second Radical Tier-2 Visual Region Commission (*The Ink Sea* or *Meridian Surface*)**:
    - Follow the zero-reload `WorldGroup` pattern established by `flight/porcelain.js`: prototype **The Ink Sea** (high-contrast monochrome calligraphic fluid expanse with TSL brushed-ink horizon swells and acoustic cello resonance) or revive the archived rover (`flight/surface-vehicle.patch`) as **Meridian Surface**, keeping mobile draw calls `< 55` and zero idle draw bloat.
