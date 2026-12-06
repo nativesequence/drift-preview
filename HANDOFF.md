@@ -1,17 +1,17 @@
 # HANDOFF.md - Project DRIFT Live State, Decisions & Pickup Guide
 
 Last updated: `2026-12-06`
-Active feature branches:
-- `nativesequence/drift-preview`: `feat/drift-phase-2` (branched from `main` at `4daae97`)
-- `nativesequence/things-unimagined`: `feat/drift-phase-2` (branched from `main` at `5fe4b6b`)
+Active production branches (`main` promoted with owner approval):
+- `nativesequence/drift-preview`: `main` (Phase 2 promoted from `feat/drift-phase-2`)
+- `nativesequence/things-unimagined`: `main` (Phase 2 promoted from `feat/drift-phase-2`)
 
 ---
 
 ## 1. Current State Summary
 
-- **Phase 0 (Time-Boxed Audit & Baseline)**: **Complete & Merged to `main`.**
-- **Phase 1 (Tactile Flight, Cohesion & Museum Sync)**: **Complete & Merged to `main`** (`drift-preview` `4daae97`, `things-unimagined` `5fe4b6b`).
-- **Phase 2 (Showpiece Landmarks, Emergent Physics & Camera Craft)**: **Complete & Browser-Verified on `feat/drift-phase-2`.**
+- **Phase 0 (Time-Boxed Audit & Baseline)**: **Complete & Live on `main`.**
+- **Phase 1 (Tactile Flight, Cohesion & Museum Sync)**: **Complete & Live on `main`** (`drift-preview` `4daae97`, `things-unimagined` `5fe4b6b`).
+- **Phase 2 (Showpiece Landmarks, Emergent Physics & Camera Craft)**: **Complete, Browser-Verified & Live on `main`.**
   - **A. Landmark 1 - DRIFT MONOLITH Transformation ("The Shattering", `flight/landmarks.js`)**:
     - Upgraded Origin `DRIFT` letters into a merged sculptural Bone-porcelain (`#F1EEE7`) and satin champagne-brass (`#E4AA68`) architectural monument with TSL luminous interior core seams (`uFracture` + `overdriveU`) while cutting letter draw calls from `34` to `15`.
     - Added 2 pooled `InstancedMesh` architectural debris shard sets (porcelain + brass) that tumble in zero-G on impact, plus 1 `InstancedMesh` of glowing magnetic **Gravitational Reassembly** resonance arcs (`REASSEMBLE_DUR = 2.15s`, triggered via `R`, Sector Map "Reform Monolith", or automatic return near Origin after sustained scatter) paired with a rising harmonic swell (`audio.reassembleSwell()`).
