@@ -5,7 +5,10 @@
 // Respects ADR-011: zero user-dropped beacons.
 import { DurableObject } from 'cloudflare:workers'
 
-const VALID_SECTORS = new Set(['orbit', 'meridian'])
+const VALID_SECTORS = new Set(['orbit', 'meridian', 'porcelain'])
+const VALID_FORGE_FORMS = new Set(['helix', 'crown', 'lattice'])
+const VALID_FORGE_CHORDS = new Set(['lydian', 'dorian', 'aeolian'])
+const VALID_FORGE_PALETTES = new Set(['gold', 'cyan', 'signal'])
 const MAX_PAYLOAD_BYTES = 1024
 const RATE_WINDOW_MS = 1000
 const RATE_MAX_MSGS = 25
@@ -14,6 +17,21 @@ const FORGE_COOLDOWN_MS = 2500
 function sanitizeSector(raw) {
     const clean = typeof raw === 'string' ? raw.trim().toLowerCase() : ''
     return VALID_SECTORS.has(clean) ? clean : 'meridian'
+}
+
+function sanitizeForgeSig(raw) {
+    if (!raw || typeof raw !== 'object') return null
+    const form = typeof raw.form === 'string' ? raw.form.trim().toLowerCase() : ''
+    const chord = typeof raw.chord === 'string' ? raw.chord.trim().toLowerCase() : ''
+    const palette = typeof raw.palette === 'string' ? raw.palette.trim().toLowerCase() : ''
+    if (!VALID_FORGE_FORMS.has(form) && !VALID_FORGE_CHORDS.has(chord) && !VALID_FORGE_PALETTES.has(palette)) {
+        return null
+    }
+    return {
+        form: VALID_FORGE_FORMS.has(form) ? form : 'helix',
+        chord: VALID_FORGE_CHORDS.has(chord) ? chord : 'lydian',
+        palette: VALID_FORGE_PALETTES.has(palette) ? palette : 'gold'
+    }
 }
 
 function sanitizeRoom(raw) {
@@ -268,13 +286,16 @@ export class SharedSkyRoom extends DurableObject {
             ws.serializeAttachment(att)
 
             const count = this._incrementForgeCount(now)
-            this._broadcast({
+            const sig = sanitizeForgeSig(msg.sig)
+            const payload = {
                 type: 'forge_echo',
                 id,
                 count,
                 verified: true,
                 ts: now
-            })
+            }
+            if (sig) payload.sig = sig
+            this._broadcast(payload)
         }
     }
 
@@ -312,7 +333,7 @@ export default {
             return new Response(JSON.stringify({
                 service: 'drift-shared-sky',
                 ok: true,
-                protocol: 3,
+                protocol: 4,
                 hibernation: true,
                 sqlite: true,
                 beacons: false
@@ -323,18 +344,25 @@ export default {
             const room = sanitizeRoom(url.searchParams.get('room'))
             const orbitStub = env.SHARED_SKY.get(env.SHARED_SKY.idFromName(`orbit:${room}`))
             const meridianStub = env.SHARED_SKY.get(env.SHARED_SKY.idFromName(`meridian:${room}`))
-            const [orbitRes, meridianRes] = await Promise.all([
+            const porcelainStub = env.SHARED_SKY.get(env.SHARED_SKY.idFromName(`porcelain:${room}`))
+            const [orbitRes, meridianRes, porcelainRes] = await Promise.all([
                 orbitStub.fetch(new Request(`https://shared-sky.internal/stats?sector=orbit&room=${encodeURIComponent(room)}`)),
-                meridianStub.fetch(new Request(`https://shared-sky.internal/stats?sector=meridian&room=${encodeURIComponent(room)}`))
+                meridianStub.fetch(new Request(`https://shared-sky.internal/stats?sector=meridian&room=${encodeURIComponent(room)}`)),
+                porcelainStub.fetch(new Request(`https://shared-sky.internal/stats?sector=porcelain&room=${encodeURIComponent(room)}`))
             ])
-            const [orbitStats, meridianStats] = await Promise.all([orbitRes.json(), meridianRes.json()])
+            const [orbitStats, meridianStats, porcelainStats] = await Promise.all([
+                orbitRes.json(),
+                meridianRes.json(),
+                porcelainRes.json()
+            ])
             return new Response(JSON.stringify({
                 ok: true,
                 room,
-                totalPilots: (orbitStats.pilots || 0) + (meridianStats.pilots || 0),
+                totalPilots: (orbitStats.pilots || 0) + (meridianStats.pilots || 0) + (porcelainStats.pilots || 0),
                 sectors: {
                     orbit: orbitStats.pilots || 0,
-                    meridian: meridianStats.pilots || 0
+                    meridian: meridianStats.pilots || 0,
+                    porcelain: porcelainStats.pilots || 0
                 },
                 forgeCount: meridianStats.forgeCount || 0,
                 verified: true

@@ -251,6 +251,12 @@ export class DailyRouteSystem {
         return this._records[seedStr] || null
     }
 
+    getAllBests() {
+        return Object.values(this._records)
+            .filter(r => r && r.seed && typeof r.timeSec === 'number')
+            .sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))
+    }
+
     saveBest(seedStr, { timeSec, peakSpeed, ghostCode = null, gateSplits = [] }) {
         const prev = this._records[seedStr]
         const improved = !prev || timeSec < prev.timeSec

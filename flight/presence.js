@@ -14,6 +14,8 @@ function sanitizeRoomSlug(raw) {
     return clean || 'public'
 }
 
+const VALID_SECTORS = new Set(['orbit', 'meridian', 'porcelain'])
+
 export class SharedSky {
     constructor(T, scene, {
         sector = 'meridian',
@@ -25,7 +27,7 @@ export class SharedSky {
     } = {}) {
         this.T = T
         this.scene = scene
-        this.sector = sector === 'orbit' ? 'orbit' : 'meridian'
+        this.sector = VALID_SECTORS.has(sector) ? sector : 'meridian'
         this.trimHex = Number.isInteger(trimHex) ? trimHex : 0xd9a166
         this.onCount = onCount || (() => {})
         this.onForgeSync = onForgeSync || (() => {})
@@ -46,6 +48,7 @@ export class SharedSky {
         this.verifiedForgeCount = null
         this.lastSend = 0
         this._reconnectTimer = null
+        this._connEpoch = 0
 
         this.peers = new Map() // id -> { group, ship, trimHex, targetPos, targetQuat, trailPts, trailLine, lastSeen }
 
@@ -57,7 +60,7 @@ export class SharedSky {
         if (!this.relayBase) return null
         try {
             const u = new URL(this.relayBase, typeof location !== 'undefined' ? location.href : 'http://localhost')
-            if (!u.searchParams.has('sector')) u.searchParams.set('sector', this.sector)
+            u.searchParams.set('sector', this.sector)
             if (!u.searchParams.has('room') && this.room) u.searchParams.set('room', this.room)
             return u.toString()
         } catch {
@@ -65,15 +68,43 @@ export class SharedSky {
         }
     }
 
+    clearPeers() {
+        for (const id of [...this.peers.keys()]) {
+            this.removePeer(id)
+        }
+        this.notifyCount()
+    }
+
+    setSector(nextSector) {
+        const clean = VALID_SECTORS.has(nextSector) ? nextSector : 'meridian'
+        if (clean === this.sector) return
+        this.sector = clean
+        this.clearPeers()
+        clearTimeout(this._reconnectTimer)
+        this._connEpoch++
+        if (this.ws) {
+            try { this.ws.close() } catch {}
+            this.ws = null
+        }
+        this.connected = false
+        this.notifyCount()
+        this.connect()
+    }
+
     connect() {
         if (typeof WebSocket === 'undefined' || !this.relayBase) return
         const url = this._buildWsUrl()
         if (!url) return
         clearTimeout(this._reconnectTimer)
+        const epoch = ++this._connEpoch
         try {
             const ws = new WebSocket(url)
             this.ws = ws
             ws.onopen = () => {
+                if (epoch !== this._connEpoch) {
+                    try { ws.close() } catch {}
+                    return
+                }
                 this.connected = true
                 ws.send(JSON.stringify({
                     type: 'hello',
@@ -85,13 +116,14 @@ export class SharedSky {
                 this.notifyCount()
             }
             ws.onmessage = e => {
+                if (epoch !== this._connEpoch) return
                 try {
                     const msg = JSON.parse(e.data)
                     if (msg.type === 'snapshot') {
                         for (const p of msg.peers || []) {
                             if (p.id && p.id !== this.clientId) this.upsertPeer(p)
                         }
-                        if (typeof msg.forgeCount === 'number') {
+                        if (typeof msg.forgeCount === 'number' && this.sector === 'meridian') {
                             this.verifiedForgeCount = msg.forgeCount
                             this.onForgeSync({ count: msg.forgeCount, verified: Boolean(msg.verified), live: true })
                         }
@@ -110,15 +142,17 @@ export class SharedSky {
                             id: msg.id,
                             count: msg.count,
                             verified: Boolean(msg.verified),
-                            isSelf
+                            isSelf,
+                            sig: msg.sig || null
                         })
                     }
                 } catch {}
             }
             ws.onclose = () => {
+                if (epoch !== this._connEpoch) return
                 const wasLive = this.connected
                 this.connected = false
-                if (wasLive) {
+                if (wasLive && this.sector === 'meridian') {
                     this.onForgeSync({ count: this.verifiedForgeCount, verified: false, live: false })
                 }
                 this.notifyCount()
@@ -144,13 +178,21 @@ export class SharedSky {
         }
     }
 
-    sendForgeEcho() {
+    sendForgeEcho(sig = null) {
         if (!this.connected || this.ws?.readyState !== 1) return false
         try {
-            this.ws.send(JSON.stringify({
+            const payload = {
                 type: 'forge_echo',
                 id: this.clientId
-            }))
+            }
+            if (sig && typeof sig === 'object') {
+                payload.sig = {
+                    form: sig.form || 'helix',
+                    chord: sig.chord || 'lydian',
+                    palette: sig.palette || 'gold'
+                }
+            }
+            this.ws.send(JSON.stringify(payload))
             return true
         } catch {
             return false

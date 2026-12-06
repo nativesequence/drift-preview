@@ -52,11 +52,11 @@
         <section class="wall-popover" aria-labelledby="wall-title">
           <p class="wall-kicker">Exhibition 002 · Meridian Edition · Preview</p>
           <h1 id="wall-title">DRIFT MONOLITH</h1>
-          <p class="wall-summary">DRIFT MONOLITH is Exhibition 002 at Things Unimagined: an imagined zero-gravity space sanctuary set in Meridian Frontier. Visitors pilot freely among six monumental orbital landmarks, thread Slipstream Boost Rings, build Flow Resonance through decoupled zero-G drift and near-misses, ignite a personal Signal Forge hearth and ascend directly back into the Orbital Atlas.</p>
+          <p class="wall-summary">DRIFT MONOLITH is Exhibition 002 at Things Unimagined: an imagined zero-gravity space sanctuary set in Meridian Frontier. Visitors pilot freely among six monumental orbital landmarks, compose rising light-and-sound sculptures at the Signal Forge, master the Sentinel Kinetic Arena, log discoveries in a local Exploration Archive and cross the Ivory Aperture Threshold into The Porcelain Expanse.</p>
           <dl>
             <div><dt>Accession</dt><dd>tu-002 · Preview (Meridian edition)</dd></div>
-            <div><dt>Epistemic</dt><dd>Imagined architecture and flight mechanics; computed real-time 6-DOF kinematics, Flow Resonance, Daily Seeded Routes and procedural spatial audio. Signal Forge echoes are stored locally offline and verified globally when connected to a Shared Sky relay.</dd></div>
-            <div><dt>Features</dt><dd>Ceramic-and-brass shattering DRIFT Monolith with gravitational reassembly (R), Chromatic Harp TSL strings with shareable ?melody= duets (P), gravitationally lensed Singularity Slingshot (340+ m/s), Prism Observatory 60s Resonance Overdrive, Daily Seeded Meridian Routes (?seed=) with asynchronous Ghost racing (?ghost=), Capture &amp; Share studio (K: PNG Postcards, 8s clips, Director mode, Clean Cinema H) and 4 camera views (V).</dd></div>
+            <div><dt>Epistemic</dt><dd>Imagined architecture and flight mechanics; computed real-time 6-DOF kinematics, Flow Resonance, Daily Seeded Routes and procedural spatial audio. Signal Forge echoes and custom sculptures are stored locally offline and verified globally when connected to the live Shared Sky relay.</dd></div>
+            <div><dt>Features</dt><dd>Ceramic-and-brass shattering DRIFT Monolith with gravitational reassembly (R), Chromatic Harp TSL strings with shareable ?melody= duets (P), gravitationally lensed Singularity Slingshot (340+ m/s), Prism Observatory 60s Resonance Overdrive, Signal Forge Signature Composer, Sentinel Kinetic Arena, local-first Exploration Archive (J), Daily Seeded Routes (?seed=) with Ghost racing (?ghost=), Capture &amp; Share studio (K / Clean Cinema H), 4 camera views (V) and zero-reload transit into The Porcelain Expanse (?region=porcelain).</dd></div>
             <div><dt>Renderer</dt><dd>WebGPU with TSL shaders and automatic WebGL2 fallback.</dd></div>
           </dl>
           <div class="wall-links">
@@ -142,7 +142,13 @@
     <span id="slingPct">GRAVITY WELL</span>
     <div class="sling-track"><i id="slingFill"></i></div>
   </div>
-  <button id="interactBtn" class="cta" type="button" hidden>INTERACT · IGNITE SIGNAL FORGE</button>
+  <div id="forgeBar" class="stage-pill forge-bar" role="region" aria-label="Signal Forge Composer" hidden>
+    <button id="forgeFormBtn" class="mini-btn subtle" type="button" title="Cycle Sculpture Form">HELIX</button>
+    <button id="forgeChordBtn" class="mini-btn subtle" type="button" title="Cycle Harmonic Chord">C LYDIAN</button>
+    <button id="forgePalBtn" class="mini-btn subtle" type="button" title="Cycle Luminance Palette">GOLD</button>
+    <button id="forgeComposeBtn" class="mini-btn subtle hide-sm" type="button" title="Open Signal Forge Signature Composer">COMPOSE</button>
+    <button id="interactBtn" class="mini-btn forge-ignite-btn" type="button">IGNITE FORGE</button>
+  </div>
 
   <footer class="hud-bottom">
     <div class="bottom-actions">

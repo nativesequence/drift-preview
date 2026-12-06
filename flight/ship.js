@@ -181,6 +181,10 @@ export function createShip(T, options = {}) {
 
     ship.userData.applyTrim = skin => {
         if (!skin || spectral) return
+        hull.color.setHex(skin.hullHex ?? 0x161b26)
+        hull.metalness = skin.hullMetalness ?? 0.72
+        hull.roughness = skin.hullRoughness ?? 0.28
+        titanium.color.setHex(skin.detailHex ?? 0x3b4558)
         trim.color.setHex(skin.hex ?? 0xd9a166)
         const plasmaHex = skin.plasma ?? 0x45bfff
         basePlasma.setHex(plasmaHex)

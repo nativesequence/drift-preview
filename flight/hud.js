@@ -138,6 +138,7 @@ export class SpatialHud {
                     const d = pilotPos ? Math.round(lockTarget.pos.distanceTo(pilotPos)) : 0
                     const key = `${lockTarget.kind}:${lockTarget.id ?? lockTarget.obj?.ch ?? Math.round(lockTarget.pos.x)}`
                     const kindLabel =
+                        lockTarget.kind === 'sovereign' ? 'SOVEREIGN' :
                         lockTarget.kind === 'drone' ? 'DRONE' :
                         lockTarget.kind === 'core' ? 'CORE' :
                         lockTarget.kind === 'mirror' ? 'MIRROR' : 'MONOLITH'

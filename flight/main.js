@@ -32,7 +32,8 @@ import { CAMERA_MODES, ChaseCamera } from './camera.js'
 import { SpatialHud } from './hud.js'
 import { ACHIEVEMENTS, PASSPORT_STATIONS, SKINS, AchievementStore } from './achievements.js'
 import { FlightPreferences, SENSITIVITY_PRESETS } from './haptics.js'
-import { CaptureController } from './capture.js'
+import { CaptureController, shareOrCopyUrl } from './capture.js'
+import { ExplorationArchive, renderArchivePanel } from './archive.js'
 
 const $ = id => document.getElementById(id)
 const canvas = $('space')
@@ -648,12 +649,17 @@ let gyroX = 0
 let gyroY = 0
 let gyroBaseBeta = null
 
+const archive = new ExplorationArchive()
+
 const capture = new CaptureController({
     canvas,
     audio,
     chaseCam,
     surface: 'orbit',
     onToast: showToast,
+    onPostcardCaptured: result => {
+        archive.recordPostcard(result).catch(() => {})
+    },
     getMeta: () => {
         const st = nodes[selected]
         const curSpeed = chaseCam.isPhotoMode() ? 0 : Math.round(Math.max(kinematics.speed, kinematics.velocity.length()))
@@ -661,6 +667,7 @@ const capture = new CaptureController({
             title: 'ORBITAL ATLAS',
             kicker: 'ORBITAL ATLAS · SPATIAL FLIGHT MODE',
             location: `${st.edition} · ${st.name}`,
+            region: 'orbit',
             speed: curSpeed,
             peakSpeed: Math.round(sessionPeakSpeed),
             passport: `${achievements.passport.size}/${PASSPORT_STATIONS.length}`,
@@ -674,8 +681,8 @@ const keys = new Set()
 const offset = new T.Vector3()
 
 $('instructions').textContent = isMobile
-    ? 'Drag to steer · Hold DRIFT to slide · Tap CAM for Photo & Postcards'
-    : 'Drag or WASD / Arrows to steer · C / Ctrl: Drift · Shift: Warp · V: Camera · K: Capture · H: Cinema'
+    ? 'Drag to steer · Hold DRIFT to slide · Tap ATLAS for Archive & Capture'
+    : 'Drag or WASD / Arrows to steer · C / Ctrl: Drift · Shift: Warp · J: Archive · V: Camera · K: Capture · H: Cinema'
 
 function launch() {
     if (active) return
@@ -829,6 +836,11 @@ window.onkeydown = e => {
     if (e.code === 'KeyK') {
         e.preventDefault()
         openCaptureModal()
+        return
+    }
+    if (e.code === 'KeyJ') {
+        e.preventDefault()
+        openArchiveModal()
         return
     }
     if (e.code === 'KeyV') {
@@ -1122,9 +1134,74 @@ if (quickSnapBtn) quickSnapBtn.onclick = () => capture.capturePostcard({ aspect:
 if (quickCaptureBtn) quickCaptureBtn.onclick = openCaptureModal
 if (quickCinemaBtn) quickCinemaBtn.onclick = () => capture.setCinemaMode(true, { guides916: capture.aspect === '9:16' })
 
+let archiveTab = 'discoveries'
+function openArchiveModal(tab = archiveTab, confirmClear = false) {
+    release()
+    archiveTab = tab || 'discoveries'
+    const meridianBase = isStandalone ? './surface.html' : '/exhibitions/drift/'
+    renderArchivePanel({
+        archive,
+        achievements,
+        panelEyebrowEl: $('panelEyebrow'),
+        panelTitleEl: $('panelTitle'),
+        panelBodyEl: $('panelBody'),
+        activeTab: archiveTab,
+        confirmClear,
+        onTabChange: nextTab => openArchiveModal(nextTab, false),
+        onRaceGhost: ({ seed, ghostCode }) => {
+            const q = new URLSearchParams()
+            if (seed) q.set('seed', seed)
+            if (ghostCode) q.set('ghost', ghostCode)
+            panel.close()
+            beginAtmosphericDescent(`${meridianBase}?${q.toString()}`, 'SECTOR TRANSIT · GHOST CHALLENGE')
+        },
+        onCopyGhostLink: async ({ seed, ghostCode }) => {
+            if (!ghostCode) return
+            const u = new URL(meridianBase, location.href)
+            if (seed) u.searchParams.set('seed', seed)
+            u.searchParams.set('ghost', ghostCode)
+            const res = await shareOrCopyUrl({ url: u.toString(), title: 'DRIFT MONOLITH - Ghost Challenge' })
+            if (res.ok) showToast(res.method === 'share' ? 'GHOST CHALLENGE SHARED' : 'GHOST CHALLENGE LINK COPIED')
+        },
+        onReplayMelody: item => {
+            panel.close()
+            beginAtmosphericDescent(`${meridianBase}?melody=${encodeURIComponent(item.code)}`, 'SECTOR TRANSIT · CHROMATIC HARP')
+        },
+        onCopyMelodyLink: async item => {
+            const u = new URL(meridianBase, location.href)
+            u.searchParams.set('melody', item.code)
+            const res = await shareOrCopyUrl({ url: u.toString(), title: 'DRIFT MONOLITH - Sky Melody' })
+            if (res.ok) showToast(res.method === 'share' ? 'SKY MELODY SHARED' : 'SKY MELODY LINK COPIED')
+        },
+        onEquipSignal: item => {
+            const sig = `${item.form}:${item.chord}:${item.palette}`
+            panel.close()
+            beginAtmosphericDescent(`${meridianBase}?equipSig=${encodeURIComponent(sig)}`, 'SECTOR TRANSIT · SIGNAL FORGE')
+        },
+        onClearArchive: async confirmed => {
+            if (!confirmed) {
+                openArchiveModal(archiveTab, true)
+                return
+            }
+            await archive.clearAll()
+            showToast('LOCAL EXPLORATION ARCHIVE CLEARED')
+            openArchiveModal(archiveTab, false)
+        },
+        onToast: showToast
+    })
+    if (!panel.open) panel.showModal()
+}
+
 function openAtlasModal() {
+    const archSum = archive.getSummary()
     openPanel('Orbital Atlas', 'THINGS UNIMAGINED · FLIGHT MODE')
     appendControlsSettings($('panelBody'), openAtlasModal)
+    addRow({
+        eyebrow: 'DISCOVERIES · ROUTES · MELODIES · SIGNALS · POSTCARDS (KEY J)',
+        title: 'Personal Exploration Archive',
+        right: `${archSum.discoveries}/${archSum.totalDiscoveries}`,
+        onClick: () => openArchiveModal('discoveries')
+    })
     addRow({
         eyebrow: 'POSTCARD PNG · 8S CLIP · CINEMA MODE (KEY K)',
         title: 'Capture & Share Studio',
@@ -1450,12 +1527,18 @@ if (new URLSearchParams(location.search).get('debug') === '1') {
         capturePostcard: (aspect = '16:9') => capture.capturePostcard({ aspect, share: false, download: false }),
         setCinemaMode: (on, opts) => capture.setCinemaMode(on, opts),
         openCaptureModal: () => openCaptureModal(),
+        openArchive: (tab = 'discoveries') => openArchiveModal(tab, false),
+        clearArchive: () => archive.clearAll(),
+        getDrawCalls: () => renderer.info?.render?.drawCalls ?? renderer.info?.render?.calls ?? 0,
         getState: () => ({
             cameraMode: chaseCam.mode,
             sensitivity: prefs.sensitivityId,
             haptics: prefs.hapticsEnabled,
             selected: nodes[selected].id,
+            trimId: achievements.currentSkin().id,
+            porcelainTrimUnlocked: achievements.hasSpecial('porcelain_awaken'),
             capture: capture.getStatus(),
+            archive: archive.getSummary(),
             presence: sharedSky.getStatus()
         })
     }

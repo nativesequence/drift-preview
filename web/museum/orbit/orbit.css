@@ -784,7 +784,7 @@ body.cam-photo #reticle { opacity: 0.15; }
   font-style: normal;
 }
 
-#instructions, #launch, #dock, #interactBtn, #toast {
+#instructions, #launch, #dock, #toast {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
@@ -1131,6 +1131,205 @@ body > :not(#space):not(#shroud) {
   transition: opacity 0.6s ease;
 }
 
+/* Phase 4: Signal Forge contextual composer dock */
+.forge-bar {
+  gap: 6px;
+  border-color: rgba(255, 213, 107, 0.45);
+}
+.forge-ignite-btn {
+  background: var(--accent) !important;
+  color: var(--ink) !important;
+}
+
+/* Phase 4: Local-First Personal Exploration Archive modal styling */
+.archive-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(241, 238, 231, 0.12);
+}
+.archive-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.archive-note {
+  margin-bottom: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.archive-subhead {
+  margin-top: 8px;
+  font: 600 9.5px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.16em;
+  color: var(--signal);
+  text-transform: uppercase;
+}
+.archive-item {
+  cursor: default;
+  padding: 10px 4px;
+}
+.archive-desc {
+  margin-top: 3px;
+  opacity: 0.72;
+  text-transform: none;
+  letter-spacing: 0.02em;
+  font-size: 11px;
+}
+.archive-card {
+  padding: 12px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(241, 238, 231, 0.14);
+}
+.archive-card-head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 9px;
+}
+.archive-card-head strong {
+  font-size: 14px;
+  letter-spacing: 0.03em;
+  color: var(--fg);
+}
+.archive-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.postcard-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.postcard-card {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  gap: 12px;
+  align-items: center;
+}
+.postcard-thumb {
+  width: 112px;
+  height: 74px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(241, 238, 231, 0.16);
+  display: grid;
+  place-items: center;
+  font: 600 9.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+}
+.postcard-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.postcard-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.postcard-meta strong {
+  font-size: 13.5px;
+  color: var(--fg);
+}
+.postcard-meta .skin-chip {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+.archive-footer {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(241, 238, 231, 0.12);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.archive-footer small {
+  font-size: 9px;
+  color: var(--muted);
+}
+.archive-danger {
+  border-color: rgba(255, 114, 78, 0.5);
+  color: #ffb89e;
+}
+.archive-danger.active {
+  background: rgba(255, 92, 68, 0.24);
+  border-color: #ff6b42;
+  color: #fff2ee;
+}
+
+/* Phase 4: Bone-Porcelain Aperture Veil transition & sunlit Porcelain Expanse gallery HUD */
+#shroud.porcelain {
+  background: radial-gradient(circle at 50% 52%, rgba(255, 252, 242, 0.98), rgba(241, 238, 231, 0.99) 55%, rgba(214, 206, 189, 0.99) 100%);
+}
+#shroud.porcelain .shroud-label {
+  color: #11110f;
+}
+
+body.region-porcelain .brand,
+body.region-porcelain .velocity {
+  text-shadow: 0 1px 12px rgba(241, 238, 231, 0.95);
+}
+body.region-porcelain .title strong,
+body.region-porcelain .velocity strong {
+  color: #11110f;
+}
+body.region-porcelain .title small,
+body.region-porcelain .velocity small {
+  color: #4f4e48;
+}
+body.region-porcelain .velocity i {
+  color: #5e6d1c;
+}
+body.region-porcelain .target {
+  background: rgba(17, 17, 15, 0.8);
+  border-left-color: #c7da58;
+  border-radius: 0 12px 12px 0;
+  padding: 6px 12px;
+  backdrop-filter: blur(14px);
+}
+body.region-porcelain .pill,
+body.region-porcelain .icon-pill,
+body.region-porcelain .sky-status,
+body.region-porcelain .cam-pill,
+body.region-porcelain .renderer-badge,
+body.region-porcelain .flow-hud {
+  background: rgba(17, 17, 15, 0.82);
+  border-color: rgba(17, 17, 15, 0.24);
+  color: var(--fg);
+  box-shadow: 0 4px 16px rgba(17, 17, 15, 0.14);
+}
+body.region-porcelain .pill.primary {
+  background: #11110f;
+  color: #f1eee7;
+  border-color: #11110f;
+}
+body.region-porcelain #reticle {
+  color: #11110f;
+}
+body.region-porcelain .wp-diamond {
+  box-shadow: 0 0 0 1.5px rgba(17, 17, 15, 0.65);
+}
+body.region-porcelain .wp-meta {
+  color: #11110f;
+  text-shadow: 0 1px 6px rgba(241, 238, 231, 0.98);
+  font-weight: 600;
+}
+body.region-porcelain #instructions {
+  color: #11110f;
+  text-shadow: 0 1px 10px rgba(241, 238, 231, 0.98);
+}
+
 @media (max-width: 600px) {
   .hud-top, .hud-bottom {
     left: max(10px, env(safe-area-inset-left));
@@ -1177,10 +1376,17 @@ body > :not(#space):not(#shroud) {
   .target {
     top: calc(max(16px, env(safe-area-inset-top)) + 48px);
     left: max(10px, env(safe-area-inset-left));
+    max-width: 176px;
     background: rgba(17, 17, 15, 0.44);
     backdrop-filter: blur(10px);
     border-radius: 0 10px 10px 0;
     padding: 5px 10px;
+  }
+  .target span, .target strong {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
   }
   .telemetry-right {
     top: calc(max(16px, env(safe-area-inset-top)) + 48px);
@@ -1190,11 +1396,15 @@ body > :not(#space):not(#shroud) {
   .flow-hud { min-width: 96px; padding: 5px 8px 6px; font-size: 8.5px; }
   .cam-pill, .overdrive-pill { font-size: 8.5px; padding: 5px 8px; letter-spacing: 0.09em; }
   .stage-pill { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 60px); font-size: 8.5px; padding: 6px 8px 6px 11px; gap: 7px; }
+  .forge-bar { padding: 5px 7px; gap: 4px; max-width: calc(100vw - 16px); }
+  .forge-bar .mini-btn { padding: 5px 7px; font-size: 8px; letter-spacing: 0.08em; }
   .daily-hud { top: auto; bottom: calc(max(18px, env(safe-area-inset-bottom)) + 60px); padding: 6px 8px 6px 11px; gap: 8px; }
   .daily-times strong { font-size: 12px; }
   .mini-btn { font-size: 8.5px; padding: 5px 9px; }
   .sling-track { width: 72px; }
   .target strong { font-size: 14px; }
+  .postcard-card { grid-template-columns: 88px 1fr; gap: 9px; }
+  .postcard-thumb { width: 88px; height: 60px; }
   #toast { top: calc(max(16px, env(safe-area-inset-top)) + 132px); max-width: calc(100vw - 24px); }
   .hide-sm { display: none !important; }
   .wall-popover { right: 10px; left: 10px; width: auto; }

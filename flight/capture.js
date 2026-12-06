@@ -103,7 +103,8 @@ export class CaptureController {
         surface = 'drift',
         getMeta = () => ({}),
         onToast = () => {},
-        onStateChange = () => {}
+        onStateChange = () => {},
+        onPostcardCaptured = () => {}
     }) {
         this.canvas = canvas
         this.audio = audio
@@ -112,6 +113,7 @@ export class CaptureController {
         this.getMeta = getMeta
         this.onToast = onToast
         this.onStateChange = onStateChange
+        this.onPostcardCaptured = onPostcardCaptured
 
         this.aspect = '16:9' // '16:9' | '9:16'
         this.slowMo = false
@@ -427,13 +429,30 @@ export class CaptureController {
             const routePath = meta.deepPath || (this.surface === 'drift' ? '/exhibitions/drift/' : '/orbit/')
             ctx.fillText(routePath.slice(0, 48), stampX, bottomBase)
 
-            const filename = `${this.surface === 'drift' ? 'drift-monolith' : 'orbital-atlas'}-${req.aspect.replace(':', 'x')}-${new Date().toISOString().slice(0, 10)}.png`
+            const slugBase = meta.region === 'porcelain'
+                ? 'porcelain-expanse'
+                : (this.surface === 'drift' ? 'drift-monolith' : 'orbital-atlas')
+            const filename = `${slugBase}-${req.aspect.replace(':', 'x')}-${new Date().toISOString().slice(0, 10)}.png`
             const dataUrl = off.toDataURL('image/png')
+
+            // Compact preview thumbnail for local-first Exploration Archive
+            let thumbDataUrl = ''
+            try {
+                const thumbW = isVertical ? 216 : 320
+                const thumbH = isVertical ? 384 : 180
+                const tCanvas = document.createElement('canvas')
+                tCanvas.width = thumbW
+                tCanvas.height = thumbH
+                const tCtx = tCanvas.getContext('2d')
+                tCtx.drawImage(off, 0, 0, thumbW, thumbH)
+                thumbDataUrl = tCanvas.toDataURL('image/jpeg', 0.78)
+            } catch {}
 
             off.toBlob(async blob => {
                 const result = {
                     blob,
                     dataUrl,
+                    thumbDataUrl,
                     width: outW,
                     height: outH,
                     aspect: req.aspect,
@@ -441,6 +460,7 @@ export class CaptureController {
                     meta
                 }
                 this.lastPostcard = result
+                try { this.onPostcardCaptured(result) } catch {}
 
                 if (blob && (req.share || req.download)) {
                     let shared = false

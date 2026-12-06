@@ -14,7 +14,10 @@ const DIST = path.join(ROOT, 'dist')
 const STATIC_DIR = fs.existsSync(path.join(DIST, 'index.html')) ? DIST : ROOT
 const PORT = Number(process.argv[2] || process.env.PORT || 8000)
 
-const VALID_SECTORS = new Set(['orbit', 'meridian'])
+const VALID_SECTORS = new Set(['orbit', 'meridian', 'porcelain'])
+const VALID_FORGE_FORMS = new Set(['helix', 'crown', 'lattice'])
+const VALID_FORGE_CHORDS = new Set(['lydian', 'dorian', 'aeolian'])
+const VALID_FORGE_PALETTES = new Set(['gold', 'cyan', 'signal'])
 const RATE_WINDOW_MS = 1000
 const RATE_MAX_MSGS = 25
 const FORGE_COOLDOWN_MS = 2500
@@ -42,6 +45,21 @@ const MIME = {
 function sanitizeSector(raw) {
     const clean = typeof raw === 'string' ? raw.trim().toLowerCase() : ''
     return VALID_SECTORS.has(clean) ? clean : 'meridian'
+}
+
+function sanitizeForgeSig(raw) {
+    if (!raw || typeof raw !== 'object') return null
+    const form = typeof raw.form === 'string' ? raw.form.trim().toLowerCase() : ''
+    const chord = typeof raw.chord === 'string' ? raw.chord.trim().toLowerCase() : ''
+    const palette = typeof raw.palette === 'string' ? raw.palette.trim().toLowerCase() : ''
+    if (!VALID_FORGE_FORMS.has(form) && !VALID_FORGE_CHORDS.has(chord) && !VALID_FORGE_PALETTES.has(palette)) {
+        return null
+    }
+    return {
+        form: VALID_FORGE_FORMS.has(form) ? form : 'helix',
+        chord: VALID_FORGE_CHORDS.has(chord) ? chord : 'lydian',
+        palette: VALID_FORGE_PALETTES.has(palette) ? palette : 'gold'
+    }
 }
 
 function sanitizeRoom(raw) {
@@ -117,7 +135,7 @@ const server = http.createServer((req, res) => {
 
     if (url.pathname === '/health') {
         res.writeHead(200, { ...cors, 'Content-Type': 'application/json; charset=utf-8' })
-        res.end(JSON.stringify({ service: 'drift-shared-sky-local', ok: true, protocol: 3, beacons: false }))
+        res.end(JSON.stringify({ service: 'drift-shared-sky-local', ok: true, protocol: 4, beacons: false }))
         return
     }
 
@@ -125,12 +143,13 @@ const server = http.createServer((req, res) => {
         const room = sanitizeRoom(url.searchParams.get('room'))
         const orbitR = getRoom('orbit', room)
         const meridianR = getRoom('meridian', room)
+        const porcelainR = getRoom('porcelain', room)
         res.writeHead(200, { ...cors, 'Content-Type': 'application/json; charset=utf-8' })
         res.end(JSON.stringify({
             ok: true,
             room,
-            totalPilots: orbitR.clients.size + meridianR.clients.size,
-            sectors: { orbit: orbitR.clients.size, meridian: meridianR.clients.size },
+            totalPilots: orbitR.clients.size + meridianR.clients.size + porcelainR.clients.size,
+            sectors: { orbit: orbitR.clients.size, meridian: meridianR.clients.size, porcelain: porcelainR.clients.size },
             forgeCount: meridianR.forgeCount,
             verified: true
         }))
@@ -262,13 +281,16 @@ server.on('upgrade', (req, socket) => {
                     entry.id = id
                     entry.lastForgeAt = now
                     roomObj.forgeCount++
-                    broadcastRoom(roomObj, {
+                    const sig = sanitizeForgeSig(msg.sig)
+                    const payload = {
                         type: 'forge_echo',
                         id,
                         count: roomObj.forgeCount,
                         verified: true,
                         ts: now
-                    })
+                    }
+                    if (sig) payload.sig = sig
+                    broadcastRoom(roomObj, payload)
                 }
             } catch {}
         }

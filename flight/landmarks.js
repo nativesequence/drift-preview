@@ -91,7 +91,8 @@ export function createMonolithSystem(T, scene, {
     onShake,
     onSparks,
     onToast,
-    onBoost
+    onBoost,
+    onReassemble
 }) {
     // Matte Bone porcelain faces + satin champagne-brass perimeter ribs
     const porcelainMat = new T.MeshStandardMaterial({
@@ -481,6 +482,7 @@ export function createMonolithSystem(T, scene, {
                 onSparks(DRIFT_POS, 0xffe4a8, 28, 16, 62, 0.6)
                 onShake(0.45, 1.4)
                 onToast('DRIFT MONOLITH REFORMED')
+                if (onReassemble) onReassemble()
             }
         } else {
             // Normal zero-G fractured monolith simulation

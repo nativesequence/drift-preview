@@ -124,16 +124,46 @@ export class DriftAudio {
         flowLevel = 1,
         gravWell = 0,
         gravRadial = 0,
-        overdrive = false
+        overdrive = false,
+        porcelain = false,
+        porcelainAwaken = 0
     }) {
         if (!this.enabled || !this.ctx || !this.engineOsc1) return
         const now = this.ctx.currentTime
         const norm = Math.min(1.65, speed / 95)
         const flowPitch = (Math.max(1, flowLevel) - 1) * 3.5
         const slipNorm = Math.min(1, Math.abs(slip) * 1.4)
-        const grav = Math.max(0, Math.min(1, gravWell))
+        const grav = porcelain ? 0 : Math.max(0, Math.min(1, gravWell))
         // Gravitational redshift/time-dilation bends pitch down deep in the well, with Doppler lift on outward escape
         const gravMult = 1 - grav * 0.24 + Math.max(-0.1, Math.min(0.16, gravRadial * 0.14))
+
+        if (porcelain) {
+            // Minimalist Porcelain Expanse acoustic palette: airy open-fifth harmonic breeze & deliberate stillness
+            const pNorm = Math.min(1.15, speed / 145)
+            const openRoot = 73.42 + porcelainAwaken * 14.68 + pNorm * 22 + (boost ? 12 : 0)
+            this.engineOsc1.frequency.setTargetAtTime(openRoot, now, 0.22)
+            this.engineOsc2.frequency.setTargetAtTime(openRoot * 1.5, now, 0.22)
+            this.engineFilter.frequency.setTargetAtTime(160 + pNorm * 260 + porcelainAwaken * 120, now, 0.25)
+            this.engineFilter.Q.setTargetAtTime(1.1, now, 0.2)
+            // Quiet breathing floor so deliberate stillness holds between ceramic arches
+            this.engineGain.gain.setTargetAtTime(0.028 + pNorm * 0.055 + (drift ? 0.018 * slipNorm : 0), now, 0.28)
+
+            const proximity = Math.max(0, 1 - dist / 260)
+            this.padGain.gain.setTargetAtTime(0.014 + proximity * 0.095 + porcelainAwaken * 0.045, now, 0.42)
+            if (this.padFilter) {
+                this.padFilter.frequency.setTargetAtTime(520 + porcelainAwaken * 440 + proximity * 260, now, 0.42)
+            }
+            const pChord = porcelainAwaken > 0.85 ? [196.0, 293.66, 440.0] : [146.83, 220.0, 329.63]
+            for (let i = 0; i < this.padOscs.length && i < pChord.length; i++) {
+                this.padOscs[i].frequency.setTargetAtTime(pChord[i], now, 0.65)
+            }
+
+            const breeze = descending ? 0.16 : (drift ? 0.025 + 0.045 * slipNorm : 0.008 + pNorm * 0.028)
+            this.noiseGain.gain.setTargetAtTime(Math.max(0.0001, breeze), now, 0.24)
+            this.noiseFilter.frequency.setTargetAtTime(340 + pNorm * 380 + (drift ? slipNorm * 260 : 0), now, 0.22)
+            this.noiseFilter.Q.setTargetAtTime(1.6, now, 0.22)
+            return
+        }
 
         // Engine harmonic pitch & cutoff sweep with velocity, drift slip, gravity warp & flow state
         const f1 = (48 + norm * 38 + (boost ? 14 : 0) + (drift ? -6 + slipNorm * 12 : 0) + flowPitch) * gravMult
@@ -496,11 +526,126 @@ export class DriftAudio {
     }
 
     // Distant live Shared Sky Signal Forge global resonance chime
-    forgeGlobalEcho() {
+    forgeGlobalEcho(chordId = 'lydian') {
+        this.forgeSculptureBloom(chordId, 0.78)
+    }
+
+    // Bespoke multi-voice harmonic bloom for Signal Forge Generative Signature Composer
+    forgeSculptureBloom(chordId = 'lydian', intensity = 1.0) {
         if (!this.enabled || !this.ctx || !this.master) return
-        ;[329.63, 493.88, 659.25].forEach((f, i) => {
-            setTimeout(() => this.chime(f, 1.15, 0.11), i * 90)
+        const chords = {
+            lydian: [261.63, 329.63, 369.99, 392.0, 493.88, 587.33, 659.25], // C Lydian
+            dorian: [293.66, 349.23, 440.0, 493.88, 523.25, 659.25, 880.0],  // D Dorian
+            aeolian: [220.0, 261.63, 329.63, 392.0, 493.88, 587.33, 659.25]  // A Aeolian
+        }
+        const notes = chords[chordId] || chords.lydian
+        const now = this.ctx.currentTime
+        const scale = Math.max(0.4, Math.min(1.2, intensity))
+
+        // Warm kiln resonant sub-bloom
+        const sub = this.ctx.createOscillator()
+        const sg = this.ctx.createGain()
+        sub.type = 'triangle'
+        sub.frequency.setValueAtTime(notes[0] * 0.5, now)
+        sub.frequency.exponentialRampToValueAtTime(notes[0], now + 0.75)
+        sg.gain.setValueAtTime(0.0001, now)
+        sg.gain.linearRampToValueAtTime(0.16 * scale, now + 0.08)
+        sg.gain.exponentialRampToValueAtTime(0.0001, now + 1.8)
+        sub.connect(sg)
+        sg.connect(this.master)
+        sub.start(now)
+        sub.stop(now + 1.85)
+
+        notes.forEach((freq, i) => {
+            const t0 = now + i * 0.075
+            const osc = this.ctx.createOscillator()
+            const g = this.ctx.createGain()
+            osc.type = i % 2 === 0 ? 'sine' : 'triangle'
+            osc.frequency.setValueAtTime(freq, t0)
+            osc.frequency.exponentialRampToValueAtTime(freq * 1.006, t0 + 1.65)
+            g.gain.setValueAtTime(0.0001, t0)
+            g.gain.linearRampToValueAtTime((i < 3 ? 0.11 : 0.085) * scale, t0 + 0.03)
+            g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.65)
+            osc.connect(g)
+            g.connect(this.master)
+            osc.start(t0)
+            osc.stop(t0 + 1.7)
         })
+    }
+
+    // Crisp precision harmonic discharge for Sentinel Kinetic Arena rings & pure-flight disarms
+    kineticPulse(overdrive = false) {
+        if (!this.enabled || !this.ctx || !this.master) return
+        const now = this.ctx.currentTime
+        const freqs = overdrive ? [587.33, 880.0, 1174.66] : [493.88, 739.99]
+        freqs.forEach((f, i) => {
+            const osc = this.ctx.createOscillator()
+            const g = this.ctx.createGain()
+            const t0 = now + i * 0.045
+            osc.type = i === 0 ? 'triangle' : 'sine'
+            osc.frequency.setValueAtTime(f, t0)
+            osc.frequency.exponentialRampToValueAtTime(f * 1.25, t0 + 0.36)
+            g.gain.setValueAtTime(0.0001, t0)
+            g.gain.linearRampToValueAtTime(0.12, t0 + 0.015)
+            g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.42)
+            osc.connect(g)
+            g.connect(this.master)
+            osc.start(t0)
+            osc.stop(t0 + 0.45)
+        })
+    }
+
+    // Resonant ceramic bell chime for The Porcelain Expanse Resonance Arches
+    porcelainBell(stepIdx = 0, isAwakeningComplete = false) {
+        if (!this.enabled || !this.ctx || !this.master) return
+        const roots = [392.0, 493.88, 587.33] // G4, B4, D5 open sunlit triad
+        const baseFreq = roots[Math.max(0, Math.min(roots.length - 1, stepIdx | 0))]
+        const strikeBell = (freq, delay, gainScale = 1) => {
+            const t0 = this.ctx.currentTime + delay
+            const partials = [
+                { mult: 1.0, peak: 0.14 * gainScale, dur: 2.6 },
+                { mult: 2.756, peak: 0.045 * gainScale, dur: 1.55 },
+                { mult: 4.07, peak: 0.025 * gainScale, dur: 1.1 }
+            ]
+            for (const p of partials) {
+                const osc = this.ctx.createOscillator()
+                const g = this.ctx.createGain()
+                osc.type = 'sine'
+                osc.frequency.setValueAtTime(freq * p.mult, t0)
+                g.gain.setValueAtTime(0.0001, t0)
+                g.gain.linearRampToValueAtTime(p.peak, t0 + 0.018)
+                g.gain.exponentialRampToValueAtTime(0.0001, t0 + p.dur)
+                osc.connect(g)
+                g.connect(this.master)
+                osc.start(t0)
+                osc.stop(t0 + p.dur + 0.06)
+            }
+        }
+        strikeBell(baseFreq, 0, 1.0)
+        strikeBell(baseFreq * 1.5, 0.14, 0.65)
+        if (isAwakeningComplete) {
+            ;[392.0, 493.88, 587.33, 739.99, 783.99, 987.77, 1174.66].forEach((f, idx) => {
+                strikeBell(f, 0.22 + idx * 0.12, 0.72)
+            })
+        }
+    }
+
+    // Gentle buoyant ascending thermal whisper inside Porcelain arches
+    porcelainThermal() {
+        if (!this.enabled || !this.ctx || !this.master) return
+        const now = this.ctx.currentTime
+        const osc = this.ctx.createOscillator()
+        const g = this.ctx.createGain()
+        osc.type = 'sine'
+        osc.frequency.setValueAtTime(293.66, now)
+        osc.frequency.exponentialRampToValueAtTime(587.33, now + 0.85)
+        g.gain.setValueAtTime(0.0001, now)
+        g.gain.linearRampToValueAtTime(0.065, now + 0.14)
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.92)
+        osc.connect(g)
+        g.connect(this.master)
+        osc.start(now)
+        osc.stop(now + 0.98)
     }
 
     // Tap master gain cleanly into a MediaStream for Tier-2 video clip recording

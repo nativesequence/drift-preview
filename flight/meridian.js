@@ -1,8 +1,9 @@
-// Things Unimagined · DRIFT MONOLITH - Meridian Frontier (Phase 2 Showpiece Playground)
-// Clean 2,400m+ open cosmos with 4 transformed showpiece landmarks (Monolith Shattering & Reassembly,
-// Chromatic Harp TSL Strings & Melody Capture, Singularity Lensing & Curved Orbital Slingshot,
-// Prism Observatory & 60s Sector-Wide Resonance Overdrive), Signal Forge, Sentinel Arena,
-// Slipstream Boost Rings, multi-mode camera, Flow Resonance, and pooled VFX.
+// Things Unimagined · DRIFT MONOLITH - Meridian Frontier & The Porcelain Expanse (Phase 4)
+// Modular 2,400m+ open cosmos with all 6 transformed showpiece landmarks (Monolith Shattering & Reassembly,
+// Chromatic Harp TSL Strings & Shareable Melodies, Singularity Lensing & Curved Slingshot,
+// Prism Observatory 60s Resonance Overdrive, Signal Forge Generative Sculpture Hearth, Sentinel Kinetic Arena),
+// Local-First Personal Exploration Archive, Capture Ladder, Daily Routes, Ghost Racing, Shared Sky,
+// and seamless zero-reload threshold transit into The Porcelain Expanse (Tier-2 Visual Region).
 import * as T from 'three/webgpu'
 import {
     Fn,
@@ -44,6 +45,15 @@ import {
     createSingularitySystem,
     createPrismSystem
 } from './landmarks.js'
+import {
+    FORGE_FORMS,
+    FORGE_CHORDS,
+    FORGE_PALETTES,
+    createForgeSystem,
+    createArenaSystem
+} from './landmarks-p4.js'
+import { ExplorationArchive, renderArchivePanel, formatForgeSigLabel } from './archive.js'
+import { createThresholdArch, createPorcelainExpanse } from './porcelain.js'
 
 const $ = id => document.getElementById(id)
 const canvas = $('space')
@@ -51,6 +61,11 @@ const panel = $('panel')
 const shroud = $('shroud')
 const toastEl = $('toast')
 const achBanner = $('achBanner')
+const forgeBar = $('forgeBar')
+const forgeFormBtn = $('forgeFormBtn')
+const forgeChordBtn = $('forgeChordBtn')
+const forgePalBtn = $('forgePalBtn')
+const forgeComposeBtn = $('forgeComposeBtn')
 const interactBtn = $('interactBtn')
 const melodyHud = $('melodyHud')
 const melodyNotesEl = $('melodyNotes')
@@ -74,6 +89,7 @@ const slingFillEl = $('slingFill')
 const slingPctEl = $('slingPct')
 const overdrivePill = $('overdrivePill')
 const camBtn = $('camBtn')
+const brandSubEl = document.querySelector('.brand .title small')
 const isStandalone = document.documentElement.dataset.standalone === '1'
 const ASCENT_URL = '/orbit/?entry=ascent'
 
@@ -88,13 +104,21 @@ renderer.toneMapping = T.ACESFilmicToneMapping
 renderer.toneMappingExposure = 1.16
 scene.background = new T.Color(0x030509)
 
-scene.add(new T.HemisphereLight(0xd8ecff, 0x381d2c, 1.9))
+const hemiLight = new T.HemisphereLight(0xd8ecff, 0x381d2c, 1.9)
+scene.add(hemiLight)
 const keyLight = new T.DirectionalLight(0xffdcb2, 3.2)
 keyLight.position.set(220, 180, 140)
 scene.add(keyLight)
 const rimLight = new T.DirectionalLight(0x5ee0ff, 2.5)
 rimLight.position.set(-180, -90, -260)
 scene.add(rimLight)
+
+// Distinct isolated world containers for instant zero-reload region swaps (0 idle draw-call bloat)
+const meridianWorldGroup = new T.Group()
+scene.add(meridianWorldGroup)
+const porcelainWorldGroup = new T.Group()
+porcelainWorldGroup.visible = false
+scene.add(porcelainWorldGroup)
 
 let seed = 90421
 function random() {
@@ -109,7 +133,7 @@ const overdriveU = uniform(0.0)
 // 1. Vast TSL Deep-Space Nebula Sky (Overdrive-Reactive) + Stars + Distant Giant
 // ---------------------------------------------------------------------------
 const sky = new T.Group()
-scene.add(sky)
+meridianWorldGroup.add(sky)
 
 const domeMat = new T.MeshBasicNodeMaterial({ side: T.BackSide, depthWrite: false })
 domeMat.colorNode = Fn(() => {
@@ -129,7 +153,6 @@ domeMat.colorNode = Fn(() => {
     const deepTeal = vec3(0.06, 0.25, 0.36)
     const baseNebula = mix(roseGold, deepTeal, a)
 
-    // Prism Observatory Resonance Overdrive shifts sky toward luminous champagne-gold & crystalline cyan
     const overdriveNebula = mix(vec3(0.86, 0.64, 0.28), vec3(0.22, 0.78, 0.94), a.mul(0.6).add(c.mul(0.4)))
     const nebulaCol = mix(baseNebula, overdriveNebula, overdriveU.mul(0.82))
     const nebulaIntensity = glow.mul(float(1.0).add(overdriveU.mul(0.65)))
@@ -181,7 +204,7 @@ function createDistantGiant(x, y, z, r) {
     }
     ctx.putImageData(img, 0, 0)
     const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace
-    const g = new T.Group(); g.position.set(x, y, z); g.rotation.z = 0.24; scene.add(g)
+    const g = new T.Group(); g.position.set(x, y, z); g.rotation.z = 0.24; meridianWorldGroup.add(g)
     g.add(new T.Mesh(new T.SphereGeometry(r, 48, 32), new T.MeshStandardMaterial({ map: tex, roughness: 0.92 })))
 
     const rimMat = new T.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending })
@@ -209,7 +232,7 @@ function createDistantGiant(x, y, z, r) {
 }
 const distantGiant = createDistantGiant(-1650, 520, -2100, 460)
 
-// Shared architectural materials & landmark positions
+// Shared architectural materials & landmark coordinates
 const obsidianMat = new T.MeshStandardMaterial({ color: 0x151b27, metalness: 0.86, roughness: 0.24 })
 const brassMat = new T.MeshStandardMaterial({ color: 0xd9a166, metalness: 0.8, roughness: 0.22 })
 
@@ -219,12 +242,14 @@ const SINGULARITY_POS = new T.Vector3(-460, -24, -540)
 const PRISM_POS = new T.Vector3(40, 120, -960)
 const FORGE_POS = new T.Vector3(520, -35, 240)
 const ARENA_POS = new T.Vector3(-480, 75, 260)
+const THRESHOLD_POS = new T.Vector3(-210, 68, -680)
 
 // ---------------------------------------------------------------------------
-// Audio, Preferences, Toast, Achievements & Flow Resonance Core
+// Audio, Preferences, Exploration Archive, Toast, Achievements & Flow Core
 // ---------------------------------------------------------------------------
 const audio = new DriftAudio()
 const prefs = new FlightPreferences()
+const archive = new ExplorationArchive()
 
 let toastTimer = null
 function showToast(text) {
@@ -236,18 +261,27 @@ function showToast(text) {
 }
 
 let achTimer = null
-function showAchBanner(def) {
+function showBanner(eyebrow, title) {
     if (!achBanner) return
-    achBanner.innerHTML = `<small>ACHIEVEMENT UNLOCKED</small><strong>★ ${def.title}</strong>`
+    achBanner.innerHTML = `<small>${eyebrow}</small><strong>${title}</strong>`
     achBanner.classList.add('show')
     audio.fanfare()
     clearTimeout(achTimer)
-    achTimer = setTimeout(() => achBanner.classList.remove('show'), 3600)
+    achTimer = setTimeout(() => achBanner.classList.remove('show'), 3800)
+}
+
+function showAchBanner(def) {
+    showBanner('ACHIEVEMENT UNLOCKED', `★ ${def.title}`)
 }
 
 const achievements = new AchievementStore({
     onUnlock: def => showAchBanner(def),
-    onChange: (count, total) => { const el = $('achBtn'); if (el) el.textContent = `★ ${count}/${total}` }
+    onChange: (count, total) => { const el = $('achBtn'); if (el) el.textContent = `★ ${count}/${total}` },
+    onSpecial: (specialId, skin) => {
+        if (skin) {
+            showBanner('THE PORCELAIN EXPANSE AWAKENED', `✦ UNLOCKED ${skin.name.toUpperCase()} TRIM`)
+        }
+    }
 })
 achievements.recordPassport('meridian')
 $('achBtn').textContent = `★ ${achievements.unlocked.size}/${ACHIEVEMENTS.length}`
@@ -321,7 +355,7 @@ for (let i = 0; i < EXPLOSION_POOL_SIZE; i++) {
         new T.MeshBasicMaterial({ color: 0xfff3d6, transparent: true, opacity: 0.9, depthWrite: false, blending: T.AdditiveBlending })
     )
     fm.visible = false
-    scene.add(fm)
+    meridianWorldGroup.add(fm)
     flashPool.push({ mesh: fm, active: false, age: 0, maxAge: 0.32, maxScale: 10 })
 
     const wm = new T.Mesh(
@@ -329,12 +363,12 @@ for (let i = 0; i < EXPLOSION_POOL_SIZE; i++) {
         new T.MeshBasicMaterial({ color: 0xff7442, transparent: true, opacity: 0.74, depthWrite: false, blending: T.AdditiveBlending })
     )
     wm.visible = false
-    scene.add(wm)
+    meridianWorldGroup.add(wm)
     wavePool.push({ mesh: wm, active: false, age: 0, maxAge: 0.65, maxScale: 20 })
 }
 let expCursor = 0
 
-// Single-draw-call InstancedMesh spark pool
+// Single-draw-call InstancedMesh spark pool (shared cleanly across regions)
 const MAX_SPARKS = isMobile ? 140 : 240
 const sparkGeo = new T.OctahedronGeometry(0.52, 0)
 const sparkMat = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92, depthWrite: false, blending: T.AdditiveBlending })
@@ -360,6 +394,18 @@ if (sparkInstanced.instanceColor) sparkInstanced.instanceColor.needsUpdate = tru
 scene.add(sparkInstanced)
 let sparkCursor = 0
 
+function clearSparksAndProjectiles() {
+    for (let i = 0; i < MAX_SPARKS; i++) {
+        sparkSlots[i].active = false
+        sparkInstanced.setMatrixAt(i, zeroDummy.matrix)
+    }
+    sparkInstanced.instanceMatrix.needsUpdate = true
+    for (const b of boltPool) { b.active = false; b.mesh.visible = false }
+    for (const m of missilePool) { m.active = false; m.mesh.visible = false }
+    for (const f of flashPool) { f.active = false; f.mesh.visible = false }
+    for (const w of wavePool) { w.active = false; w.mesh.visible = false }
+}
+
 function spawnSparks(pos, colorHex, count, minSpeed = 18, maxSpeed = 68, maxAgeBase = 0.6) {
     tmpColor.setHex(colorHex)
     const n = Math.min(count, MAX_SPARKS)
@@ -382,14 +428,14 @@ function spawnSparks(pos, colorHex, count, minSpeed = 18, maxSpeed = 68, maxAgeB
     if (sparkInstanced.instanceColor) sparkInstanced.instanceColor.needsUpdate = true
 }
 
-// Pooled plasma bolts & homing missiles
+// Pooled plasma bolts & homing missiles (inside meridianWorldGroup)
 const MAX_BOLTS = 24
 const boltGeo = new T.BoxGeometry(0.24, 0.24, 4.2)
 const boltMat = new T.MeshBasicMaterial({ color: 0x8be8ff })
 const boltPool = Array.from({ length: MAX_BOLTS }, () => {
     const mesh = new T.Mesh(boltGeo, boltMat)
     mesh.visible = false
-    scene.add(mesh)
+    meridianWorldGroup.add(mesh)
     return { mesh, active: false, vel: new T.Vector3(), age: 0 }
 })
 let boltCursor = 0
@@ -400,7 +446,7 @@ const missileMat = new T.MeshBasicMaterial({ color: 0xffb35c })
 const missilePool = Array.from({ length: MAX_MISSILES }, () => {
     const mesh = new T.Mesh(missileGeo, missileMat)
     mesh.visible = false
-    scene.add(mesh)
+    meridianWorldGroup.add(mesh)
     return { mesh, active: false, vel: new T.Vector3(), target: null, age: 0 }
 })
 let missileCursor = 0
@@ -439,6 +485,12 @@ const spatialHud = new SpatialHud(T, {
 })
 
 let monolith = null
+let activeRegion = 'meridian' // 'meridian' | 'porcelain'
+let regionTransitioning = false
+let portalCooldownUntil = 0
+let porcelainSelected = 0
+let lastPorcelainAwaken = 0
+
 function spawnExplosion(pos, { color = 0xff7442, radius = 22, count = 28, impulse = 58, intensity = 1 } = {}) {
     audio.explode(intensity)
     chaseCam.addShake(0.72 * intensity, 2.6)
@@ -455,15 +507,25 @@ function spawnExplosion(pos, { color = 0xff7442, radius = 22, count = 28, impuls
     wv.mesh.position.copy(pos); wv.mesh.scale.setScalar(1); wv.mesh.material.color.setHex(color); wv.mesh.material.opacity = 0.74; wv.mesh.visible = true
 
     spawnSparks(pos, color, count, 18, 70, 0.55)
-    if (monolith) monolith.applyExplosionImpulse(pos, radius, impulse)
+    if (monolith && activeRegion === 'meridian') monolith.applyExplosionImpulse(pos, radius, impulse)
 }
 
 // ---------------------------------------------------------------------------
-// Melody Recorder + Showpiece Landmarks 1-4 (from flight/landmarks.js)
+// Melody Recorder + All 6 Transformed Showpiece Landmarks + Threshold Arch
 // ---------------------------------------------------------------------------
+let lastArchivedMelodyCode = ''
 function updateMelodyHud(st) {
+    if (st.ready && st.code && st.code !== lastArchivedMelodyCode) {
+        lastArchivedMelodyCode = st.code
+        archive.recordMelody({
+            code: st.code,
+            label: st.label,
+            noteCount: st.count,
+            source: st.fromUrl ? 'received' : 'played'
+        })
+    }
     if (!melodyHud) return
-    const show = st.ready && !panel.open && !ascending
+    const show = activeRegion === 'meridian' && st.ready && !panel.open && !ascending
     melodyHud.hidden = !show
     if (melodyNotesEl) {
         if (st.replaying) {
@@ -477,21 +539,25 @@ function updateMelodyHud(st) {
 
 const melody = new MelodyRecorder({ onChange: updateMelodyHud })
 
-monolith = createMonolithSystem(T, scene, {
+monolith = createMonolithSystem(T, meridianWorldGroup, {
     isMobile,
     DRIFT_POS,
     overdriveU,
     audio,
     haptics: prefs,
     onFlow: bumpFlow,
-    onUnlock: id => achievements.unlock(id),
+    onUnlock: id => {
+        achievements.unlock(id)
+        if (id === 'smash_name') archive.recordDiscovery('spec_shattering')
+    },
+    onReassemble: () => archive.recordDiscovery('spec_reassembly'),
     onShake: (amt, cap) => chaseCam.addShake(amt, cap),
     onSparks: spawnSparks,
     onToast: showToast,
     onBoost: (amt, floor) => kinematics.addExternalBoost(amt, floor)
 })
 
-const harp = createHarpSystem(T, scene, {
+const harp = createHarpSystem(T, meridianWorldGroup, {
     HARP_POS,
     overdriveU,
     obsidianMat,
@@ -505,20 +571,23 @@ const harp = createHarpSystem(T, scene, {
     onToast: showToast
 })
 
-const singularity = createSingularitySystem(T, scene, {
+const singularity = createSingularitySystem(T, meridianWorldGroup, {
     SINGULARITY_POS,
     overdriveU,
     obsidianMat,
     audio,
     haptics: prefs,
     onFlow: bumpFlow,
-    onUnlock: id => achievements.unlock(id),
+    onUnlock: id => {
+        achievements.unlock(id)
+        if (id === 'slingshot') archive.recordDiscovery('spec_slingshot')
+    },
     onShake: (amt, cap) => chaseCam.addShake(amt, cap),
     onSparks: spawnSparks,
     onToast: showToast
 })
 
-const prism = createPrismSystem(T, scene, {
+const prism = createPrismSystem(T, meridianWorldGroup, {
     PRISM_POS,
     landmarkTargets: [
         DRIFT_POS,
@@ -538,6 +607,7 @@ const prism = createPrismSystem(T, scene, {
     onToast: showToast,
     onOverdriveStart: () => {
         overdriveActive = true
+        archive.recordDiscovery('spec_overdrive')
         updateFlowHud()
     },
     onOverdriveEnd: () => {
@@ -546,179 +616,90 @@ const prism = createPrismSystem(T, scene, {
     }
 })
 
-// ---------------------------------------------------------------------------
-// LANDMARK 5 (SOUTHEAST): SIGNAL FORGE CITADEL - Honest Local Hearth / Verified Global Relay
-// ---------------------------------------------------------------------------
-const LOCAL_FORGE_KEY = 'tu-drift-local-echoes-v2'
-let localEchoes = 0
-let globalForgeCount = null
-let globalForgeLive = false
-let forgeBeamFlare = 0
+// Landmark 5 (Southeast): Signal Forge Citadel -> Generative Sculpture Hearth
 let sharedSky = null
-try {
-    const saved = parseInt(localStorage.getItem(LOCAL_FORGE_KEY) || '', 10)
-    if (!Number.isNaN(saved) && saved >= 0) localEchoes = saved
-} catch {}
+const forge = createForgeSystem(T, meridianWorldGroup, {
+    FORGE_POS,
+    overdriveU,
+    obsidianMat,
+    brassMat,
+    audio,
+    haptics: prefs,
+    onFlow: bumpFlow,
+    onUnlock: id => achievements.unlock(id),
+    onExplosion: spawnExplosion,
+    onSparks: spawnSparks,
+    onToast: showToast,
+    onRecordSignal: rec => archive.recordForgedSignal(rec)
+})
 
-const forgeGroup = new T.Group()
-forgeGroup.position.copy(FORGE_POS)
-scene.add(forgeGroup)
-forgeGroup.add(new T.Mesh(new T.CylinderGeometry(8.5, 11, 6, 8), obsidianMat))
-const forgeCore = new T.Mesh(new T.OctahedronGeometry(5.2, 1), new T.MeshBasicMaterial({ color: 0xffb85c, wireframe: true }))
-forgeCore.position.y = 8.5
-const forgeHeart = new T.Mesh(new T.SphereGeometry(2.6, 20, 16), new T.MeshBasicMaterial({ color: 0xffe8b5 }))
-forgeHeart.position.y = 8.5
-const forgeRing = new T.Mesh(new T.TorusGeometry(13, 0.25, 8, 56), new T.MeshBasicMaterial({ color: 0xffb85c }))
-forgeRing.rotation.x = Math.PI / 2; forgeRing.position.y = 8.5
-const forgeBeam = new T.Mesh(
-    new T.CylinderGeometry(0.8, 2.8, 320, 12, 1, true),
-    new T.MeshBasicMaterial({ color: 0xffcf78, transparent: true, opacity: 0.14, depthWrite: false, blending: T.AdditiveBlending })
-)
-forgeBeam.position.y = 165
-forgeGroup.add(forgeCore, forgeHeart, forgeRing, forgeBeam)
-
-const forgeCanvas = document.createElement('canvas')
-forgeCanvas.width = 512; forgeCanvas.height = 176
-const forgeCtx = forgeCanvas.getContext('2d')
-const forgeTex = new T.CanvasTexture(forgeCanvas); forgeTex.colorSpace = T.SRGBColorSpace
-function redrawForgeSign() {
-    const isLive = globalForgeLive && typeof globalForgeCount === 'number'
-    const shownCount = isLive ? globalForgeCount : localEchoes
-    forgeCtx.clearRect(0, 0, 512, 176)
-    forgeCtx.fillStyle = 'rgba(8, 12, 20, 0.9)'
-    forgeCtx.strokeStyle = isLive ? 'rgba(199, 218, 88, 0.85)' : 'rgba(230, 168, 104, 0.8)'
-    forgeCtx.lineWidth = 4
-    forgeCtx.beginPath(); forgeCtx.roundRect(10, 10, 492, 156, 22); forgeCtx.fill(); forgeCtx.stroke()
-    forgeCtx.fillStyle = isLive ? '#c7da58' : '#e6a868'; forgeCtx.font = '600 20px ui-monospace, monospace'; forgeCtx.textAlign = 'center'
-    forgeCtx.fillText(isLive ? 'SIGNAL FORGE · GLOBAL ECHOES' : 'SIGNAL FORGE · LOCAL ECHOES', 256, 48)
-    forgeCtx.fillStyle = '#f1eee7'; forgeCtx.font = '700 56px ui-monospace, monospace'
-    forgeCtx.fillText(shownCount.toLocaleString(), 256, 112)
-    forgeCtx.fillStyle = 'rgba(241, 238, 231, 0.62)'; forgeCtx.font = '500 14px ui-monospace, monospace'
-    forgeCtx.fillText(isLive ? 'SHARED SKY · VERIFIED RELAY' : 'PERSONAL HEARTH · LOCAL STORAGE', 256, 146)
-    forgeTex.needsUpdate = true
+function syncForgeBarUI() {
+    const meta = forge.getSignature()
+    if (forgeFormBtn) forgeFormBtn.textContent = meta.formLabel.toUpperCase()
+    if (forgeChordBtn) forgeChordBtn.textContent = meta.chordLabel.toUpperCase()
+    if (forgePalBtn) {
+        forgePalBtn.textContent = meta.palette === 'gold' ? 'GOLD' : meta.palette === 'cyan' ? 'CYAN' : 'SIGNAL'
+        forgePalBtn.style.borderColor = meta.paletteObj.cssA
+        forgePalBtn.style.color = meta.paletteObj.cssA
+    }
 }
-redrawForgeSign()
-const forgeSign = new T.Mesh(new T.PlaneGeometry(22, 7.5), new T.MeshBasicMaterial({ map: forgeTex, transparent: true, side: T.DoubleSide }))
-forgeSign.position.y = 20.5
-forgeGroup.add(forgeSign)
-
-function triggerForgeShockwave({ color = 0xffd166, radius = 26, count = 38, intensity = 0.85 } = {}) {
-    forgeBeamFlare = 1.0
-    spawnExplosion(FORGE_POS.clone().add(new T.Vector3(0, 12, 0)), { color, radius, count, impulse: 28, intensity })
-}
+syncForgeBarUI()
 
 function igniteForge() {
-    localEchoes++
-    try { localStorage.setItem(LOCAL_FORGE_KEY, String(localEchoes)) } catch {}
-    bumpFlow(1, 75)
-    achievements.unlock('forge_ignite')
-    audio.chime(659.25, 0.9, 0.16)
-    prefs.slipstream()
-    triggerForgeShockwave()
-    const sentLive = sharedSky ? sharedSky.sendForgeEcho() : false
-    redrawForgeSign()
-    if (sentLive) {
-        showToast('SIGNAL FORGE · TRANSMITTING GLOBAL ECHO')
-    } else {
-        showToast(`LOCAL ECHO FORGED · #${localEchoes.toLocaleString()}`)
-    }
+    ensureAudioUnlocked()
+    forge.ignite(sharedSky)
+    syncForgeBarUI()
 }
 
-// ---------------------------------------------------------------------------
-// LANDMARK 6 (SOUTHWEST): SENTINEL COMBAT ARENA - Target Drones + 6 Volatile Cores
-// ---------------------------------------------------------------------------
-const drones = []
-let droneWave = 1
-let waveDestroyed = 0
+// Landmark 6 (Southwest): Sentinel Kinetic Arena -> Precision Flight Stadium
+const arena = createArenaSystem(T, meridianWorldGroup, {
+    ARENA_POS,
+    obsidianMat,
+    audio,
+    haptics: prefs,
+    onFlow: bumpFlow,
+    onUnlock: id => achievements.unlock(id),
+    onDiscovery: id => archive.recordDiscovery(id),
+    onExplosion: spawnExplosion,
+    onSparks: spawnSparks,
+    onToast: showToast,
+    onBoost: (amt, floor) => kinematics.addExternalBoost(amt, floor),
+    onShake: (amt, cap) => chaseCam.addShake(amt, cap)
+})
 
-const droneHullMat = new T.MeshStandardMaterial({ color: 0x1a2232, metalness: 0.85, roughness: 0.22 })
-const droneEyeMat = new T.MeshBasicMaterial({ color: 0xff4c65 })
-const droneHaloMat = new T.MeshBasicMaterial({ color: 0x7df0ff })
-const droneHullGeo = new T.IcosahedronGeometry(2.6, 1)
-const droneEyeGeo = new T.SphereGeometry(1.2, 12, 10)
-const droneRingGeo = new T.TorusGeometry(4.0, 0.14, 8, 32)
+// Landmark 7 (Northwest): Ivory Aperture Threshold Arch -> The Porcelain Expanse
+const thresholdArch = createThresholdArch(T, meridianWorldGroup, {
+    pos: THRESHOLD_POS,
+    lookAt: DRIFT_POS,
+    brassMat
+})
 
-function spawnDroneWave() {
-    waveDestroyed = 0
-    for (const d of drones) scene.remove(d.group)
-    drones.length = 0
-    for (let i = 0; i < 6; i++) {
-        const group = new T.Group()
-        group.add(new T.Mesh(droneHullGeo, droneHullMat))
-        group.add(new T.Mesh(droneEyeGeo, droneEyeMat))
-        const ring = new T.Mesh(droneRingGeo, droneHaloMat)
-        ring.rotation.x = Math.PI / 2
-        group.add(ring)
-        scene.add(group)
-        drones.push({
-            id: `drone-${droneWave}-${i}`,
-            group,
-            alive: true,
-            angle: (i / 6) * Math.PI * 2,
-            radius: 36 + (i % 3) * 18,
-            height: ((i % 2) * 2 - 1) * (10 + (i % 3) * 8),
-            speed: (0.42 + droneWave * 0.08) * (i % 2 === 0 ? 1 : -1)
-        })
-    }
-}
-spawnDroneWave()
-
-const volatileCores = []
-const coreCageMat = new T.MeshStandardMaterial({ color: 0x221b22, metalness: 0.82, roughness: 0.28 })
-const coreGlowMat = new T.MeshBasicMaterial({ color: 0xff5a3c })
-const coreRingMat = new T.MeshBasicMaterial({ color: 0xffd275 })
-const coreCageGeo = new T.OctahedronGeometry(2.6, 0)
-const coreGlowGeo = new T.OctahedronGeometry(1.7, 0)
-const coreRingGeo = new T.TorusGeometry(3.1, 0.12, 6, 28)
-for (let i = 0; i < 6; i++) {
-    const group = new T.Group()
-    group.add(new T.Mesh(coreCageGeo, coreCageMat))
-    group.add(new T.Mesh(coreGlowGeo, coreGlowMat))
-    group.add(new T.Mesh(coreRingGeo, coreRingMat))
-    const a = (i / 6) * Math.PI * 2
-    const home = ARENA_POS.clone().add(new T.Vector3(Math.cos(a) * 18, (i % 2 === 0 ? 5 : -5), Math.sin(a) * 18))
-    group.position.copy(home)
-    scene.add(group)
-    volatileCores.push({ id: `core-${i}`, group, home, alive: true, respawnAt: 0 })
-}
-
-function detonateCore(core, isChain = false, byMissile = false) {
-    if (!core.alive) return
-    core.alive = false; core.group.visible = false; core.respawnAt = time + 14
-    bumpFlow(1, isChain ? 150 : 100)
-    achievements.unlock('first_boom')
-    if (isChain) achievements.unlock('chain_boom')
-    if (byMissile) achievements.unlock('missile_hit')
-    prefs.monolithShatter()
-
-    const origin = core.group.position.clone()
-    spawnExplosion(origin, { color: 0xff6b3d, radius: 24, count: 32, impulse: 64, intensity: 1.2 })
-    for (const other of volatileCores) {
-        if (other.alive && other.group.position.distanceTo(origin) < 26) {
-            setTimeout(() => detonateCore(other, true, byMissile), 130)
+// Tier-2 Visual Region Commission: The Porcelain Expanse (isolated in porcelainWorldGroup)
+const porcelain = createPorcelainExpanse(T, porcelainWorldGroup, {
+    isMobile,
+    audio,
+    haptics: prefs,
+    onSparks: spawnSparks,
+    onToast: showToast,
+    onArchAwaken: ({ awakenedCount }) => {
+        // Auto-select the next unawakened arch for serene sightseeing guidance
+        const nextIdx = porcelain.ARCH_DEFS.findIndex(a => !a.awakened)
+        porcelainSelected = nextIdx >= 0 ? nextIdx : 3
+        if (awakenedCount >= 3) {
+            porcelainSelected = 3
+        }
+    },
+    onExpanseAwakened: () => {
+        archive.recordDiscovery('spec_porcelain_awaken')
+        const unlockedSkin = achievements.unlockSpecial('porcelain_awaken')
+        if (!unlockedSkin) {
+            showToast('THE PORCELAIN EXPANSE AWAKENED · FILIGREE ILLUMINATED')
         }
     }
-}
-
-function destroyDrone(drone, byMissile = false) {
-    if (!drone.alive) return
-    drone.alive = false; drone.group.visible = false
-    waveDestroyed++
-    bumpFlow(1, byMissile ? 250 : 150)
-    prefs.nearMiss()
-    spawnExplosion(drone.group.position.clone(), { color: 0x69e2ff, radius: 18, count: 26, impulse: 44, intensity: 1.0 })
-    if (byMissile) achievements.unlock('missile_hit')
-    if (waveDestroyed >= 6) {
-        achievements.unlock('wave_clear')
-        droneWave++
-        showToast(`ARENA CLEARED · WAVE ${droneWave} INCOMING`)
-        setTimeout(() => spawnDroneWave(), 2400)
-    }
-}
+})
 
 // ---------------------------------------------------------------------------
 // ARCHITECTURAL SLIPSTREAM BOOST RINGS (10 Rings = 3 InstancedMesh Draw Calls)
-// Supercharged into pulsing champagne-gold during Prism Resonance Overdrive
 // ---------------------------------------------------------------------------
 function lerpPos(a, b, t, yOff = 0) {
     return new T.Vector3().lerpVectors(a, b, t).add(new T.Vector3(0, yOff, 0))
@@ -754,7 +735,7 @@ slipRings.forEach((r, i) => {
     slipGlowMesh.setMatrixAt(i, ringDummy.matrix)
     slipTrimMesh.setMatrixAt(i, ringDummy.matrix)
 })
-scene.add(slipOuterMesh, slipGlowMesh, slipTrimMesh)
+meridianWorldGroup.add(slipOuterMesh, slipGlowMesh, slipTrimMesh)
 
 // ---------------------------------------------------------------------------
 // Sparse Ambient Dust Motes, Minimal Sculptural Asteroids & Warp Streaks
@@ -776,7 +757,7 @@ const motes = new T.Points(
     moteGeo,
     new T.PointsMaterial({ size: 2.2, sizeAttenuation: true, vertexColors: true, transparent: true, opacity: 0.55, depthWrite: false, blending: T.AdditiveBlending })
 )
-scene.add(motes)
+meridianWorldGroup.add(motes)
 
 const SHARD_COUNT = 36
 const shards = []
@@ -797,13 +778,13 @@ for (let i = 0; i < SHARD_COUNT; i++) {
         scale: new T.Vector3(2.4 + random() * 5, 4.5 + random() * 9, 2.4 + random() * 5)
     })
 }
-scene.add(shardMesh)
+meridianWorldGroup.add(shardMesh)
 
 const staticNearMiss = [
     ...shards.map(s => ({ id: s.id, label: 'MONOLITH SHARD', pos: s.pos, innerR: Math.max(s.scale.x, s.scale.y) + 1.5, outerR: Math.max(s.scale.x, s.scale.y) + 14 })),
     ...monolith.letters.map(L => ({ id: L.id, label: `LETTER ${L.ch}`, pos: L.group.position, innerR: 6.5, outerR: 16.5 })),
     { id: 'sing-rim', label: 'EVENT HORIZON', pos: SINGULARITY_POS, innerR: 62, outerR: 92 },
-    { id: 'forge-spire', label: 'SIGNAL FORGE', pos: FORGE_POS, innerR: 12, outerR: 28 },
+    { id: 'forge-spire', label: 'SIGNAL FORGE', pos: FORGE_POS, innerR: 15, outerR: 32 },
     { id: 'prism-core', label: 'PRISM CRYSTAL', pos: PRISM_POS, innerR: 26, outerR: 46 }
 ]
 
@@ -811,18 +792,19 @@ const STREAK_COUNT = isMobile ? 75 : 140
 const streakMat = new T.MeshBasicMaterial({ color: 0xc5f2ff, transparent: true, opacity: 0.32, depthWrite: false, blending: T.AdditiveBlending })
 const streaks = new T.InstancedMesh(new T.BoxGeometry(0.036, 0.036, 1), streakMat, STREAK_COUNT)
 const streakOffsets = Array.from({ length: STREAK_COUNT }, () => new T.Vector3((random() - 0.5) * 105, (random() - 0.5) * 64, (random() - 0.5) * 105))
-scene.add(streaks)
+meridianWorldGroup.add(streaks)
 
 // ---------------------------------------------------------------------------
 // Landmarks Registry, Player Vessel, Contrails & Shared Sky
 // ---------------------------------------------------------------------------
 const LANDMARKS = [
-    { id: 'drift', edition: '01 · ORIGIN', name: 'DRIFT MONOLITH', subtitle: 'Porcelain & brass shatter sculpture · R to reassemble', p: DRIFT_POS, chord: [130.81, 196.0, 293.66], accent: '#d9a166' },
-    { id: 'harp', edition: '02 · EAST', name: 'Chromatic Harp', subtitle: 'TSL resonant strings, shockwaves & melody replay', p: HARP_POS, chord: [146.83, 220.0, 329.63], accent: '#6bf2b2' },
-    { id: 'singularity', edition: '03 · WEST', name: 'Singularity Slingshot', subtitle: 'Lensed gravity well · 350 m/s curved overdrive', p: SINGULARITY_POS, chord: [110.0, 164.81, 246.94], accent: '#ffb35c' },
-    { id: 'prism', edition: '04 · DEEP NORTH', name: 'Prism Observatory', subtitle: 'Align 3 mirrors for 60s Sector Overdrive', p: PRISM_POS, chord: [164.81, 246.94, 369.99], accent: '#8be8ff' },
-    { id: 'forge', edition: '05 · SOUTHEAST', name: 'Signal Forge Citadel', subtitle: 'Personal local echo fireworks hearth', p: FORGE_POS, chord: [130.81, 196.0, 329.63], accent: '#ffd166' },
-    { id: 'arena', edition: '06 · SOUTHWEST', name: 'Sentinel Combat Arena', subtitle: 'Target drones & chain-reaction cores', p: ARENA_POS, chord: [110.0, 146.83, 220.0], accent: '#ff5a6e' }
+    { id: 'drift', discoveryId: 'lm_monolith', edition: '01 · ORIGIN', name: 'DRIFT MONOLITH', subtitle: 'Porcelain & brass shatter sculpture · R to reassemble', p: DRIFT_POS, chord: [130.81, 196.0, 293.66], accent: '#d9a166' },
+    { id: 'harp', discoveryId: 'lm_harp', edition: '02 · EAST', name: 'Chromatic Harp', subtitle: 'TSL resonant strings, shockwaves & melody replay', p: HARP_POS, chord: [146.83, 220.0, 329.63], accent: '#6bf2b2' },
+    { id: 'singularity', discoveryId: 'lm_singularity', edition: '03 · WEST', name: 'Singularity Slingshot', subtitle: 'Lensed gravity well · 350 m/s curved overdrive', p: SINGULARITY_POS, chord: [110.0, 164.81, 246.94], accent: '#ffb35c' },
+    { id: 'prism', discoveryId: 'lm_prism', edition: '04 · DEEP NORTH', name: 'Prism Observatory', subtitle: 'Align 3 mirrors for 60s Sector Overdrive', p: PRISM_POS, chord: [164.81, 246.94, 369.99], accent: '#8be8ff' },
+    { id: 'forge', discoveryId: 'lm_forge', edition: '05 · SOUTHEAST', name: 'Signal Forge Citadel', subtitle: 'Generative light-and-sound sculpture kiln', p: FORGE_POS, chord: [130.81, 196.0, 329.63], accent: '#ffd166' },
+    { id: 'arena', discoveryId: 'lm_arena', edition: '06 · SOUTHWEST', name: 'Sentinel Kinetic Arena', subtitle: 'Kinetic rings, evasive drones & chain cores', p: ARENA_POS, chord: [110.0, 146.83, 220.0], accent: '#ff5a6e' },
+    { id: 'threshold', discoveryId: 'lm_threshold', edition: '07 · THRESHOLD', name: 'The Porcelain Expanse', subtitle: 'Ivory Aperture Arch · Enter Tier-2 gallery region', p: THRESHOLD_POS, chord: [146.83, 220.0, 329.63], accent: '#f1eee7' }
 ]
 
 const craft = createShip(T)
@@ -858,30 +840,18 @@ sharedSky = new SharedSky(T, scene, {
             tuOrbit.reportPresence({ pilots, live })
         }
     },
-    onForgeSync: ({ count, live }) => {
-        globalForgeLive = Boolean(live)
-        if (typeof count === 'number') globalForgeCount = count
-        redrawForgeSign()
-    },
-    onForgeEcho: ({ count, isSelf }) => {
-        globalForgeLive = true
-        globalForgeCount = count
-        redrawForgeSign()
-        if (isSelf) {
-            showToast(`GLOBAL ECHO FORGED · #${count.toLocaleString()}`)
-        } else {
-            triggerForgeShockwave({ color: 0xffe082, radius: 34, count: 44, intensity: 0.92 })
-            audio.forgeGlobalEcho()
-            showToast(`SHARED SKY · GLOBAL ECHO #${count.toLocaleString()} IGNITED`)
-        }
+    onForgeSync: status => forge.syncRemoteStatus(status),
+    onForgeEcho: evt => {
+        forge.handleRemoteEcho(evt)
+        syncForgeBarUI()
     }
 })
 
 // ---------------------------------------------------------------------------
-// Phase 3: Daily Seeded Route, Asynchronous Ghost Racing & Capture Ladder
+// Daily Seeded Route, Asynchronous Ghost Racing & Capture Ladder
 // ---------------------------------------------------------------------------
 const ghostRecorder = new GhostRecorder()
-const ghostRacer = new GhostRacer(T, scene)
+const ghostRacer = new GhostRacer(T, meridianWorldGroup)
 let freeGhostActive = false
 
 function buildGhostShareUrl(code, seedStr = null) {
@@ -892,7 +862,7 @@ function buildGhostShareUrl(code, seedStr = null) {
     return u.toString()
 }
 
-const dailyRoute = new DailyRouteSystem(T, scene, {
+const dailyRoute = new DailyRouteSystem(T, meridianWorldGroup, {
     anchors: { DRIFT_POS, HARP_POS, SINGULARITY_POS, PRISM_POS, FORGE_POS, ARENA_POS },
     obsidianMat,
     onGatePass: ({ gateIdx, totalGates, label, pos, splitTime, isFinish }) => {
@@ -925,6 +895,13 @@ const dailyRoute = new DailyRouteSystem(T, scene, {
             ghostCode,
             gateSplits: result.gateSplits
         })
+        archive.recordDailyRun({
+            seed: result.seed,
+            timeSec: result.timeSec,
+            peakSpeed: result.peakSpeed,
+            ghostCode,
+            gateSplits: result.gateSplits
+        })
         lastSharedGhostUrl = buildGhostShareUrl(ghostCode, result.seed)
         audio.overdriveAwaken()
         prefs.overdrive()
@@ -940,11 +917,30 @@ const capture = new CaptureController({
     chaseCam,
     surface: 'drift',
     onToast: showToast,
+    onPostcardCaptured: result => {
+        archive.recordPostcard(result).catch(() => {})
+    },
     getMeta: () => {
+        const curSpeed = chaseCam.isPhotoMode() ? 0 : Math.round(Math.max(kinematics.speed, kinematics.velocity.length()))
+        if (activeRegion === 'porcelain') {
+            const pSt = porcelain.getState()
+            const wps = porcelain.getWaypoints()
+            const wp = wps[porcelainSelected] || wps[0]
+            return {
+                title: 'THE PORCELAIN EXPANSE',
+                kicker: 'TIER-2 COMMISSION · BONE GALLERY',
+                location: pSt.fullyAwakened ? 'EXPANSE AWAKENED · 3/3 ARCHES' : `${wp.name} · ${pSt.awakenedCount}/3 ARCHES`,
+                region: 'porcelain',
+                speed: curSpeed,
+                peakSpeed: Math.round(sessionPeakSpeed),
+                flow: 1,
+                trim: achievements.currentSkin().name,
+                deepPath: '/exhibitions/drift/?region=porcelain'
+            }
+        }
         const lm = LANDMARKS[selected]
         const mel = melody.getStatus()
         const best = dailyRoute.getBest()
-        const curSpeed = chaseCam.isPhotoMode() ? 0 : Math.round(Math.max(kinematics.speed, kinematics.velocity.length()))
         const deepPath = mel.ready
             ? `/exhibitions/drift/?melody=${mel.code}`
             : dailyRoute.active || best
@@ -954,6 +950,7 @@ const capture = new CaptureController({
             title: 'DRIFT MONOLITH',
             kicker: 'EXHIBITION 002 · MERIDIAN FRONTIER',
             location: dailyRoute.active ? `DAILY ROUTE · ${dailyRoute.seed}` : lm.name,
+            region: 'meridian',
             speed: curSpeed,
             peakSpeed: Math.round(sessionPeakSpeed),
             flow: flowLevel,
@@ -966,6 +963,162 @@ const capture = new CaptureController({
         }
     }
 })
+
+// ---------------------------------------------------------------------------
+// Seamless Zero-Reload Region Switcher (Meridian Frontier <-> The Porcelain Expanse)
+// ---------------------------------------------------------------------------
+const porcelainFog = new T.FogExp2(0xeae4d6, 0.00052)
+
+function applyRegionSwap(nextRegion) {
+    activeRegion = nextRegion === 'porcelain' ? 'porcelain' : 'meridian'
+    const isPorc = activeRegion === 'porcelain'
+
+    meridianWorldGroup.visible = !isPorc
+    porcelainWorldGroup.visible = isPorc
+    document.body.classList.toggle('region-porcelain', isPorc)
+
+    clearSparksAndProjectiles()
+    auto = false
+    firingHeld = false
+
+    // Pause Daily Route & combat cleanly on Porcelain entry
+    if (isPorc) {
+        if (dailyRoute.active) {
+            dailyRoute.abort()
+            ghostRecorder.abort()
+            ghostRacer.stop()
+        }
+        if (melody.replaying) melody.stopReplay()
+    }
+
+    // Swap combat buttons cleanly (calm exploration in Porcelain, full frontier in Meridian)
+    const fireBtn = $('fireBtn')
+    const missileBtn = $('missileBtn')
+    const ascendBtn = $('ascendBtn')
+    if (fireBtn) fireBtn.hidden = isPorc
+    if (missileBtn) missileBtn.hidden = isPorc
+    if (ascendBtn) {
+        ascendBtn.textContent = isPorc ? '← MERIDIAN' : '↑ ORBIT'
+        ascendBtn.title = isPorc ? 'Return to Meridian Frontier' : 'Ascend to the Orbital Atlas'
+    }
+    if (brandSubEl) {
+        brandSubEl.textContent = isPorc ? 'TIER-2 REGION · THE PORCELAIN EXPANSE' : 'EXHIBITION 002 · MERIDIAN FRONTIER'
+    }
+
+    // Swap studio lighting, atmospheric fog, exposure & physical flight law
+    if (isPorc) {
+        scene.background.setHex(0xece7dc)
+        scene.fog = porcelainFog
+        hemiLight.color.setHex(0xfffdf7)
+        hemiLight.groundColor.setHex(0x96958c)
+        hemiLight.intensity = 2.25
+        keyLight.color.setHex(0xfff4de)
+        keyLight.intensity = 2.8
+        keyLight.position.set(320, 420, 260)
+        rimLight.color.setHex(0xd6decc)
+        rimLight.intensity = 1.35
+        rimLight.position.set(-280, -140, -320)
+        renderer.toneMappingExposure = 1.04
+
+        // Low-Gravity Acoustic Drift kinematics profile
+        kinematics.cruiseSpeed = 36
+        kinematics.warpSpeed = 165
+        kinematics.driftAlign = 0.22
+        kinematics.normalAlign = 2.85
+        kinematics.driftSpeedKeep = 0.99
+        kinematics.snapBoostMax = 68
+
+        pilot.position.copy(porcelain.SPAWN_POS)
+        kinematics.yaw = 0
+        kinematics.pitch = 0.03
+        kinematics.speed = 38
+        pilot.rotation.set(kinematics.pitch, kinematics.yaw, 0, 'YXZ')
+        kinematics.forward.set(0, 0, -1).applyQuaternion(pilot.quaternion)
+        kinematics.velocity.copy(kinematics.forward).multiplyScalar(38)
+        const nextArch = porcelain.ARCH_DEFS.findIndex(a => !a.awakened)
+        porcelainSelected = nextArch >= 0 ? nextArch : 3
+        archive.recordDiscovery('spec_porcelain_entry')
+    } else {
+        scene.background.setHex(0x030509)
+        scene.fog = null
+        hemiLight.color.setHex(0xd8ecff)
+        hemiLight.groundColor.setHex(0x381d2c)
+        hemiLight.intensity = 1.9
+        keyLight.color.setHex(0xffdcb2)
+        keyLight.intensity = 3.2
+        keyLight.position.set(220, 180, 140)
+        rimLight.color.setHex(0x5ee0ff)
+        rimLight.intensity = 2.5
+        rimLight.position.set(-180, -90, -260)
+        renderer.toneMappingExposure = 1.16
+
+        // Restore Meridian Frontier kinematics profile
+        kinematics.cruiseSpeed = 32
+        kinematics.warpSpeed = 210
+        kinematics.driftAlign = 0.42
+        kinematics.normalAlign = 4.6
+        kinematics.driftSpeedKeep = 0.96
+        kinematics.snapBoostMax = 95
+
+        // Emerge smoothly just outside the Ivory Threshold Arch facing Meridian Origin
+        pilot.position.copy(THRESHOLD_POS).add(new T.Vector3(36, 4, 68))
+        const toOrigin = DRIFT_POS.clone().sub(pilot.position).normalize()
+        kinematics.yaw = Math.atan2(-toOrigin.x, -toOrigin.z)
+        kinematics.pitch = Math.asin(T.MathUtils.clamp(toOrigin.y, -0.7, 0.7))
+        kinematics.speed = 42
+        pilot.rotation.set(kinematics.pitch, kinematics.yaw, 0, 'YXZ')
+        kinematics.forward.set(0, 0, -1).applyQuaternion(pilot.quaternion)
+        kinematics.velocity.copy(kinematics.forward).multiplyScalar(42)
+        selected = 0
+    }
+
+    chaseCam.initialized = false
+    contrails.reset(pilot)
+    portalCooldownUntil = performance.now() + 4200
+    sharedSky.setSector(isPorc ? 'porcelain' : 'meridian')
+    updateDailyHud()
+    updateMelodyHud(melody.getStatus())
+}
+
+function enterRegion(nextRegion, { instant = false } = {}) {
+    const targetRegion = nextRegion === 'porcelain' ? 'porcelain' : 'meridian'
+    if (ascending || regionTransitioning || activeRegion === targetRegion) return
+    release()
+    if (panel.open) panel.close()
+
+    if (instant) {
+        applyRegionSwap(targetRegion)
+        return
+    }
+
+    regionTransitioning = true
+    const toPorc = targetRegion === 'porcelain'
+    if (toPorc) audio.porcelainBell(0, false)
+    else audio.chime(392.0, 0.9, 0.14)
+    prefs.slipstream()
+
+    const labelEl = shroud.querySelector('.shroud-label')
+    if (labelEl) {
+        labelEl.textContent = toPorc
+            ? 'APERTURE THRESHOLD · THE PORCELAIN EXPANSE'
+            : 'RETURN THRESHOLD · MERIDIAN FRONTIER'
+    }
+    shroud.classList.toggle('porcelain', toPorc)
+    shroud.classList.add('entering')
+
+    setTimeout(() => {
+        applyRegionSwap(targetRegion)
+    }, 440)
+
+    setTimeout(() => {
+        shroud.classList.remove('entering')
+        regionTransitioning = false
+        showToast(toPorc
+            ? 'THE PORCELAIN EXPANSE · AWAKEN 3 RESONANCE ARCHES'
+            : 'MERIDIAN FRONTIER · OPEN SPACE')
+        setTimeout(() => shroud.classList.remove('porcelain'), 860)
+    }, 900)
+}
 
 // ---------------------------------------------------------------------------
 // Weapons, Camera Cycle, Melody Replay & Controls
@@ -985,7 +1138,7 @@ function ensureAudioUnlocked() {
 }
 
 function fireCannons() {
-    if (chaseCam.isPhotoMode()) return
+    if (activeRegion !== 'meridian' || chaseCam.isPhotoMode()) return
     const now = performance.now()
     if (now - lastFireMs < 120) return
     lastFireMs = now
@@ -1005,6 +1158,7 @@ function fireCannons() {
 }
 
 function findNearestLockTarget() {
+    if (activeRegion !== 'meridian') return null
     let best = null, bestScore = Infinity
     tmpFwd.set(0, 0, -1).applyQuaternion(pilot.quaternion)
 
@@ -1020,15 +1174,14 @@ function findNearestLockTarget() {
         }
     }
 
-    for (const d of drones) if (d.alive) testCandidate('drone', d.id, d, d.group.position)
-    for (const c of volatileCores) if (c.alive) testCandidate('core', c.id, c, c.group.position)
+    arena.getLockCandidates(testCandidate)
     for (const m of prism.mirrorSats) if (!m.aligned) testCandidate('mirror', m.id, m, m.group.position)
     for (const l of monolith.letters) testCandidate('letter', l.id, l, l.group.position)
     return best
 }
 
 function fireMissile() {
-    if (chaseCam.isPhotoMode()) return
+    if (activeRegion !== 'meridian' || chaseCam.isPhotoMode()) return
     const now = performance.now()
     if (now - lastMissileMs < 580) return
     lastMissileMs = now
@@ -1067,6 +1220,10 @@ function selectCameraMode(modeId, announce = true) {
 if (camBtn) camBtn.onclick = () => selectCameraMode(null, true)
 
 function toggleMelodyReplay() {
+    if (activeRegion !== 'meridian') {
+        showToast('RETURN TO MERIDIAN TO PLAY THE CHROMATIC HARP')
+        return
+    }
     if (melody.replaying) {
         melody.stopReplay()
         showToast('SKY MELODY STOPPED')
@@ -1082,24 +1239,26 @@ function toggleMelodyReplay() {
 }
 if (melodyReplayBtn) melodyReplayBtn.onclick = toggleMelodyReplay
 
-async function shareMelodyLink() {
-    const url = melody.getShareUrl()
-    if (!url) {
+async function shareMelodyLink(codeOverride = null, labelOverride = null) {
+    const code = codeOverride || melody.getCode()
+    if (!code) {
         showToast('PLUCK 4 HARP STRINGS TO SHARE A MELODY')
         return
     }
+    const url = `${location.origin}${location.pathname}?melody=${encodeURIComponent(code)}`
+    const lbl = labelOverride || melody.getLabel() || code
     const res = await shareOrCopyUrl({
         url,
         title: 'DRIFT MONOLITH - Sky Melody',
-        text: `Play & duet with this Chromatic Harp melody (${melody.getLabel()}) in Things Unimagined.`
+        text: `Play & duet with this Chromatic Harp melody (${lbl}) in Things Unimagined.`
     })
     if (res.ok) showToast(res.method === 'share' ? 'SKY MELODY SHARED' : 'SKY MELODY LINK COPIED')
 }
-if (melodyShareBtn) melodyShareBtn.onclick = shareMelodyLink
+if (melodyShareBtn) melodyShareBtn.onclick = () => shareMelodyLink()
 
 function updateDailyHud() {
     if (!dailyHud) return
-    const show = dailyRoute.active && !panel.open && !ascending && !chaseCam.isPhotoMode()
+    const show = activeRegion === 'meridian' && dailyRoute.active && !panel.open && !ascending && !chaseCam.isPhotoMode()
     dailyHud.hidden = !show
     if (!show) return
     const st = dailyRoute.getStatus()
@@ -1148,6 +1307,7 @@ if (arrivalActionBtn) arrivalActionBtn.onclick = () => { if (activeArrival?.onAc
 if (arrivalDismissBtn) arrivalDismissBtn.onclick = dismissArrival
 
 function startDailyRoute({ seed = null, ghostCode = null } = {}) {
+    if (activeRegion !== 'meridian') applyRegionSwap('meridian')
     dismissArrival()
     ensureAudioUnlocked()
     auto = false
@@ -1164,7 +1324,6 @@ function startDailyRoute({ seed = null, ghostCode = null } = {}) {
         pitch: kinematics.pitch
     })
 
-    // Load racing ghost: explicit arg -> incoming URL ghost (matching seed) -> local PB ghost
     let raceCode = ghostCode
     if (!raceCode && incomingGhost && (!incomingGhost.dailySeed || incomingGhost.dailySeed === circuit.seed)) {
         raceCode = incomingGhost
@@ -1192,8 +1351,10 @@ function abortDailyRoute() {
 }
 if (dailyAbortBtn) dailyAbortBtn.onclick = abortDailyRoute
 
-function startFreeGhostPlayback(ghostObj) {
+function startFreeGhostPlayback(ghostInput) {
+    const ghostObj = typeof ghostInput === 'string' ? decodeGhost(ghostInput) : ghostInput
     if (!ghostObj || !ghostRacer.load(ghostObj)) return
+    if (activeRegion !== 'meridian') applyRegionSwap('meridian')
     dismissArrival()
     ensureAudioUnlocked()
     auto = false
@@ -1213,6 +1374,10 @@ function startFreeGhostPlayback(ghostObj) {
 }
 
 function toggleFreeGhostRecord() {
+    if (activeRegion !== 'meridian') {
+        showToast('RETURN TO MERIDIAN TO RECORD GHOST TRAILS')
+        return
+    }
     if (dailyRoute.active) {
         showToast('GHOST ALREADY RECORDING FOR DAILY ROUTE')
         return
@@ -1222,8 +1387,13 @@ function toggleFreeGhostRecord() {
         const code = ghostRecorder.finish({ finalPos: pilot.position, yaw: kinematics.yaw, pitch: kinematics.pitch })
         if (code) {
             lastSharedGhostUrl = buildGhostShareUrl(code, null)
+            archive.recordFreeGhost({
+                code,
+                finishSec: ghostRecorder.lastFinishSec,
+                trimName: achievements.currentSkin().name
+            })
             ghostRacer.load(code)
-            showToast('GHOST RECORDED · READY TO SHARE OR RACE')
+            showToast('GHOST RECORDED · SAVED TO ARCHIVE')
         }
         return
     }
@@ -1252,6 +1422,10 @@ async function shareGhostLink(code, seedStr = null) {
     if (res.ok) showToast(res.method === 'share' ? 'GHOST CHALLENGE SHARED' : 'GHOST CHALLENGE LINK COPIED')
 }
 
+// ---------------------------------------------------------------------------
+// Modals: Daily Finish, Forge Signature Composer, Personal Exploration Archive,
+// Capture & Share Studio, Sector Map, and Achievements & Vessel Trims
+// ---------------------------------------------------------------------------
 function openDailyFinishModal({ result, ghostCode, improved, best, ghostDelta, racedGhost }) {
     release()
     $('panelEyebrow').textContent = `DAILY MERIDIAN ROUTE · ${result.seed}${improved ? ' · NEW PERSONAL BEST' : ''}`
@@ -1302,6 +1476,165 @@ function openDailyFinishModal({ result, ghostCode, improved, best, ghostDelta, r
     doneRow.onclick = () => panel.close()
     body.append(doneRow)
 
+    if (!panel.open) panel.showModal()
+}
+
+function openForgeComposerModal() {
+    release()
+    const cur = forge.getSignature()
+    const st = forge.getState()
+    const modeLbl = st.globalForgeLive ? `SHARED SKY · GLOBAL #${(st.globalForgeCount || 0).toLocaleString()}` : `LOCAL HEARTH · #${st.localEchoes.toLocaleString()}`
+    $('panelEyebrow').textContent = `SIGNAL FORGE CITADEL · ${modeLbl}`
+    $('panelTitle').textContent = 'Generative Signature Composer'
+    const body = $('panelBody')
+    body.replaceChildren()
+
+    const desc = document.createElement('p')
+    desc.className = 'panel-desc'
+    desc.textContent = 'Compose a rising light-and-sound sculpture for the obsidian orbital kiln. Forged signatures save to your Personal Archive and radiate live across the Shared Sky when connected.'
+    body.append(desc)
+
+    const box = document.createElement('div')
+    box.className = 'settings-block'
+
+    const formLbl = document.createElement('small')
+    formLbl.textContent = 'SCULPTURE FORM'
+    const formRow = document.createElement('div')
+    formRow.className = 'skin-grid'
+    for (const f of FORGE_FORMS) {
+        const b = document.createElement('button')
+        b.type = 'button'
+        b.className = 'skin-chip' + (cur.form === f.id ? ' active' : '')
+        b.textContent = f.label
+        b.onclick = () => {
+            forge.setSignature({ form: f.id })
+            syncForgeBarUI()
+            audio.chime(523.25, 0.35, 0.08)
+            openForgeComposerModal()
+        }
+        formRow.append(b)
+    }
+
+    const chordLbl = document.createElement('small')
+    chordLbl.textContent = 'HARMONIC CHORD'
+    const chordRow = document.createElement('div')
+    chordRow.className = 'skin-grid'
+    for (const c of FORGE_CHORDS) {
+        const b = document.createElement('button')
+        b.type = 'button'
+        b.className = 'skin-chip' + (cur.chord === c.id ? ' active' : '')
+        b.textContent = c.label
+        b.onclick = () => {
+            ensureAudioUnlocked()
+            forge.setSignature({ chord: c.id })
+            syncForgeBarUI()
+            audio.forgeSculptureBloom(c.id, 0.45)
+            openForgeComposerModal()
+        }
+        chordRow.append(b)
+    }
+
+    const palLbl = document.createElement('small')
+    palLbl.textContent = 'LUMINANCE PALETTE'
+    const palRow = document.createElement('div')
+    palRow.className = 'skin-grid'
+    for (const p of FORGE_PALETTES) {
+        const b = document.createElement('button')
+        b.type = 'button'
+        b.className = 'skin-chip' + (cur.palette === p.id ? ' active' : '')
+        b.innerHTML = `<span class="swatch" style="background:${p.cssA}"></span>${p.label}`
+        b.onclick = () => {
+            forge.setSignature({ palette: p.id })
+            syncForgeBarUI()
+            audio.chime(659.25, 0.35, 0.08)
+            openForgeComposerModal()
+        }
+        palRow.append(b)
+    }
+
+    box.append(formLbl, formRow, chordLbl, chordRow, palLbl, palRow)
+    body.append(box)
+
+    const igniteRow = document.createElement('button')
+    igniteRow.className = 'row'
+    igniteRow.innerHTML = `<small>ACTIVE SIGNATURE · ${cur.summary.toUpperCase()}</small><span class="row-title">Ignite Generative Sculpture</span><span class="row-badge">IGNITE ✦</span>`
+    igniteRow.onclick = () => {
+        panel.close()
+        if (activeRegion !== 'meridian') applyRegionSwap('meridian')
+        igniteForge()
+    }
+    body.append(igniteRow)
+
+    const archRow = document.createElement('button')
+    archRow.className = 'row'
+    archRow.innerHTML = '<small>PERSONAL EXPLORATION ARCHIVE</small><span class="row-title">View Forged Signal History</span><span class="row-badge">ARCHIVE -></span>'
+    archRow.onclick = () => openArchiveModal('signals')
+    body.append(archRow)
+
+    if (!panel.open) panel.showModal()
+}
+
+let archiveTab = 'discoveries'
+function openArchiveModal(tab = archiveTab, confirmClear = false) {
+    release()
+    archiveTab = tab || 'discoveries'
+    renderArchivePanel({
+        archive,
+        achievements,
+        panelEyebrowEl: $('panelEyebrow'),
+        panelTitleEl: $('panelTitle'),
+        panelBodyEl: $('panelBody'),
+        activeTab: archiveTab,
+        confirmClear,
+        onTabChange: nextTab => openArchiveModal(nextTab, false),
+        onRaceGhost: ({ seed, ghostCode }) => {
+            if (seed) startDailyRoute({ seed, ghostCode })
+            else if (ghostCode) startFreeGhostPlayback(ghostCode)
+        },
+        onCopyGhostLink: ({ seed, ghostCode }) => shareGhostLink(ghostCode, seed),
+        onReplayMelody: item => {
+            const notes = MelodyRecorder.decode(item.code)
+            if (notes.length >= 4) {
+                melody.savedNotes = notes
+                melody.fromUrl = item.source === 'received'
+                updateMelodyHud(melody.getStatus())
+            }
+            if (activeRegion !== 'meridian') applyRegionSwap('meridian')
+            panel.close()
+            selected = 1
+            pilot.position.set(HARP_POS.x + 28, HARP_POS.y + 4, HARP_POS.z + 78)
+            const toHarp = HARP_POS.clone().sub(pilot.position).normalize()
+            kinematics.yaw = Math.atan2(-toHarp.x, -toHarp.z)
+            kinematics.pitch = Math.asin(T.MathUtils.clamp(toHarp.y, -0.8, 0.8))
+            kinematics.speed = 24
+            pilot.rotation.set(kinematics.pitch, kinematics.yaw, 0, 'YXZ')
+            kinematics.forward.set(0, 0, -1).applyQuaternion(pilot.quaternion)
+            kinematics.velocity.copy(kinematics.forward).multiplyScalar(24)
+            chaseCam.initialized = false
+            contrails.reset(pilot)
+            toggleMelodyReplay()
+        },
+        onCopyMelodyLink: item => shareMelodyLink(item.code, item.label),
+        onEquipSignal: item => {
+            const meta = forge.setSignature({ form: item.form, chord: item.chord, palette: item.palette })
+            syncForgeBarUI()
+            if (activeRegion !== 'meridian') applyRegionSwap('meridian')
+            selected = 4
+            auto = true
+            panel.close()
+            showToast(`SIGNATURE EQUIPPED · ${meta.summary.toUpperCase()}`)
+        },
+        onClearArchive: async confirmed => {
+            if (!confirmed) {
+                openArchiveModal(archiveTab, true)
+                return
+            }
+            await archive.clearAll()
+            showToast('LOCAL EXPLORATION ARCHIVE CLEARED')
+            openArchiveModal(archiveTab, false)
+        },
+        onToast: showToast
+    })
     if (!panel.open) panel.showModal()
 }
 
@@ -1367,7 +1700,6 @@ function openCaptureModal() {
     box.append(aspLbl, aspRow, dirLbl, dirRow)
     body.append(box)
 
-    // Tier 1: PNG Flight Postcard
     const snapRow = document.createElement('button')
     snapRow.className = 'row'
     snapRow.innerHTML = `<small>TIER 1 · 100% CROSS-BROWSER PNG · APERTURE STAMP</small><span class="row-title">Save Flight Postcard (${st.aspect})</span><span class="row-badge">SNAP PNG</span>`
@@ -1377,7 +1709,6 @@ function openCaptureModal() {
     }
     body.append(snapRow)
 
-    // Tier 2: 8-second MediaRecorder clip
     const clipRow = document.createElement('button')
     clipRow.className = 'row'
     if (st.clipSupported) {
@@ -1396,7 +1727,6 @@ function openCaptureModal() {
     }
     body.append(clipRow)
 
-    // Tier 3: Clean Cinema Mode fallback
     const cinRow = document.createElement('button')
     cinRow.className = 'row'
     cinRow.innerHTML = `<small>TIER 3 · ZERO-HUD SCREEN-RECORD MODE · KEY H</small><span class="row-title">${st.cinemaMode ? 'Exit Clean Cinema Mode' : `Enter Clean Cinema Mode${st.aspect === '9:16' ? ' (9:16 Guides)' : ''}`}</span><span class="row-badge">${st.cinemaMode ? 'EXIT' : 'CINEMA'}</span>`
@@ -1406,27 +1736,28 @@ function openCaptureModal() {
     }
     body.append(cinRow)
 
-    // Free-flight Ghost capture / share
-    const ghostRow = document.createElement('button')
-    ghostRow.className = 'row'
-    if (freeGhostActive) {
-        ghostRow.innerHTML = `<small>RECORDING SPECTRAL TRAIL · ${ghostRecorder.elapsed.toFixed(1)}S / 45S</small><span class="row-title">Finish & Encode Ghost Flight</span><span class="row-badge">FINISH</span>`
-        ghostRow.onclick = () => { toggleFreeGhostRecord(); openCaptureModal() }
-    } else if (ghostRecorder.lastCode) {
-        ghostRow.innerHTML = `<small>LAST RECORDED GHOST · ${formatRouteTime(ghostRecorder.lastFinishSec)}</small><span class="row-title">Share Ghost Flight Link</span><span class="row-badge">SHARE -></span>`
-        ghostRow.onclick = () => shareGhostLink(ghostRecorder.lastCode, ghostRecorder.dailySeed)
-    } else {
-        ghostRow.innerHTML = '<small>ASYNCHRONOUS GHOST CODEC · UP TO 45S</small><span class="row-title">Record Free-Flight Ghost Trail</span><span class="row-badge">RECORD</span>'
-        ghostRow.onclick = () => { panel.close(); toggleFreeGhostRecord() }
-    }
-    body.append(ghostRow)
+    if (activeRegion === 'meridian') {
+        const ghostRow = document.createElement('button')
+        ghostRow.className = 'row'
+        if (freeGhostActive) {
+            ghostRow.innerHTML = `<small>RECORDING SPECTRAL TRAIL · ${ghostRecorder.elapsed.toFixed(1)}S / 45S</small><span class="row-title">Finish & Encode Ghost Flight</span><span class="row-badge">FINISH</span>`
+            ghostRow.onclick = () => { toggleFreeGhostRecord(); openCaptureModal() }
+        } else if (ghostRecorder.lastCode) {
+            ghostRow.innerHTML = `<small>LAST RECORDED GHOST · ${formatRouteTime(ghostRecorder.lastFinishSec)}</small><span class="row-title">Share Ghost Flight Link</span><span class="row-badge">SHARE -></span>`
+            ghostRow.onclick = () => shareGhostLink(ghostRecorder.lastCode, ghostRecorder.dailySeed)
+        } else {
+            ghostRow.innerHTML = '<small>ASYNCHRONOUS GHOST CODEC · UP TO 45S</small><span class="row-title">Record Free-Flight Ghost Trail</span><span class="row-badge">RECORD</span>'
+            ghostRow.onclick = () => { panel.close(); toggleFreeGhostRecord() }
+        }
+        body.append(ghostRow)
 
-    if (melody.hasPhrase()) {
-        const melShareRow = document.createElement('button')
-        melShareRow.className = 'row'
-        melShareRow.innerHTML = `<small>CHROMATIC HARP · ?melody=${melody.getCode()}</small><span class="row-title">Share Sky Melody Deep Link</span><span class="row-badge">SHARE ♪</span>`
-        melShareRow.onclick = () => shareMelodyLink()
-        body.append(melShareRow)
+        if (melody.hasPhrase()) {
+            const melShareRow = document.createElement('button')
+            melShareRow.className = 'row'
+            melShareRow.innerHTML = `<small>CHROMATIC HARP · ?melody=${melody.getCode()}</small><span class="row-title">Share Sky Melody Deep Link</span><span class="row-badge">SHARE ♪</span>`
+            melShareRow.onclick = () => shareMelodyLink()
+            body.append(melShareRow)
+        }
     }
 
     if (!panel.open) panel.showModal()
@@ -1447,8 +1778,8 @@ const tmpDesired = new T.Vector3()
 const tmpLook = new T.Vector3()
 
 $('instructions').textContent = isMobile
-    ? 'Drag to steer · Hold DRIFT to slide · Tap CAM for Photo & Postcards'
-    : 'C / Ctrl: Drift · Space: Fire · E: Missile · R: Reform · V: Camera · K: Capture · H: Cinema'
+    ? 'Drag to steer · Hold DRIFT to slide · Tap SECTOR for Archive & Expanse'
+    : 'C / Ctrl: Drift · Space: Fire · E: Missile · R: Reform · J: Archive · V: Camera · K: Capture · H: Cinema'
 setTimeout(() => { $('instructions').hidden = true }, 6500)
 
 if (new URLSearchParams(location.search).get('entry') === 'descent') {
@@ -1458,9 +1789,24 @@ if (new URLSearchParams(location.search).get('entry') === 'descent') {
 }
 updateMelodyHud(melody.getStatus())
 
-// Handle incoming playable deep links (?ghost=, ?melody=, ?seed=)
+// Handle incoming playable deep links (?region=porcelain, ?ghost=, ?melody=, ?seed=, ?equipSig=)
 ;(function initDeepLinks() {
     const params = new URLSearchParams(location.search)
+
+    const equipSigParam = params.get('equipSig')
+    if (equipSigParam) {
+        const [form, chord, palette] = equipSigParam.split(':')
+        const meta = forge.setSignature({ form, chord, palette })
+        syncForgeBarUI()
+        selected = 4
+        showToast(`SIGNATURE EQUIPPED · ${meta.summary.toUpperCase()}`)
+    }
+
+    if (params.get('region') === 'porcelain') {
+        enterRegion('porcelain', { instant: true })
+        return
+    }
+
     const ghostParam = params.get('ghost')
     if (ghostParam) {
         const decoded = decodeGhost(ghostParam)
@@ -1487,7 +1833,6 @@ updateMelodyHud(melody.getStatus())
     }
 
     if (melody.arrivalPending) {
-        // Position the visitor gracefully facing the Chromatic Harp so the incoming melody is immediate
         selected = 1
         pilot.position.set(HARP_POS.x + 28, HARP_POS.y + 4, HARP_POS.z + 78)
         const toHarp = HARP_POS.clone().sub(pilot.position).normalize()
@@ -1522,6 +1867,7 @@ function beginAscent() {
     if (ascending) return
     ascending = true; release(); auto = false
     audio.chime(523.25, 1.1, 0.14)
+    shroud.classList.remove('porcelain')
     shroud.querySelector('.shroud-label').textContent = 'ORBITAL ASCENT · ORBITAL ATLAS'
     shroud.classList.add('entering')
     setTimeout(() => location.assign(isStandalone ? './index.html?entry=ascent' : ASCENT_URL), 900)
@@ -1538,7 +1884,7 @@ window.addEventListener('blur', release)
 document.addEventListener('visibilitychange', release)
 
 canvas.onpointerdown = e => {
-    if (touch || ascending) return
+    if (touch || ascending || regionTransitioning) return
     $('instructions').hidden = true; auto = false
     touch = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, id: e.pointerId }
     canvas.setPointerCapture(e.pointerId)
@@ -1564,7 +1910,7 @@ canvas.addEventListener('wheel', e => {
 }, { passive: false })
 
 $('boost').onpointerdown = e => {
-    if (ascending) return
+    if (ascending || regionTransitioning) return
     if (chaseCam.isPhotoMode()) selectCameraMode('chase', false)
     $('instructions').hidden = true; boost = true
     e.currentTarget.setPointerCapture(e.pointerId); $('boost').classList.add('on')
@@ -1574,7 +1920,7 @@ $('boost').onlostpointercapture = () => { boost = false; $('boost').classList.re
 const driftBtn = $('driftBtn')
 if (driftBtn) {
     driftBtn.onpointerdown = e => {
-        if (ascending) return
+        if (ascending || regionTransitioning) return
         if (chaseCam.isPhotoMode()) selectCameraMode('chase', false)
         $('instructions').hidden = true; auto = false; driftHeld = true
         e.currentTarget.setPointerCapture(e.pointerId); driftBtn.classList.add('on')
@@ -1583,14 +1929,39 @@ if (driftBtn) {
 }
 
 $('fireBtn').onpointerdown = e => {
-    if (ascending) return
+    if (ascending || regionTransitioning || activeRegion !== 'meridian') return
     firingHeld = true; e.currentTarget.setPointerCapture(e.pointerId); $('fireBtn').classList.add('on')
     fireCannons()
 }
 $('fireBtn').onlostpointercapture = () => { firingHeld = false; $('fireBtn').classList.remove('on') }
-$('missileBtn').onclick = () => { if (!ascending) fireMissile() }
-interactBtn.onclick = () => igniteForge()
-$('ascendBtn').onclick = beginAscent
+$('missileBtn').onclick = () => { if (!ascending && !regionTransitioning && activeRegion === 'meridian') fireMissile() }
+
+if (forgeFormBtn) forgeFormBtn.onclick = () => {
+    const meta = forge.cycleSignaturePart('form')
+    syncForgeBarUI()
+    audio.chime(523.25, 0.35, 0.08)
+    showToast(`FORGE FORM · ${meta.formLabel.toUpperCase()}`)
+}
+if (forgeChordBtn) forgeChordBtn.onclick = () => {
+    ensureAudioUnlocked()
+    const meta = forge.cycleSignaturePart('chord')
+    syncForgeBarUI()
+    audio.forgeSculptureBloom(meta.chord, 0.4)
+    showToast(`FORGE CHORD · ${meta.chordLabel.toUpperCase()}`)
+}
+if (forgePalBtn) forgePalBtn.onclick = () => {
+    const meta = forge.cycleSignaturePart('palette')
+    syncForgeBarUI()
+    audio.chime(659.25, 0.35, 0.08)
+    showToast(`FORGE PALETTE · ${meta.paletteLabel.toUpperCase()}`)
+}
+if (forgeComposeBtn) forgeComposeBtn.onclick = openForgeComposerModal
+if (interactBtn) interactBtn.onclick = () => igniteForge()
+
+$('ascendBtn').onclick = () => {
+    if (activeRegion === 'porcelain') enterRegion('meridian')
+    else beginAscent()
+}
 
 $('audioBtn').onclick = () => {
     const on = audio.toggle()
@@ -1626,15 +1997,16 @@ window.addEventListener('keydown', e => {
 }, true)
 
 window.onkeydown = e => {
-    if (panel.open || ascending) return
+    if (panel.open || ascending || regionTransitioning) return
     if (e.code === 'KeyH') { e.preventDefault(); capture.toggleCinemaMode(); return }
     if (e.code === 'KeyK') { e.preventDefault(); openCaptureModal(); return }
+    if (e.code === 'KeyJ') { e.preventDefault(); openArchiveModal(); return }
     if (e.code === 'KeyV') { e.preventDefault(); selectCameraMode(null, true); return }
-    if (e.code === 'KeyR') { e.preventDefault(); ensureAudioUnlocked(); monolith.startReassembly({ auto: false }); return }
-    if (e.code === 'KeyP') { e.preventDefault(); toggleMelodyReplay(); return }
-    if (e.code === 'Space' || e.code === 'KeyF') { e.preventDefault(); fireCannons(); return }
-    if (e.code === 'KeyE' || e.code === 'KeyM') { e.preventDefault(); fireMissile(); return }
-    if (e.code === 'Enter' && !interactBtn.hidden) { e.preventDefault(); igniteForge(); return }
+    if (e.code === 'KeyR' && activeRegion === 'meridian') { e.preventDefault(); ensureAudioUnlocked(); monolith.startReassembly({ auto: false }); return }
+    if (e.code === 'KeyP' && activeRegion === 'meridian') { e.preventDefault(); toggleMelodyReplay(); return }
+    if ((e.code === 'Space' || e.code === 'KeyF') && activeRegion === 'meridian') { e.preventDefault(); fireCannons(); return }
+    if ((e.code === 'KeyE' || e.code === 'KeyM') && activeRegion === 'meridian') { e.preventDefault(); fireMissile(); return }
+    if (e.code === 'Enter' && forgeBar && !forgeBar.hidden) { e.preventDefault(); igniteForge(); return }
     if (['KeyC', 'KeyQ', 'ControlLeft', 'ControlRight'].includes(e.code)) {
         e.preventDefault(); $('instructions').hidden = true; keys.add(e.code); auto = false
         $('driftBtn')?.classList.add('on'); return
@@ -1705,12 +2077,64 @@ function appendControlsSettings(container, refreshFn) {
 function openSectorModal() {
     release()
     const pb = achievements.getFlowBest()
-    const dailySt = dailyRoute.getStatus()
-    $('panelEyebrow').textContent = `MERIDIAN FRONTIER · FLOW PB x${pb.mult}${overdriveActive ? ' · OVERDRIVE ACTIVE' : ''}`
-    $('panelTitle').textContent = `Sector Map · Score ${combatScore.toLocaleString()}`
+    const archSum = archive.getSummary()
     const body = $('panelBody')
     body.replaceChildren()
+
+    if (activeRegion === 'porcelain') {
+        const pSt = porcelain.getState()
+        $('panelEyebrow').textContent = `TIER-2 REGION · RESONANCE ARCHES ${pSt.awakenedCount}/${pSt.totalArches}`
+        $('panelTitle').textContent = 'The Porcelain Expanse'
+        appendControlsSettings(body, openSectorModal)
+
+        const archRow = document.createElement('button'); archRow.className = 'row'
+        archRow.innerHTML = `<small>DISCOVERIES · ROUTES · MELODIES · SIGNALS · POSTCARDS (KEY J)</small><span class="row-title">Personal Exploration Archive</span><span class="row-badge">${archSum.discoveries}/${archSum.totalDiscoveries}</span>`
+        archRow.onclick = () => openArchiveModal('discoveries')
+        body.append(archRow)
+
+        const capRow = document.createElement('button'); capRow.className = 'row'
+        capRow.innerHTML = `<small>POSTCARD PNG · 8S CLIP · CINEMA MODE (KEY K)</small><span class="row-title">Capture & Share Studio</span><span class="row-badge">OPEN -></span>`
+        capRow.onclick = () => openCaptureModal()
+        body.append(capRow)
+
+        const wps = porcelain.getWaypoints()
+        wps.forEach((wp, i) => {
+            const el = document.createElement('button'); el.className = 'row'
+            const d = Math.round(wp.p.distanceTo(pilot.position))
+            el.innerHTML = `<small>${wp.edition} · ${wp.subtitle}</small><span class="row-title">${wp.name}</span><span class="row-badge">${wp.awakened ? 'AWAKE ✓' : `${d} m`}</span>`
+            el.onclick = () => {
+                if (chaseCam.isPhotoMode()) selectCameraMode('chase', false)
+                porcelainSelected = i
+                auto = true
+                panel.close()
+            }
+            body.append(el)
+        })
+
+        const retRow = document.createElement('button'); retRow.className = 'row'
+        retRow.innerHTML = '<small>CROSS BACK THROUGH RETURN APERTURE</small><span class="row-title">Return to Meridian Frontier</span><span class="row-badge">RETURN -></span>'
+        retRow.onclick = () => enterRegion('meridian')
+        body.append(retRow)
+
+        const asc = document.createElement('button'); asc.className = 'row'
+        asc.innerHTML = '<small>RETURN TO ORBITAL ATLAS</small><span class="row-title">Ascend to DRIFT Orbit</span><span class="row-badge">ASCEND -></span>'
+        asc.onclick = () => { panel.close(); beginAscent() }
+        body.append(asc)
+
+        if (!panel.open) panel.showModal()
+        return
+    }
+
+    const dailySt = dailyRoute.getStatus()
+    const arenaSt = arena.getState()
+    $('panelEyebrow').textContent = `MERIDIAN FRONTIER · FLOW PB x${pb.mult}${overdriveActive ? ' · OVERDRIVE ACTIVE' : ''}`
+    $('panelTitle').textContent = `Sector Map · Score ${combatScore.toLocaleString()}`
     appendControlsSettings(body, openSectorModal)
+
+    const archRow = document.createElement('button'); archRow.className = 'row'
+    archRow.innerHTML = `<small>DISCOVERIES · ROUTES · MELODIES · SIGNALS · POSTCARDS (KEY J)</small><span class="row-title">Personal Exploration Archive</span><span class="row-badge">${archSum.discoveries}/${archSum.totalDiscoveries}</span>`
+    archRow.onclick = () => openArchiveModal('discoveries')
+    body.append(archRow)
 
     const dailyRow = document.createElement('button'); dailyRow.className = 'row'
     const pbLabel = dailySt.bestTime != null ? `PB ${formatRouteTime(dailySt.bestTime)}` : '6 GATES'
@@ -1723,10 +2147,22 @@ function openSectorModal() {
     capRow.onclick = () => openCaptureModal()
     body.append(capRow)
 
+    const forgeRow = document.createElement('button'); forgeRow.className = 'row'
+    forgeRow.innerHTML = `<small>SIGNAL FORGE CITADEL · ${forge.getSignature().summary.toUpperCase()}</small><span class="row-title">Signal Forge Signature Composer</span><span class="row-badge">COMPOSE ✦</span>`
+    forgeRow.onclick = () => openForgeComposerModal()
+    body.append(forgeRow)
+
+    const porcRow = document.createElement('button'); porcRow.className = 'row'
+    const pSt = porcelain.getState()
+    porcRow.innerHTML = `<small>07 · THRESHOLD · TIER-2 GALLERY REGION (${pSt.awakenedCount}/${pSt.totalArches} ARCHES)</small><span class="row-title">Enter The Porcelain Expanse</span><span class="row-badge">ENTER -></span>`
+    porcRow.onclick = () => enterRegion('porcelain')
+    body.append(porcRow)
+
     LANDMARKS.forEach((lm, i) => {
         const el = document.createElement('button'); el.className = 'row'
         const d = Math.round(lm.p.distanceTo(pilot.position))
-        el.innerHTML = `<small>${lm.edition} · ${lm.subtitle}</small><span class="row-title">${lm.name}</span><span class="row-badge">${d} m</span>`
+        const extra = lm.id === 'arena' ? ` · Wave ${arenaSt.wave}` : ''
+        el.innerHTML = `<small>${lm.edition} · ${lm.subtitle}${extra}</small><span class="row-title">${lm.name}</span><span class="row-badge">${d} m</span>`
         el.onclick = () => {
             if (chaseCam.isPhotoMode()) selectCameraMode('chase', false)
             selected = i; auto = true; panel.close()
@@ -1779,6 +2215,13 @@ function openAchievementsModal() {
         skinWrap.append(btn)
     }
     $('panelBody').append(skinWrap)
+
+    const archLink = document.createElement('button')
+    archLink.className = 'row'
+    archLink.innerHTML = '<small>DISCOVERIES · ROUTES · MELODIES · SIGNALS · POSTCARDS (KEY J)</small><span class="row-title">Open Personal Exploration Archive</span><span class="row-badge">ARCHIVE -></span>'
+    archLink.onclick = () => openArchiveModal('discoveries')
+    $('panelBody').append(archLink)
+
     for (const a of ACHIEVEMENTS) {
         const done = achievements.unlocked.has(a.id)
         const el = document.createElement('div'); el.className = 'row'
@@ -1799,14 +2242,16 @@ window.addEventListener('resize', resize)
 resize()
 
 // ---------------------------------------------------------------------------
-// Main Open-Frontier Simulation Loop
+// Main Dual-Region Simulation Loop
 // ---------------------------------------------------------------------------
 function frame(ms) {
     const rawDt = Math.min((ms - last) / 1000, 0.055)
     const dt = rawDt * capture.getTimeScale(dailyRoute.active)
     last = ms; time += dt
 
-    const target = LANDMARKS[selected]
+    const isPorc = activeRegion === 'porcelain'
+    const porcWaypoints = isPorc ? porcelain.getWaypoints() : null
+    const target = isPorc ? (porcWaypoints[porcelainSelected] || porcWaypoints[0]) : LANDMARKS[selected]
     const delta = offset.copy(target.p).sub(pilot.position)
     const dist = delta.length()
 
@@ -1825,12 +2270,13 @@ function frame(ms) {
     let singState = { inWell: false, dist: 999, gravWell: 0, gravRadial: 0, charge: 0, tidalPull: 0 }
 
     const photoMode = chaseCam.isPhotoMode()
+    const simPaused = panel.open || photoMode || ascending || regionTransitioning
 
     if (!panel.open) {
-        if (firingHeld && !photoMode) fireCannons()
+        if (!isPorc && firingHeld && !photoMode && !regionTransitioning) fireCannons()
 
-        // Flow Resonance decay timer
-        if (flowTimer > 0 && !photoMode) {
+        // Flow Resonance decay timer (Meridian Frontier)
+        if (!isPorc && flowTimer > 0 && !photoMode) {
             flowTimer = Math.max(0, flowTimer - dt)
             if (flowTimer <= 0) {
                 flowLevel = 1
@@ -1843,9 +2289,9 @@ function frame(ms) {
         const wantDrift = driftHeld || keys.has('KeyC') || keys.has('KeyQ') || keys.has('ControlLeft') || keys.has('ControlRight')
 
         let autoWanted = null
-        if (auto && !ascending && !photoMode) {
-            autoWanted = Math.min(185, Math.max(0, (dist - 35) * 0.95))
-            if (dist < 42) auto = false
+        if (auto && !ascending && !regionTransitioning && !photoMode) {
+            autoWanted = Math.min(isPorc ? 135 : 185, Math.max(0, (dist - 30) * 0.95))
+            if (dist < (isPorc ? 18 : 42)) auto = false
         }
 
         flight = kinematics.step(dt, pilot, {
@@ -1854,21 +2300,21 @@ function frame(ms) {
             steerY: photoMode ? 0 : y,
             boost: power,
             driftHeld: wantDrift,
-            auto: auto && !ascending,
+            auto: auto && !ascending && !regionTransitioning,
             autoDelta: delta,
             autoDist: dist,
             autoWanted,
             overridePitch: ascending ? 0.85 : null,
             overrideSpeed: ascending ? 220 : null,
-            pauseLinear: photoMode
+            pauseLinear: photoMode || regionTransitioning
         })
 
         if (flight.snapTriggered) {
             audio.snapBoost(flight.snapCharge)
             prefs.driftSnap()
-            chaseCam.addShake(0.42 * flight.snapCharge, 1.4)
+            chaseCam.addShake(0.36 * flight.snapCharge, 1.3)
             spawnSparks(pilot.position, achievements.currentSkin().plasma || 0x8be8ff, 12, 16, 48, 0.35)
-            if (flight.snapCharge >= 0.45) {
+            if (!isPorc && flight.snapCharge >= 0.45) {
                 bumpFlow(1, 60, false)
                 showToast(`SNAP-OUT BOOST · FLOW x${flowLevel}`)
             } else {
@@ -1876,68 +2322,91 @@ function frame(ms) {
             }
         }
 
-        // Near-Miss Adrenaline check
-        if (!ascending && !photoMode) {
-            const nm = kinematics.checkNearMisses(pilot.position, staticNearMiss, ms)
-            if (nm) {
-                audio.nearMiss(nm.side, 0.75 + nm.tightness * 0.5)
-                prefs.nearMiss()
-                chaseCam.addShake(0.32 + nm.tightness * 0.32, 1.3)
-                spawnSparks(pilot.position, 0xffd56b, 14, 24, 62, 0.38)
-                bumpFlow(1, 80)
-                showToast(`NEAR MISS · ${nm.label} · x${flowLevel}`)
+        if (!isPorc) {
+            // Meridian Frontier landmark discovery logging
+            if (!simPaused) {
+                for (let i = 0; i < LANDMARKS.length; i++) {
+                    const lm = LANDMARKS[i]
+                    if (lm.discoveryId && !archive.hasDiscovery(lm.discoveryId) && pilot.position.distanceTo(lm.p) < 76) {
+                        archive.recordDiscovery(lm.discoveryId)
+                    }
+                }
+            }
+
+            // Threshold Arch portal crossing -> seamless entry into The Porcelain Expanse
+            if (!simPaused && !dailyRoute.active && ms > portalCooldownUntil && pilot.position.distanceTo(THRESHOLD_POS) < 22) {
+                enterRegion('porcelain')
+            }
+
+            // Near-Miss Adrenaline check
+            if (!simPaused) {
+                const nm = kinematics.checkNearMisses(pilot.position, staticNearMiss, ms)
+                if (nm) {
+                    audio.nearMiss(nm.side, 0.75 + nm.tightness * 0.5)
+                    prefs.nearMiss()
+                    chaseCam.addShake(0.32 + nm.tightness * 0.32, 1.3)
+                    spawnSparks(pilot.position, 0xffd56b, 14, 24, 62, 0.38)
+                    bumpFlow(1, 80)
+                    showToast(`NEAR MISS · ${nm.label} · x${flowLevel}`)
+                }
+            }
+
+            // Architectural Slipstream Boost Rings
+            const odVal = overdriveU.value
+            slipGlowMat.color.copy(slipBaseCol).lerp(slipGoldCol, odVal)
+            const catchRadius = overdriveActive ? 22.0 : 16.5
+            let ringsChanged = odVal > 0.02
+            for (let i = 0; i < slipRings.length; i++) {
+                const r = slipRings[i]
+                r.cooldown = Math.max(0, r.cooldown - dt)
+                const odPulse = odVal > 0.02 ? Math.sin(time * 4.5 + i * 0.65) * 0.08 * odVal : 0
+                if (r.pulse > 0 || odVal > 0.02) {
+                    r.pulse = Math.max(0, r.pulse - dt * 2.1)
+                    ringDummy.position.copy(r.pos)
+                    ringDummy.lookAt(r.lookAt)
+                    ringDummy.scale.setScalar(1 + r.pulse * 0.32 + odPulse)
+                    ringDummy.updateMatrix()
+                    slipGlowMesh.setMatrixAt(i, ringDummy.matrix)
+                    ringsChanged = true
+                }
+                if (!simPaused && r.cooldown <= 0 && pilot.position.distanceTo(r.pos) < catchRadius) {
+                    r.cooldown = 3.2
+                    r.pulse = 1.0
+                    kinematics.addExternalBoost(overdriveActive ? 128 : 95, overdriveActive ? 268 : 228)
+                    chaseCam.addShake(0.45, 1.5)
+                    bumpFlow(1, 120, false)
+                    audio.slipstream(flowLevel)
+                    prefs.slipstream()
+                    spawnSparks(r.pos, overdriveActive ? 0xffe082 : 0x8be8ff, 22, 22, 74, 0.48)
+                    showToast(`SLIPSTREAM${overdriveActive ? ' OVERDRIVE' : ''} · ${r.label} · x${flowLevel}`)
+                }
+            }
+            if (ringsChanged) slipGlowMesh.instanceMatrix.needsUpdate = true
+
+            // Soft 1,650m frontier boundary
+            if (pilot.position.length() > 1650) {
+                pilot.position.setLength(1650)
+                showToast('FRONTIER EDGE · TURNING INWARD')
+            }
+            if (pilot.position.length() > 800) achievements.unlock('deep_voyage')
+
+            // Singularity Curved Orbital Slingshot Physics & Lensing
+            singState = singularity.update(dt, pilot, camera, kinematics, {
+                driftActive: flight.driftActive,
+                paused: simPaused
+            })
+        } else {
+            // Soft 1,400m Expanse boundary
+            if (pilot.position.length() > 1400) {
+                pilot.position.setLength(1400)
+                showToast('EXPANSE HORIZON · GLIDING INWARD')
             }
         }
-
-        // Architectural Slipstream Boost Rings (supercharged during Prism Resonance Overdrive!)
-        const odVal = overdriveU.value
-        slipGlowMat.color.copy(slipBaseCol).lerp(slipGoldCol, odVal)
-        const catchRadius = overdriveActive ? 22.0 : 16.5
-        let ringsChanged = odVal > 0.02
-        for (let i = 0; i < slipRings.length; i++) {
-            const r = slipRings[i]
-            r.cooldown = Math.max(0, r.cooldown - dt)
-            const odPulse = odVal > 0.02 ? Math.sin(time * 4.5 + i * 0.65) * 0.08 * odVal : 0
-            if (r.pulse > 0 || odVal > 0.02) {
-                r.pulse = Math.max(0, r.pulse - dt * 2.1)
-                ringDummy.position.copy(r.pos)
-                ringDummy.lookAt(r.lookAt)
-                ringDummy.scale.setScalar(1 + r.pulse * 0.32 + odPulse)
-                ringDummy.updateMatrix()
-                slipGlowMesh.setMatrixAt(i, ringDummy.matrix)
-                ringsChanged = true
-            }
-            if (!ascending && !photoMode && r.cooldown <= 0 && pilot.position.distanceTo(r.pos) < catchRadius) {
-                r.cooldown = 3.2
-                r.pulse = 1.0
-                kinematics.addExternalBoost(overdriveActive ? 128 : 95, overdriveActive ? 268 : 228)
-                chaseCam.addShake(0.45, 1.5)
-                bumpFlow(1, 120, false)
-                audio.slipstream(flowLevel)
-                prefs.slipstream()
-                spawnSparks(r.pos, overdriveActive ? 0xffe082 : 0x8be8ff, 22, 22, 74, 0.48)
-                showToast(`SLIPSTREAM${overdriveActive ? ' OVERDRIVE' : ''} · ${r.label} · x${flowLevel}`)
-            }
-        }
-        if (ringsChanged) slipGlowMesh.instanceMatrix.needsUpdate = true
-
-        // Soft 1,650m frontier boundary
-        if (pilot.position.length() > 1650) {
-            pilot.position.setLength(1650)
-            showToast('FRONTIER EDGE · TURNING INWARD')
-        }
-        if (pilot.position.length() > 800) achievements.unlock('deep_voyage')
-
-        // Singularity Curved Orbital Slingshot Physics & Lensing
-        singState = singularity.update(dt, pilot, camera, kinematics, {
-            driftActive: flight.driftActive,
-            paused: ascending || photoMode
-        })
 
         craft.rotation.z = kinematics.roll
         craft.position.y = 0.08 * Math.sin(time * 2.2)
-        const flare = photoMode ? 0.12 : (flight.driftActive ? flight.driftCharge * 0.5 : 0) + kinematics.snapFlash * 0.95 + Math.min(0.45, (flowLevel - 1) * 0.07) + singState.charge * 0.65
-        craft.userData.thrust(photoMode ? 0.22 : flight.speed / 135, time, flare)
+        const flare = photoMode ? 0.12 : (flight.driftActive ? flight.driftCharge * 0.5 : 0) + kinematics.snapFlash * 0.95 + (!isPorc ? Math.min(0.45, (flowLevel - 1) * 0.07) + singState.charge * 0.65 : 0)
+        craft.userData.thrust(photoMode ? 0.22 : flight.speed / (isPorc ? 150 : 135), time, flare)
 
         audio.update({
             speed: Math.max(flight.speed, kinematics.velocity.length()),
@@ -1945,131 +2414,174 @@ function frame(ms) {
             drift: flight.driftActive,
             slip: flight.slipAngle,
             dist,
-            chord: target.chord,
+            chord: target.chord || [146.83, 220.0, 329.63],
             descending: ascending,
-            flowLevel,
+            flowLevel: isPorc ? 1 : flowLevel,
             gravWell: singState.gravWell,
             gravRadial: singState.gravRadial,
-            overdrive: overdriveActive
+            overdrive: !isPorc && overdriveActive,
+            porcelain: isPorc,
+            porcelainAwaken: lastPorcelainAwaken
         })
         sharedSky.broadcastPose(pilot.position, kinematics.yaw, kinematics.pitch, craft.rotation.z, flight.speed, ms)
     }
 
-    // Twin wingtip ribbon contrails (hidden cleanly in cockpit view or stationary photo mode)
+    // Twin wingtip ribbon contrails
     contrails.update(pilot, craft, {
         speed: Math.max(flight.speed, kinematics.velocity.length()),
-        refSpeed: 180,
-        flowLevel,
+        refSpeed: isPorc ? 140 : 180,
+        flowLevel: isPorc ? 2 : flowLevel,
         driftActive: flight.driftActive,
         snapFlash: kinematics.snapFlash,
         visible: !chaseCam.isCockpitMode() && !photoMode
     })
 
-    // Showpiece Landmarks 1, 2, 4 Updates
-    monolith.update(dt, time, pilot, Math.max(flight.speed, kinematics.velocity.length()), kinematics.right)
-    harp.update(dt, pilot.position, kinematics.right, ms)
-    prism.update(dt, time, pilot.position)
+    const liveSpeed = Math.max(flight.speed, kinematics.velocity.length())
+    if (!photoMode && liveSpeed > sessionPeakSpeed) sessionPeakSpeed = liveSpeed
 
-    // Landmark 5: Signal Forge Citadel
-    forgeCore.rotation.y += dt * 1.1; forgeRing.rotation.z += dt * 0.45
-    if (forgeBeamFlare > 0) {
-        forgeBeamFlare = Math.max(0, forgeBeamFlare - rawDt * 0.65)
-        forgeBeam.material.opacity = 0.14 + forgeBeamFlare * 0.56
-    }
-    forgeSign.lookAt(camera.position)
-    interactBtn.hidden = pilot.position.distanceTo(FORGE_POS) > 58 || ascending || panel.open || photoMode
+    if (!isPorc) {
+        // Showpiece Landmarks 1-7 Updates (Meridian Frontier)
+        monolith.update(dt, time, pilot, liveSpeed, kinematics.right)
+        harp.update(dt, pilot.position, kinematics.right, ms)
+        prism.update(dt, time, pilot.position)
+        forge.update(dt, rawDt, time, camera)
+        arena.update(dt, time, pilot.position, kinematics.forward, liveSpeed, {
+            driftActive: flight.driftActive,
+            paused: simPaused
+        })
+        thresholdArch.update(dt, time)
 
-    // Landmark 6: Sentinel Combat Arena
-    for (const d of drones) {
-        if (!d.alive) continue
-        d.angle += dt * d.speed
-        d.group.position.set(
-            ARENA_POS.x + Math.cos(d.angle) * d.radius,
-            ARENA_POS.y + d.height + Math.sin(time * 2 + d.angle) * 6,
-            ARENA_POS.z + Math.sin(d.angle) * d.radius
-        )
-        d.group.rotation.y += dt * 1.8
-    }
-    for (const c of volatileCores) {
-        if (!c.alive) {
-            if (time >= c.respawnAt) { c.alive = true; c.group.position.copy(c.home); c.group.visible = true }
-            continue
+        // Pooled Plasma Bolts hit detection
+        for (let i = 0; i < MAX_BOLTS; i++) {
+            const b = boltPool[i]
+            if (!b.active) continue
+            b.age += dt
+            b.mesh.position.addScaledVector(b.vel, dt)
+            let hit = b.age > 1.6
+            if (!hit && arena.testBoltHit(b.mesh.position, time)) hit = true
+            if (!hit) for (const sat of prism.mirrorSats) if (!sat.aligned && sat.group.position.distanceTo(b.mesh.position) < 7.5) { prism.alignMirror(sat); hit = true; break }
+            if (!hit && harp.testBoltHit(b.mesh.position, pilot.position, kinematics.right, ms)) hit = true
+            if (!hit) for (const L of monolith.letters) if (L.group.position.distanceTo(b.mesh.position) < 5.8) {
+                monolith.fractureLetter(L, tmpDesired.copy(b.vel).normalize(), 38, false)
+                hit = true; break
+            }
+            if (hit) { b.active = false; b.mesh.visible = false }
         }
-        c.group.rotation.y += dt * 1.1; c.group.rotation.x += dt * 0.65
-        if (!photoMode && c.group.position.distanceTo(pilot.position) < 6.5) detonateCore(c, false, false)
-    }
 
-    // Pooled Plasma Bolts hit detection
-    for (let i = 0; i < MAX_BOLTS; i++) {
-        const b = boltPool[i]
-        if (!b.active) continue
-        b.age += dt
-        b.mesh.position.addScaledVector(b.vel, dt)
-        let hit = b.age > 1.6
-        if (!hit) for (const c of volatileCores) if (c.alive && c.group.position.distanceTo(b.mesh.position) < 5.0) { detonateCore(c, false, false); hit = true; break }
-        if (!hit) for (const d of drones) if (d.alive && d.group.position.distanceTo(b.mesh.position) < 5.2) { destroyDrone(d, false); hit = true; break }
-        if (!hit) for (const sat of prism.mirrorSats) if (!sat.aligned && sat.group.position.distanceTo(b.mesh.position) < 7.5) { prism.alignMirror(sat); hit = true; break }
-        if (!hit && harp.testBoltHit(b.mesh.position, pilot.position, kinematics.right, ms)) hit = true
-        if (!hit) for (const L of monolith.letters) if (L.group.position.distanceTo(b.mesh.position) < 5.8) {
-            monolith.fractureLetter(L, tmpDesired.copy(b.vel).normalize(), 38, false)
-            hit = true; break
-        }
-        if (hit) { b.active = false; b.mesh.visible = false }
-    }
+        // Pooled Homing Missiles
+        for (let i = 0; i < MAX_MISSILES; i++) {
+            const m = missilePool[i]
+            if (!m.active) continue
+            m.age += dt
+            const targetAlive = m.target && (
+                m.target.kind === 'letter' ||
+                (m.target.kind === 'mirror' ? !m.target.obj.aligned : m.target.obj.alive)
+            )
+            if (targetAlive) {
+                tmpDesired.copy(m.target.pos).sub(m.mesh.position).normalize().multiplyScalar(240)
+                m.vel.lerp(tmpDesired, 1 - Math.exp(-5.5 * dt))
+                tmpLook.copy(m.mesh.position).add(m.vel)
+                m.mesh.lookAt(tmpLook)
+            }
+            m.mesh.position.addScaledVector(m.vel, dt)
+            if (Math.random() < 0.65) spawnSparks(m.mesh.position, 0xffb35c, 1, 2, 8, 0.25)
 
-    // Pooled Homing Missiles
-    for (let i = 0; i < MAX_MISSILES; i++) {
-        const m = missilePool[i]
-        if (!m.active) continue
-        m.age += dt
-        if (m.target && (m.target.kind === 'letter' || (m.target.kind === 'mirror' ? !m.target.obj.aligned : m.target.obj.alive))) {
-            tmpDesired.copy(m.target.pos).sub(m.mesh.position).normalize().multiplyScalar(240)
-            m.vel.lerp(tmpDesired, 1 - Math.exp(-5.5 * dt))
-            tmpLook.copy(m.mesh.position).add(m.vel)
-            m.mesh.lookAt(tmpLook)
-        }
-        m.mesh.position.addScaledVector(m.vel, dt)
-        if (Math.random() < 0.65) spawnSparks(m.mesh.position, 0xffb35c, 1, 2, 8, 0.25)
-
-        let exploded = m.age > 3.6
-        if (!exploded) for (const c of volatileCores) if (c.alive && c.group.position.distanceTo(m.mesh.position) < 6.4) { detonateCore(c, false, true); exploded = true; break }
-        if (!exploded) for (const d of drones) if (d.alive && d.group.position.distanceTo(m.mesh.position) < 6.5) { destroyDrone(d, true); exploded = true; break }
-        if (!exploded) for (const sat of prism.mirrorSats) if (!sat.aligned && sat.group.position.distanceTo(m.mesh.position) < 8.5) { prism.alignMirror(sat); achievements.unlock('missile_hit'); exploded = true; break }
-        if (!exploded) for (const L of monolith.letters) if (L.group.position.distanceTo(m.mesh.position) < 6.5) {
-            achievements.unlock('missile_hit')
-            spawnExplosion(m.mesh.position.clone(), { color: 0xffb35c, radius: 22, count: 32, impulse: 68, intensity: 1.2 })
-            exploded = true; break
-        }
-        if (exploded) {
-            if (m.age > 3.6) spawnExplosion(m.mesh.position.clone(), { color: 0xffb35c, radius: 14, count: 16, impulse: 28, intensity: 0.7 })
-            m.active = false; m.mesh.visible = false
-        }
-    }
-
-    // Pooled Shockwaves & Single-Draw-Call Instanced Sparks
-    for (let i = 0; i < EXPLOSION_POOL_SIZE; i++) {
-        const fl = flashPool[i]
-        if (fl.active) {
-            fl.age += dt
-            const p = fl.age / fl.maxAge
-            if (p >= 1) { fl.active = false; fl.mesh.visible = false }
-            else {
-                fl.mesh.scale.setScalar(1 + fl.maxScale * (1 - Math.pow(1 - p, 3)))
-                fl.mesh.material.opacity = (1 - p) * 0.85
+            let exploded = m.age > 3.6
+            if (!exploded && arena.testMissileHit(m.mesh.position, time)) exploded = true
+            if (!exploded) for (const sat of prism.mirrorSats) if (!sat.aligned && sat.group.position.distanceTo(m.mesh.position) < 8.5) { prism.alignMirror(sat); achievements.unlock('missile_hit'); exploded = true; break }
+            if (!exploded) for (const L of monolith.letters) if (L.group.position.distanceTo(m.mesh.position) < 6.5) {
+                achievements.unlock('missile_hit')
+                spawnExplosion(m.mesh.position.clone(), { color: 0xffb35c, radius: 22, count: 32, impulse: 68, intensity: 1.2 })
+                exploded = true; break
+            }
+            if (exploded) {
+                if (m.age > 3.6) spawnExplosion(m.mesh.position.clone(), { color: 0xffb35c, radius: 14, count: 16, impulse: 28, intensity: 0.7 })
+                m.active = false; m.mesh.visible = false
             }
         }
-        const wv = wavePool[i]
-        if (wv.active) {
-            wv.age += dt
-            const p = wv.age / wv.maxAge
-            if (p >= 1) { wv.active = false; wv.mesh.visible = false }
-            else {
-                wv.mesh.scale.setScalar(1 + wv.maxScale * (1 - Math.pow(1 - p, 3)))
-                wv.mesh.material.opacity = (1 - p) * 0.72
+
+        // Pooled Shockwaves
+        for (let i = 0; i < EXPLOSION_POOL_SIZE; i++) {
+            const fl = flashPool[i]
+            if (fl.active) {
+                fl.age += dt
+                const p = fl.age / fl.maxAge
+                if (p >= 1) { fl.active = false; fl.mesh.visible = false }
+                else {
+                    fl.mesh.scale.setScalar(1 + fl.maxScale * (1 - Math.pow(1 - p, 3)))
+                    fl.mesh.material.opacity = (1 - p) * 0.85
+                }
             }
+            const wv = wavePool[i]
+            if (wv.active) {
+                wv.age += dt
+                const p = wv.age / wv.maxAge
+                if (p >= 1) { wv.active = false; wv.mesh.visible = false }
+                else {
+                    wv.mesh.scale.setScalar(1 + wv.maxScale * (1 - Math.pow(1 - p, 3)))
+                    wv.mesh.material.opacity = (1 - p) * 0.72
+                }
+            }
+        }
+
+        // Distant Planet, Sparse Shards & Warp Streaks
+        distantGiant.rotation.y += dt * 0.004
+        motes.rotation.y += dt * 0.002
+
+        for (let i = 0; i < SHARD_COUNT; i++) {
+            const s = shards[i]
+            s.rot.x += s.spin.x * dt; s.rot.y += s.spin.y * dt
+            dummy.position.copy(s.pos); dummy.rotation.copy(s.rot); dummy.scale.copy(s.scale); dummy.updateMatrix()
+            shardMesh.setMatrixAt(i, dummy.matrix)
+        }
+        shardMesh.instanceMatrix.needsUpdate = true
+
+        const streakLen = 0.3 + Math.min(1.6, liveSpeed / 210) * 7.2
+        streakMat.opacity = photoMode ? 0.08 : T.MathUtils.clamp(liveSpeed / 160, 0.05, 0.56)
+        for (let i = 0; i < STREAK_COUNT; i++) {
+            const s = streakOffsets[i]
+            const wx = pilot.position.x + ((((s.x - pilot.position.x + 52) % 105) + 105) % 105) - 52
+            const wy = pilot.position.y + ((((s.y - pilot.position.y + 32) % 64) + 64) % 64) - 32
+            const wz = pilot.position.z + ((((s.z - pilot.position.z + 52) % 105) + 105) % 105) - 52
+            dummy.position.set(wx, wy, wz); dummy.quaternion.copy(pilot.quaternion); dummy.scale.set(1, 1, streakLen); dummy.updateMatrix()
+            streaks.setMatrixAt(i, dummy.matrix)
+        }
+        streaks.instanceMatrix.needsUpdate = true
+
+        // Daily Seeded Route & Asynchronous Ghost Updates
+        if (dailyRoute.active) {
+            dailyRoute.update(dt, time, pilot.position, liveSpeed, { paused: simPaused })
+        }
+        if ((dailyRoute.active || freeGhostActive) && !simPaused) {
+            const capped = ghostRecorder.update(dt, pilot.position, kinematics.yaw, kinematics.pitch)
+            if (capped && freeGhostActive) {
+                freeGhostActive = false
+                lastSharedGhostUrl = buildGhostShareUrl(ghostRecorder.lastCode, null)
+                archive.recordFreeGhost({
+                    code: ghostRecorder.lastCode,
+                    finishSec: ghostRecorder.lastFinishSec,
+                    trimName: achievements.currentSkin().name
+                })
+                showToast('45S GHOST RECORDED · SAVED TO ARCHIVE')
+            }
+        }
+        if (ghostRacer.active) {
+            ghostRacer.update(dt, time, { paused: simPaused })
+        }
+        updateDailyHud()
+        sky.position.copy(pilot.position)
+    } else {
+        // The Porcelain Expanse Simulation Update
+        const pState = porcelain.update(dt, time, pilot, kinematics, { paused: simPaused })
+        lastPorcelainAwaken = pState.awakenValue
+
+        // Meridian Return Aperture portal crossing
+        if (!simPaused && ms > portalCooldownUntil && pState.returnDist < 19) {
+            enterRegion('meridian')
         }
     }
 
+    // Shared Single-Draw-Call Instanced Sparks Update
     let sparksDirty = false
     for (let i = 0; i < MAX_SPARKS; i++) {
         const sp = sparkSlots[i]
@@ -2091,52 +2603,7 @@ function frame(ms) {
     }
     if (sparksDirty) sparkInstanced.instanceMatrix.needsUpdate = true
 
-    // Distant Planet, Sparse Shards & Warp Streaks
-    distantGiant.rotation.y += dt * 0.004
-    motes.rotation.y += dt * 0.002
-
-    for (let i = 0; i < SHARD_COUNT; i++) {
-        const s = shards[i]
-        s.rot.x += s.spin.x * dt; s.rot.y += s.spin.y * dt
-        dummy.position.copy(s.pos); dummy.rotation.copy(s.rot); dummy.scale.copy(s.scale); dummy.updateMatrix()
-        shardMesh.setMatrixAt(i, dummy.matrix)
-    }
-    shardMesh.instanceMatrix.needsUpdate = true
-
-    const liveSpeed = Math.max(flight.speed, kinematics.velocity.length())
-    if (!photoMode && liveSpeed > sessionPeakSpeed) sessionPeakSpeed = liveSpeed
-    const streakLen = 0.3 + Math.min(1.6, liveSpeed / 210) * 7.2
-    streakMat.opacity = photoMode ? 0.08 : T.MathUtils.clamp(liveSpeed / 160, 0.05, 0.56)
-    for (let i = 0; i < STREAK_COUNT; i++) {
-        const s = streakOffsets[i]
-        const wx = pilot.position.x + ((((s.x - pilot.position.x + 52) % 105) + 105) % 105) - 52
-        const wy = pilot.position.y + ((((s.y - pilot.position.y + 32) % 64) + 64) % 64) - 32
-        const wz = pilot.position.z + ((((s.z - pilot.position.z + 52) % 105) + 105) % 105) - 52
-        dummy.position.set(wx, wy, wz); dummy.quaternion.copy(pilot.quaternion); dummy.scale.set(1, 1, streakLen); dummy.updateMatrix()
-        streaks.setMatrixAt(i, dummy.matrix)
-    }
-    streaks.instanceMatrix.needsUpdate = true
-
-    // Phase 3: Daily Seeded Route & Asynchronous Ghost Updates
-    const simPaused = panel.open || photoMode || ascending
-    if (dailyRoute.active) {
-        dailyRoute.update(dt, time, pilot.position, liveSpeed, { paused: simPaused })
-    }
-    if ((dailyRoute.active || freeGhostActive) && !simPaused) {
-        const capped = ghostRecorder.update(dt, pilot.position, kinematics.yaw, kinematics.pitch)
-        if (capped && freeGhostActive) {
-            freeGhostActive = false
-            lastSharedGhostUrl = buildGhostShareUrl(ghostRecorder.lastCode, null)
-            showToast('45S GHOST RECORDED · PRESS K TO SHARE')
-        }
-    }
-    if (ghostRacer.active) {
-        ghostRacer.update(dt, time, { paused: simPaused })
-    }
-    updateDailyHud()
-
     sharedSky.update(dt, time, pilot.position)
-    sky.position.copy(pilot.position)
 
     chaseCam.update(photoMode ? rawDt : dt, pilot, {
         craft,
@@ -2147,18 +2614,18 @@ function frame(ms) {
         lateralSpeed: flight.lateralSpeed,
         snapFlash: kinematics.snapFlash,
         transitBoostFov: ascending ? 14 : 0,
-        tidalPull: singState.tidalPull,
+        tidalPull: isPorc ? 0 : singState.tidalPull,
         photoSteerX: photoMode ? x : 0,
         photoSteerY: photoMode ? y : 0
     })
 
-    // Active lock target + 3D diegetic HUD brackets & waypoint chevrons (tracks next Daily gate while racing)
-    const activeGate = dailyRoute.getCurrentGate()
+    // 3D Diegetic HUD brackets & waypoint chevrons
+    const activeGate = !isPorc ? dailyRoute.getCurrentGate() : null
     const wpPos = activeGate ? activeGate.pos : target.p
     const wpDist = activeGate ? pilot.position.distanceTo(activeGate.pos) : dist
     const wpAccent = activeGate ? '#c7da58' : target.accent
 
-    currentLockTarget = photoMode ? null : findNearestLockTarget()
+    currentLockTarget = (isPorc || photoMode) ? null : findNearestLockTarget()
     spatialHud.update({
         camera,
         waypointPos: wpPos,
@@ -2169,13 +2636,17 @@ function frame(ms) {
         driftActive: flight.driftActive,
         driftCharge: flight.driftCharge,
         snapFlash: kinematics.snapFlash,
-        hidden: ascending || panel.open || photoMode || capture.cinemaMode,
+        hidden: ascending || regionTransitioning || panel.open || photoMode || capture.cinemaMode,
         nowMs: ms
     })
 
-    // Diegetic Slingshot Overdrive, Prism Overdrive, Melody & Photo Capture HUD indicators
+    // Contextual Stage Overlays (mutually exclusive -> zero overlap on 390px mobile)
+    const showForgeBar = !isPorc && pilot.position.distanceTo(FORGE_POS) <= 78 && !ascending && !regionTransitioning && !panel.open && !photoMode && !dailyRoute.active
+    if (forgeBar) forgeBar.hidden = !showForgeBar
+    if (interactBtn && !forgeBar) interactBtn.hidden = !showForgeBar
+
     if (slingHud) {
-        const showSling = singState.inWell && !panel.open && !ascending && !photoMode
+        const showSling = !isPorc && singState.inWell && !panel.open && !ascending && !photoMode
         slingHud.hidden = !showSling
         if (showSling) {
             const pct = Math.round(singState.charge * 100)
@@ -2184,7 +2655,7 @@ function frame(ms) {
         }
     }
     if (overdrivePill) {
-        const rem = prism.getOverdriveRemaining()
+        const rem = !isPorc ? prism.getOverdriveRemaining() : 0
         overdrivePill.hidden = rem <= 0
         if (rem > 0) overdrivePill.textContent = `✦ OVERDRIVE · ${Math.ceil(rem)}S`
     }
@@ -2192,7 +2663,7 @@ function frame(ms) {
         photoCaptureBar.hidden = !photoMode || panel.open || ascending || capture.cinemaMode
     }
     if (melodyHud) {
-        const blockedByOther = !interactBtn.hidden || (arrivalPrompt && !arrivalPrompt.hidden) || dailyRoute.active || photoMode || singState.inWell
+        const blockedByOther = isPorc || showForgeBar || (arrivalPrompt && !arrivalPrompt.hidden) || dailyRoute.active || photoMode || singState.inWell
         melodyHud.hidden = !melody.hasPhrase() || panel.open || ascending || blockedByOther
     }
 
@@ -2247,13 +2718,35 @@ if (new URLSearchParams(location.search).get('debug') === '1') {
             if (sharedSky) sharedSky.setTrim(skin.hex)
             return true
         },
+        setForgeSig: partial => { const m = forge.setSignature(partial); syncForgeBarUI(); return m },
+        openForgeComposer: () => openForgeComposerModal(),
         igniteForge: () => igniteForge(),
+        setArenaWave: n => arena.spawnWave(n),
+        detonateArenaCore: (idx = 0) => arena.detonateCore(idx, time),
+        passKineticRing(idx = 0) {
+            const r = arena.ringDefs[idx]
+            if (!r) return false
+            const dir = r.lookAt.clone().sub(r.pos).normalize()
+            pilot.position.copy(r.pos)
+            kinematics.yaw = Math.atan2(-dir.x, -dir.z)
+            kinematics.pitch = Math.asin(T.MathUtils.clamp(dir.y, -0.8, 0.8))
+            kinematics.speed = 140
+            pilot.rotation.set(kinematics.pitch, kinematics.yaw, 0, 'YXZ')
+            kinematics.forward.set(0, 0, -1).applyQuaternion(pilot.quaternion)
+            kinematics.velocity.copy(kinematics.forward).multiplyScalar(140)
+            chaseCam.initialized = false
+            return true
+        },
+        enterPorcelain: (instant = false) => enterRegion('porcelain', { instant }),
+        returnMeridian: (instant = false) => enterRegion('meridian', { instant }),
+        awakenPorcelainArch: idx => porcelain.awakenArch(idx),
+        openArchive: (tab = 'discoveries') => openArchiveModal(tab, false),
+        clearArchive: () => archive.clearAll(),
         startDailyRoute: (seed = null) => startDailyRoute({ seed }),
         abortDailyRoute: () => abortDailyRoute(),
         passCurrentGate() {
             const g = dailyRoute.getCurrentGate()
             if (!g) return false
-            // Move pilot cleanly through the current gate while recording realistic intermediate samples
             const dir = g.lookAt.clone().sub(g.pos).normalize()
             pilot.position.copy(g.pos)
             kinematics.yaw = Math.atan2(-dir.x, -dir.z)
@@ -2268,10 +2761,14 @@ if (new URLSearchParams(location.search).get('debug') === '1') {
         capturePostcard: (aspect = '16:9') => capture.capturePostcard({ aspect, share: false, download: false }),
         setCinemaMode: (on, opts) => capture.setCinemaMode(on, opts),
         openCaptureModal: () => openCaptureModal(),
+        getDrawCalls: () => renderer.info?.render?.drawCalls ?? renderer.info?.render?.calls ?? 0,
         getState: () => ({
+            region: activeRegion,
             speed: chaseCam.isPhotoMode() ? 0 : Math.round(Math.max(kinematics.speed, kinematics.velocity.length())),
             pos: pilot.position.toArray().map(v => +v.toFixed(1)),
             cameraMode: chaseCam.mode,
+            trimId: achievements.currentSkin().id,
+            porcelainTrimUnlocked: achievements.hasSpecial('porcelain_awaken'),
             smashed: monolith.getSmashedCount(),
             reassembling: monolith.isReassembling(),
             melody: melody.getStatus(),
@@ -2293,12 +2790,10 @@ if (new URLSearchParams(location.search).get('debug') === '1') {
                 lastShareUrl: lastSharedGhostUrl
             },
             arrival: activeArrival ? { kind: activeArrival.kind, text: activeArrival.text, actionLabel: activeArrival.actionLabel } : null,
-            forge: {
-                localEchoes,
-                globalForgeCount,
-                globalForgeLive,
-                beamFlare: +forgeBeamFlare.toFixed(2)
-            },
+            forge: forge.getState(),
+            arena: arena.getState(),
+            porcelain: porcelain.getState(),
+            archive: archive.getSummary(),
             presence: sharedSky.getStatus()
         })
     }

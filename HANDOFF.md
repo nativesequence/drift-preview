@@ -1,9 +1,9 @@
 # HANDOFF.md - Project DRIFT Live State, Decisions & Pickup Guide
 
 Last updated: `2026-12-06`
-Production branches (Phase 3 live on `main`; create `feat/drift-phase-4` off `main` for next milestone):
-- `nativesequence/drift-preview`: `main` (Phase 3 promoted from `feat/drift-phase-3`)
-- `nativesequence/things-unimagined`: `main` (Phase 3 promoted from `feat/drift-phase-3`, `12fdb20`)
+Active feature branches (Phase 4 complete & verified on `feat/drift-phase-4`; `main` untouched pending owner approval):
+- `nativesequence/drift-preview`: `feat/drift-phase-4` (branched off `main` `b257b5f`)
+- `nativesequence/things-unimagined`: `feat/drift-phase-4` (branched off `main` `506d6f6`)
 
 ---
 
@@ -12,23 +12,20 @@ Production branches (Phase 3 live on `main`; create `feat/drift-phase-4` off `ma
 - **Phase 0 (Time-Boxed Audit & Baseline)**: **Complete & Live on `main`.**
 - **Phase 1 (Tactile Flight, Cohesion & Museum Sync)**: **Complete & Live on `main`** (`drift-preview` `4daae97`, `things-unimagined` `5fe4b6b`).
 - **Phase 2 (Showpiece Landmarks, Emergent Physics & Camera Craft)**: **Complete & Live on `main`** (`drift-preview` `75cdd12`, `things-unimagined` `5d9a85b`).
-- **Phase 3 (Viral Infrastructure, Capture Ladder, Playable Deep Links & Live Shared Sky)**: **Complete & Live on `main`** (`drift-preview` `7f3b4ec`, `things-unimagined` `12fdb20`).
-  - **A. Browser-Realistic Capture Ladder & DRIFT Director (`flight/capture.js`, `flight/camera.js`, `flight/audio.js`)**:
-    - **Tier 1 - Flight Postcard (PNG, 100% Cross-Browser)**: Captures the live 3D canvas synchronously immediately after `renderer.render(scene, camera)` inside `frame()` (`capture.onPostRender()`), center-crops into `16:9` (`1600x900`) or `9:16` (`900x1600`), composites the exact Aperture emblem, loaded `The Aperture` display typography, crisp monospace telemetry (location, speed/peak speed, Flow/Daily/Melody/Passport metadata, trim name), and `thingsunimagined.com` stamp, sharing via `navigator.share({ files })` with PNG download fallback.
-    - **Tier 2 - 8-Second Clip Export & DRIFT Director**: Feature-detects `canvas.captureStream(30)` + `MediaRecorder` (`video/mp4;codecs=avc1` / `webm`), lazily taps `DriftAudio` master output via `MediaStreamAudioDestinationNode` (`audio.getCaptureStream()`), shows a pulsing `#recIndicator` countdown, and adds DRIFT Director Slow-Mo (`0.45x`, paused cleanly during timed Daily Routes) + Director Dolly framing.
-    - **Tier 3 - Clean Cinema Mode (`H` key / Capture Studio / Photo Orbit quick bar)**: Hides all HUD overlays cleanly (`body.cinema-mode`), supports optional `9:16` vertical framing guides, fades out a 2.2s corner `#cinemaHint`, and restores HUD via quick tap, `H`, or capture-phase `Escape` (exiting Cinema Mode cleanly before the homepage `#home-orbit` Escape close handler).
-    - Accessible via `K` key, `#photoCaptureBar` in Photo Orbit, and Capture & Share Studio inside Atlas (`/orbit/`) and Sector Map (`/exhibitions/drift/`) with zero crowding on the 390px top HUD.
-  - **B. Playable Deep Links, Daily Seeded Meridian Route & Asynchronous Ghost Flights (`flight/daily.js`, `flight/ghost.js`, `flight/melody.js`)**:
-    - **Daily Seeded Meridian Route (`?seed=YYYY-MM-DD`)**: Deterministically generates one shared 6-gate circuit across Meridian Frontier per UTC date (or explicit `?seed=`), rendered with 2 pooled octagonal `InstancedMesh`es hidden when inactive (`0` idle draw calls), active-gate Signal/Gold beacon highlight, Flow & boost surge, and zero-streak local Personal Best storage (`tu-drift-daily-pb-v1`).
-    - **Asynchronous Ghost Flights (`?ghost=...`)**: Samples at 4 Hz with error-carried `0.8m` quantized position deltas (zero cumulative spatial drift across 400+ m/s Slingshots; 25s daily flight encodes into `< 700` URL-safe base64url chars with trim index, finish centis, daily seed, and 6 gate splits, zero server dependency). Opening `?ghost=...` displays a sleek `#arrivalPrompt` (`GHOST CHALLENGE · RACE GHOST`) and spawns a trim-tinted spectral ghost vessel (`createShip(T, { spectral: true, accentHex })`) with Catmull-Rom interpolation, ribbon trail, and live `#dailyDelta` Split Delta HUD (`-0.42s AHEAD` / `+0.43s BEHIND`). Also supports manual 45s free-flight ghost recording.
-    - **Shareable Sky Melodies (`?melody=...`)**: Wired one-tap `SHARE` (`#melodyShareBtn`) into `#melodyHud`; arriving via `?melody=<code>` positions the visitor facing the Chromatic Harp with `SKY MELODY RECEIVED · PLAY & DUET`, letting them trigger replay immediately and fly through strings to pluck live duet harmonies.
-  - **C. Deploy-Ready Shared Sky Cloudflare Worker + Durable Object (`worker/`, `server/relay.mjs`, `flight/presence.js`, `flight/embed.js`, `orbit-portal.js`)**:
-    - Built deploy-ready `worker/` (`wrangler.toml`, `package.json`, `src/index.js`, `README.md`) using **SQLite-backed Durable Objects** (`new_sqlite_classes = ["SharedSkyRoom"]`, Cloudflare Workers Free plan compatible) and the **WebSocket Hibernation API** (`ctx.acceptWebSocket`, `webSocketMessage`, `webSocketClose`).
-    - Strictly honors **ADR-011 (zero user-dropped beacons)**: partitions rooms by `?sector=orbit|meridian&room=<slug>`, syncs live spectral peer vessel trim tints, enforces `Origin` validation (`ALLOWED_ORIGINS`), payload clamping, per-socket rate limits, persists verified global Signal Forge counts in SQLite (`forge_state`), broadcasts live `forge_echo` golden shockwaves, and serves `/health` and `/stats`.
-    - Upgraded `server/relay.mjs` and `flight/presence.js` to the exact same Phase 3 protocol with `DEFAULT_RELAY_URL = null` (zero failed WebSocket console errors until the Worker is deployed; flipping live is a single URL line + documented scoped `_headers` update in `worker/README.md`).
-    - Signal Forge Citadel honestly displays `LOCAL ECHOES` / `PERSONAL HEARTH · LOCAL STORAGE` offline and switches automatically to `GLOBAL ECHOES` / `SHARED SKY · VERIFIED RELAY` with live synchronized golden shockwaves when connected.
-    - Added `tu:orbit:presence` reporting in `flight/embed.js` + `things-unimagined/public/museum/reel/orbit-portal.js` (stays completely hidden when offline).
-    - Synced museum templates, standalone shells, plain Markdown twins (`public/orbit/index.md`, `public/exhibitions/drift/index.md`), verified all 5 `build-preview.mjs` rewrite strings + `48/48` `verify:discovery`, and removed `PHASE_3_KICKOFF.md` to return to the 4 canonical continuity documents.
+- **Phase 3 (Viral Infrastructure, Capture Ladder, Playable Deep Links & Live Shared Sky)**: **Complete & Live on `main`** (`drift-preview` `b257b5f`, `things-unimagined` `506d6f6`, live Worker at `wss://drift.thingsunimagined.com/ws`).
+- **Phase 4 (Landmarks 5 & 6, Personal Exploration Archive & First Radical Tier-2 Region: *The Porcelain Expanse*)**: **Complete & Verified on `feat/drift-phase-4`.**
+  - **A. Landmark 5 & 6 Transformations (`flight/landmarks-p4.js`, `flight/meridian.js`, `flight/audio.js`, `worker/src/index.js`, `server/relay.mjs`)**:
+    - **Landmark 5 - Signal Forge Citadel**: Rebuilt as a monumental merged obsidian, champagne-brass, and matte Bone-porcelain orbital kiln with TSL luminous hearth ripples disc, hovering crucible gem, TSL spire shaft, honest `LOCAL ECHOES` vs `GLOBAL ECHOES` plaque displaying the active signature, contextual `#forgeBar` quick-cycle composer dock (`Form`: `Helix` / `Crown` / `Lattice`, `Chord`: `C Lydian` / `D Dorian` / `A Aeolian`, `Palette`: `Solar Gold` / `Porcelain Cyan` / `Signal Lime`), 48-instance rising 12-second generative light sculpture with bespoke multi-voice harmonic bloom (`audio.forgeSculptureBloom()`), Archive logging, and sanitized `forge_echo.sig` broadcast across the Shared Sky.
+    - **Landmark 6 - Sentinel Kinetic Arena**: Rebuilt into a kinetic precision stadium with 6 pooled `InstancedMesh` Kinetic Precision Ring Gates (10s Gold Overdrive flip), 3-draw-call instanced evasive Kinetic Drones + Wave 3+ Golden-Halo **Sovereign Resonator** (2 HP shield + `SOVEREIGN` lock reticle), pure-flight Drift/near-miss/Ring disarm pulses alongside plasma cannons & homing missiles, and 2-draw-call instanced Volatile Plasma Cores + pooled chain-reaction shockwave ring.
+  - **B. Local-First Personal Exploration Archive (`flight/archive.js`)**:
+    - Shared 5-tab museum modal (`J` key / Atlas & Sector dialog entries, zero extra 390px top-bar icons) across `/exhibitions/drift/` and `/orbit/`: **Discoveries & Passport** (`14` tracked discoveries/spectacles/stamps), **Daily Routes & Ghosts** (one-click Race Ghost & Copy Challenge Link), **Sky Melodies** (one-click Replay at Harp & Copy `?melody=` Link), **Forged Signals** (one-click Equip Signature), and **Postcards** (`IndexedDB` `320px` JPEG thumbnails & PNG re-download blobs with graceful `localStorage`-only fallback) + 2-step **Clear Local Archive** privacy reset.
+  - **C. First Radical Tier-2 Visual Region Commission - *The Porcelain Expanse* (`flight/porcelain.js`, `flight/ship.js`, `flight/achievements.js`, `flight/audio.js`)**:
+    - Reachable zero-reload through the 3-draw-call **Ivory Aperture Threshold Arch** at `(-210, 68, -680)` in Meridian Frontier, Sector Map (`07 · THRESHOLD · THE PORCELAIN EXPANSE`), or `?region=porcelain` deep link behind a 0.9s `#shroud.porcelain` Bone Aperture Veil, swapping `meridianWorldGroup.visible` <-> `porcelainWorldGroup.visible` (`0` idle draw calls when in Meridian; `39` total draw calls inside The Porcelain Expanse on desktop & mobile!).
+    - Unmistakable daylight gallery architecture: TSL Warm Ivory Sky Dome, shifted Bone studio lighting + ivory depth fog, colossal fluted colonnades, sweeping cantilevered ceramic arches, tilted monumental rings, swaying Ink-obsidian & champagne-brass plumb pendulums, sunlit mineral dust motes, low-gravity acoustic drift physics with ascending harmonic thermal drafts, calm non-combat HUD (auto-hides Fire/Missile & switches to Ink-on-Bone contrast), acoustic stillness & porcelain bell chimes (`audio.porcelainBell()`, `audio.porcelainThermal()`), dark-space **Meridian Return Aperture**, and full Capture Ladder support stamping `THE PORCELAIN EXPANSE` on postcards.
+    - Awakening all **Three Resonance Arches** illuminates `uPorcelainAwaken` gold-and-Signal (`#C7DA58`) filigree veins across the Expanse, logs `"The Porcelain Expanse Awakened"` in the Archive, and unlocks the exclusive **`Porcelain Ceramic` Vessel Trim** (matte Bone `#F1EEE7` hull, Ink `#11110F` contrast, Signal `#C7DA58` plasma, alabaster-gold contrails) usable across The Porcelain Expanse, Meridian Frontier, and Orbital Atlas.
+  - **D. Shared Sky Protocol v4 (`worker/src/index.js`, `server/relay.mjs`, `flight/presence.js`)**:
+    - Added `'porcelain'` to `VALID_SECTORS` (`orbit`, `meridian`, `porcelain`), `SharedSky.setSector()` clean reconnection with epoch guard, strict `sanitizeForgeSig()` for optional `forge_echo.sig`, `/stats` reporting `porcelain` pilot counts, and `/health` `protocol: 4` (100% backward compatible with live Phase 3 Worker/clients until the Worker is redeployed).
+  - Synced museum templates (`web/museum/{orbit,drift}`), standalone shells (`web/`), plain Markdown twins (`public/orbit/index.md`, `public/exhibitions/drift/index.md`), `worker/README.md`, verified all 9 `build-preview.mjs` rewrite strings + `48/48` `verify:discovery` + `check:journal`, and removed `PHASE_4_KICKOFF.md` to return to the 4 canonical continuity documents.
 
 ---
 
@@ -43,7 +40,7 @@ Production branches (Phase 3 live on `main`; create `feat/drift-phase-4` off `ma
 - **ADR-004 (2026-12-05): Honest Local/Global Signal Forge Echo Counter**
   Displays `0`-based `LOCAL ECHOES` / `PERSONAL HEARTH · LOCAL STORAGE` when solo/offline and switches cleanly to verified `GLOBAL ECHOES` / `SHARED SKY · VERIFIED RELAY` only when connected to a live Shared Sky relay.
 - **ADR-005 (2026-12-05): Cross-Surface Vessel Identity & Museum Passport**
-  Shared `AchievementStore` (`localStorage`) synchronizes unlocked Meridian Achievement trims, Museum Passport exhibition trims, thruster plasma tints, and wingtip contrails across `/orbit/` and `/exhibitions/drift/`.
+  Shared `AchievementStore` (`localStorage`) synchronizes unlocked Meridian Achievement trims, Museum Passport exhibition trims, special region trims (`Porcelain Ceramic`), thruster plasma tints, and wingtip contrails across `/orbit/` and `/exhibitions/drift/`.
 - **ADR-006 (2026-12-05): Bounded Draw Calls via Instanced VFX & Slipstream Pools**
   Pooled Meridian explosions/bolts/missiles + 1-draw-call `InstancedMesh` sparks and 2-3 draw-call `InstancedMesh` Slipstream Boost Rings keep draw calls strictly inside budgets.
 - **ADR-007 (2026-12-06): Geometry-Merged Showpieces & Modular `flight/landmarks.js`**
@@ -64,31 +61,39 @@ Production branches (Phase 3 live on `main`; create `feat/drift-phase-4` off `ma
   Uses `new_sqlite_classes = ["SharedSkyRoom"]` + WebSocket Hibernation API (`ctx.acceptWebSocket`) for zero idle compute cost and durable SQLite Signal Forge echo persistence.
 - **ADR-015 (2026-12-06): Live Shared Sky Activation (`wss://drift.thingsunimagined.com/ws`)**
   Deployed `drift-shared-sky` Worker on custom domain `drift.thingsunimagined.com`, set `DEFAULT_RELAY_URL = 'wss://drift.thingsunimagined.com/ws'` in `flight/presence.js` (with `?relay=off` offline opt-out), allowed `*.things-unimagined.pages.dev` preview origins + browser HTML root `/` redirect in `worker/src/index.js`, and added scoped CSP `connect-src` + `media-src blob:` blocks for `/orbit/*` and `/exhibitions/drift/*` in `things-unimagined/public/_headers`.
+- **ADR-016 (2026-12-06): Modular Landmarks 5 & 6 (`flight/landmarks-p4.js`) with Generative Forge & Non-Combat Kinetic Mastery**
+  Extracted Signal Forge Citadel and Sentinel Kinetic Arena into `flight/landmarks-p4.js` using merged kiln geometry + `InstancedMesh` pools; added contextual `#forgeBar` signature composition with 48-instance rising light sculptures, and evolved Sentinel Arena into a dual-play kinetic precision playground where Ring Gate fly-throughs & Drift/near-miss pulses neutralize evasive drones and trigger Gold Overdrive chain-reactions alongside plasma weapons.
+- **ADR-017 (2026-12-06): Local-First Personal Exploration Archive (`flight/archive.js`)**
+  Persists structured visitor activity across `/orbit/` and `/exhibitions/drift/` in `localStorage` (`tu-drift-archive-v1`) paired with a guarded `IndexedDB` blob store (`tu-drift-archive-media-v1`, capped at 12 postcards with automatic `localStorage`-only fallback) and an explicit 2-step `Clear Local Archive` privacy reset.
+- **ADR-018 (2026-12-06): Zero-Reload Radical Tier-2 Region Switching (`flight/porcelain.js`)**
+  Partitions *The Porcelain Expanse* inside `porcelainWorldGroup` (`visible = false` in Meridian -> `0` idle draws) and swaps cleanly with `meridianWorldGroup` behind a 0.9s `#shroud.porcelain` Bone Aperture Veil, shifting TSL sky dome, studio lighting, ivory depth fog, acoustic low-gravity physics, non-combat HUD contrast, and Shared Sky sector without reloading WebGPU/WebGL2 context.
+- **ADR-019 (2026-12-06): Shared Sky Protocol v4 (`sector=porcelain` Isolation & Sanitized `forge_echo.sig`)**
+  Extended `worker/src/index.js`, `server/relay.mjs`, and `flight/presence.js` with `'porcelain'` sector partitioning (`SharedSky.setSector()`) and strict allowlist sanitization (`sanitizeForgeSig`) for optional generative sculpture payloads on `forge_echo`, preserving 100% backward compatibility with Phase 3 clients and live Worker.
 
 ---
 
-## 3. Measured Phase 2 -> Phase 3 Baselines (Headless Chromium WebGL2, 2026-12-06)
+## 3. Measured Phase 3 -> Phase 4 Baselines (Headless Chromium WebGL2, 2026-12-06)
 
-See `ARCHITECTURE.md` Section 4 for complete Phase 0 / 1 / 2 / 3 comparison tables:
-- `/exhibitions/drift/` Desktop `1440x900`: `96` baseline (`+0` idle draws) / `87.0` avg (`99` max) active Daily Route / `116.7` avg (`133` max) active Ghost Racing (`< 250` budget), `0` console/page errors, `1,283,716` bytes.
-- `/exhibitions/drift/` Mobile `390x844`: `71` baseline (`+0` idle draws) / `76.8` avg (`94` max) active Daily Route (`< 120` budget), `0` clipping, `0` header/mid/daily overlap, `0` title wrap, `0` errors.
-- `/orbit/` Desktop `1440x900`: `92.1` avg / `166` max (`< 250` budget), `0` console/page errors, `1,220,792` bytes.
-- `/orbit/` Mobile `390x844`: `65 / 65` draw calls (`< 120` budget), `0` clipping, `0` overlap, `0` title wrap, `0` errors.
-- `/` Homepage `#home-orbit` `1440x900`: card hides `.hud-top`, `#hud3d`, `#photoCaptureBar`, `#recIndicator` (`opacity: 0`), `tu-orbit-presence` hidden cleanly offline and displays live pilot count when connected, expands cleanly (`tu-orbit-open`, `launched: true`), closes cleanly on `Escape` (`tuWindow: true`), `0` errors.
-- Standalone `index.html` & `surface.html`: `166` / `96` draw calls, `0` console/page errors (`?relay=off` or live relay).
-- Museum discovery gate (`things-unimagined`): `npm run verify:discovery` passed `48/48` checks with `0` errors.
-- Live 2-Tab Shared Sky verification (`server/relay.mjs` + `?relay=ws://127.0.0.1:8000/ws`): both tabs connected (`2 PILOTS`, `live: true`), spectral peer vessel rendered & moved with synced trim, Signal Forge ignition in Tab 1 delivered live golden shockwave + `GLOBAL ECHOES = 1` + toast to Tab 2 (`0` errors).
+See `ARCHITECTURE.md` Section 4 for complete Phase 0 / 1 / 2 / 3 / 4 comparison tables:
+- `/exhibitions/drift/` Desktop `1440x900` (Meridian Frontier): `103` baseline / `96` Forge sculpture / `82.3` (`83` max) Sentinel Kinetic Arena / `87` (`88` max) post-return (`< 250` budget, zero draw-call leak), `0` console/page/shader errors, `1,354,049` bytes.
+- `/exhibitions/drift/` Desktop `1440x900` (*The Porcelain Expanse*): **`39` avg / `39` max** (`< 250` budget), `3/3` Resonance Arches awakened -> `Porcelain Ceramic` trim unlocked, `16:9` PNG Postcard (`1600x900`, `THE PORCELAIN EXPANSE`) captured, `0` errors.
+- `/exhibitions/drift/` Mobile `390x844`: **`78` avg / `78` max** Meridian & Forge (`< 120` budget) and **`39` avg / `39` max** inside *The Porcelain Expanse* (`< 55` mobile target), `0` clipping, `0` header/mid/forge overlap (`forgeInternalOverlap: false`, `midOverlap: false`), `0` title wrap, `0` errors.
+- `/orbit/` Desktop `1440x900`: **`166` avg / `166` max** (`< 250` budget, `+0` draws vs Phase 3), shared 5-tab Exploration Archive & `Porcelain Ceramic` trim synced, 2-step Clear Archive verified (`0/0/0/0/0`), `0` errors, `1,246,932` bytes.
+- `/orbit/` Mobile `390x844`: **`65 / 65` draw calls** (`< 120` budget, `+0` draws), `0` clipping, `0` overlap, `0` title wrap, `0` errors.
+- `/` Homepage `#home-orbit` `1280x800`: card hides `.hud-top` & `#hud3d` (`opacity: 0`), `tu-orbit-presence` hidden offline, expands smoothly (`tu-orbit-open`), closes cleanly on `Escape` (`tuWindow: true`), `0` errors.
+- Standalone `index.html` & `surface.html`: `0` console/page errors, full Phase 4 parity (`#forgeBar`, Archive, Porcelain Expanse).
+- Live 2-Tab Shared Sky v4 verification (`server/relay.mjs` + `?relay=ws://127.0.0.1:8123/ws`): both tabs connected (`2 PILOTS`, `live: true`), Tab 1 forged custom `{ form: 'lattice', chord: 'aeolian', palette: 'signal' }` -> Tab 2 bloomed exact `lattice` sculpture + `GLOBAL ECHOES = 1`; Tab 2 entered *The Porcelain Expanse* -> switched cleanly to `sector: 'porcelain'` (`1 PILOT` each; `/health` `protocol: 4, beacons: false`; `/stats` `sectors: { orbit: 0, meridian: 1, porcelain: 1 }`), `0` errors.
+- Museum discovery & editorial gates (`things-unimagined`): `npm run verify:discovery` passed `48/48` checks (`0` errors), `npm run check:journal` passed, `node tools/module-graph.mjs` passed, and all 9 `tools/build-preview.mjs` rewrite strings verified verbatim.
 
 ---
 
-## 4. Next Milestone Pickup: Phase 4 - Remaining Landmarks, Personal Archive & First New Visual Region
+## 4. Next Milestone Pickup: Phase 5 - Live Worker v4 Rollout, Second Tier-2 Region & Hardware WebGPU Polish
 
-Branch `feat/drift-phase-4` off `main` in both repositories once `feat/drift-live-relay` is promoted to `main`:
+After owner review and promotion of `feat/drift-phase-4` to `main` (and Cloudflare Worker redeploy of `worker/src/index.js` so production `drift.thingsunimagined.com` upgrades from `protocol: 3` -> `protocol: 4` with `sector=porcelain` & `forge_echo.sig`):
 
-1. **Landmark 5 & 6 Transformations (`flight/landmarks.js`, `flight/meridian.js`)**:
-   - **Signal Forge Citadel**: Evolve into a generative light-and-sound sculpture hearth where pilots compose bespoke luminous signatures (harmonic chord + geometry pulse) that radiate locally and synchronize across the Shared Sky when live.
-   - **Sentinel Arena**: Evolve beyond conventional combat into a kinetic physical precision playground combining obstacle rings, reactive kinetic drones, physics chain-reaction cores, and escalating wave/route mastery.
-2. **Local-First Personal Exploration Archive (`flight/archive.js`)**:
-   - Unified museum flight journal (`localStorage` / `IndexedDB`) storing discovered anomalies, Daily Route PBs & saved ghosts, captured Chromatic Harp melodies, Flight Postcard history/metadata, and unlocked Museum Passport & achievement trims.
-3. **First Radical Tier-2 Visual Region Commission**:
-   - Prototype **The Porcelain Expanse** (ivory ceramic megastructures, soft bone light, low-gravity acoustic drift) or **The Ink Sea** (living calligraphic fluid motion, high-contrast monochrome) reachable through a dedicated Meridian Frontier portal, keeping draw calls strictly inside mobile (`< 120`) and desktop (`< 250`) budgets on both WebGPU and WebGL2.
+1. **Second Radical Tier-2 Visual Region Commission (*The Ink Sea* or *Meridian Surface*)**:
+   - Follow the zero-reload `WorldGroup` pattern established by `flight/porcelain.js`: prototype **The Ink Sea** (high-contrast monochrome calligraphic fluid expanse with TSL brushed-ink horizon swells and acoustic cello resonance) or revive the archived rover (`flight/surface-vehicle.patch`) as **Meridian Surface**, keeping mobile draw calls `< 55` and zero idle draw bloat.
+2. **Hardware WebGPU Visual & HDR Polish**:
+   - Audit WebGPU vs WebGL2 visual parity on hardware GPUs (macOS/iOS Safari WebGPU, Chrome Desktop WebGPU), optional subtle bloom/tone-mapping headroom on WebGPU HDR displays matching `things-unimagined`'s homepage HDR pass, and audio/haptics tuning on real touch devices.
+3. **Exhibition Cross-Links & Museum Seasonal Curation**:
+   - Extend the Exploration Archive with shareable Museum Passport summary cards (`16:9` / `9:16` collector sheet) and connect upcoming museum exhibitions (`006+`) into `flight/atlas.js` as they launch.
