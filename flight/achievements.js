@@ -1,6 +1,9 @@
-// Persistent Achievements & Vessel Trim Rewards for Things Unimagined · DRIFT
+// Persistent Achievements, Museum Passport Stamps, Flow Personal Best & Vessel Trims
+// Shared seamlessly across Orbital Atlas (/orbit/) and DRIFT MONOLITH (/exhibitions/drift/).
 const STORAGE_KEY = 'tu-drift-achievements-v2'
 const SKIN_KEY = 'tu-drift-skin-v1'
+const PASSPORT_KEY = 'tu-drift-passport-v1'
+const FLOW_PB_KEY = 'tu-drift-flow-pb-v1'
 
 export const ACHIEVEMENTS = [
     { id: 'smash_name', title: 'Shatter the Monolith', desc: 'Ram or blast through the floating 3D DRIFT letters.' },
@@ -15,24 +18,53 @@ export const ACHIEVEMENTS = [
     { id: 'deep_voyage', title: 'Deep Frontier', desc: 'Venture over 800m from Meridian Origin.' }
 ]
 
+export const PASSPORT_STATIONS = [
+    { id: 'mote', edition: '000', name: 'MOTE', trimId: 'mote-visor' },
+    { id: 'from-within', edition: '001', name: 'FROM WITHIN', trimId: 'from-within-signal' },
+    { id: 'meridian', edition: '002', name: 'DRIFT MONOLITH', trimId: null },
+    { id: 'meniscus', edition: '003', name: 'MENISCUS', trimId: 'meniscus-acoustic' },
+    { id: 'living-encyclopedia', edition: '004', name: 'THE LIVING ENCYCLOPEDIA', trimId: 'living-lattice' },
+    { id: 'the-second-hand', edition: '005', name: 'THE SECOND HAND', trimId: 'second-hand-pigment' }
+]
+
 export const SKINS = [
-    { id: 'brass', name: 'Champagne Brass', hex: 0xd9a166, css: '#d9a166', need: 0 },
-    { id: 'cyan', name: 'Cryo Plasma', hex: 0x69e2ff, css: '#69e2ff', need: 2 },
-    { id: 'crimson', name: 'Solar Crimson', hex: 0xff5a4f, css: '#ff5a4f', need: 4 },
-    { id: 'violet', name: 'Void Violet', hex: 0xc29eff, css: '#c29eff', need: 6 },
-    { id: 'gold', name: 'Sanctuary Gold', hex: 0xffd56b, css: '#ffd56b', need: 8 }
+    // Meridian Achievement Trims
+    { id: 'brass', name: 'Champagne Brass', hex: 0xd9a166, plasma: 0x45bfff, trailL: 0xffb86b, trailR: 0x7beeff, css: '#d9a166', need: 0, passportId: null, hint: 'Default' },
+    { id: 'cyan', name: 'Cryo Plasma', hex: 0x69e2ff, plasma: 0x69e2ff, trailL: 0x69e2ff, trailR: 0xd8fbff, css: '#69e2ff', need: 2, passportId: null, hint: '2★' },
+    { id: 'crimson', name: 'Solar Crimson', hex: 0xff5a4f, plasma: 0xff7b4f, trailL: 0xff5a4f, trailR: 0xffd166, css: '#ff5a4f', need: 4, passportId: null, hint: '4★' },
+    { id: 'violet', name: 'Void Violet', hex: 0xc29eff, plasma: 0xa77bff, trailL: 0xc29eff, trailR: 0x8be8ff, css: '#c29eff', need: 6, passportId: null, hint: '6★' },
+    { id: 'gold', name: 'Sanctuary Gold', hex: 0xffd56b, plasma: 0xffe58f, trailL: 0xffd56b, trailR: 0xffffff, css: '#ffd56b', need: 8, passportId: null, hint: '8★' },
+    // Museum Passport Exhibition Trims (unlocked by docking at stations in /orbit/)
+    { id: 'mote-visor', name: 'Mote Visor', hex: 0xf1eee7, plasma: 0xffd878, trailL: 0xf1eee7, trailR: 0xe8b86d, css: '#f1eee7', need: 0, passportId: 'mote', hint: 'Dock 000' },
+    { id: 'from-within-signal', name: 'From Within Signal', hex: 0xc7da58, plasma: 0xd8f065, trailL: 0xc7da58, trailR: 0x8be8ff, css: '#c7da58', need: 0, passportId: 'from-within', hint: 'Dock 001' },
+    { id: 'meniscus-acoustic', name: 'Meniscus Acoustic', hex: 0x56d4e0, plasma: 0x8be8ff, trailL: 0x56d4e0, trailR: 0xf1eee7, css: '#56d4e0', need: 0, passportId: 'meniscus', hint: 'Dock 003' },
+    { id: 'living-lattice', name: 'Living Lattice', hex: 0x7fe0b5, plasma: 0x5ef2b0, trailL: 0x7fe0b5, trailR: 0xc7da58, css: '#7fe0b5', need: 0, passportId: 'living-encyclopedia', hint: 'Dock 004' },
+    { id: 'second-hand-pigment', name: 'Second Hand Pigment', hex: 0xd49a5a, plasma: 0x5c88ff, trailL: 0xd49a5a, trailR: 0x4e78d4, css: '#d49a5a', need: 0, passportId: 'the-second-hand', hint: 'Dock 005' }
 ]
 
 export class AchievementStore {
-    constructor({ onUnlock, onChange } = {}) {
+    constructor({ onUnlock, onChange, onPassport } = {}) {
         this.onUnlock = onUnlock || (() => {})
         this.onChange = onChange || (() => {})
+        this.onPassport = onPassport || (() => {})
         this.unlocked = new Set()
+        this.passport = new Set()
         this.skinId = 'brass'
+        this.flowBest = { mult: 1, chainScore: 0 }
         try {
             const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]')
             for (const id of saved) this.unlocked.add(id)
-            this.skinId = localStorage.getItem(SKIN_KEY) || 'brass'
+            const savedPass = JSON.parse(localStorage.getItem(PASSPORT_KEY) || '[]')
+            for (const id of savedPass) this.passport.add(id)
+            const savedSkin = localStorage.getItem(SKIN_KEY) || 'brass'
+            this.skinId = savedSkin
+            const savedFlow = JSON.parse(localStorage.getItem(FLOW_PB_KEY) || 'null')
+            if (savedFlow && typeof savedFlow.mult === 'number') {
+                this.flowBest = {
+                    mult: Math.max(1, savedFlow.mult | 0),
+                    chainScore: Math.max(0, savedFlow.chainScore | 0)
+                }
+            }
         } catch {}
     }
 
@@ -47,15 +79,56 @@ export class AchievementStore {
         return true
     }
 
+    recordPassport(stationId) {
+        const st = PASSPORT_STATIONS.find(p => p.id === stationId)
+        if (!st || this.passport.has(stationId)) return null
+        this.passport.add(stationId)
+        try { localStorage.setItem(PASSPORT_KEY, JSON.stringify([...this.passport])) } catch {}
+        const unlockedSkin = st.trimId ? SKINS.find(s => s.id === st.trimId) || null : null
+        this.onPassport(st, unlockedSkin)
+        return { station: st, skin: unlockedSkin }
+    }
+
+    hasPassport(stationId) {
+        return this.passport.has(stationId)
+    }
+
+    isSkinUnlocked(skin) {
+        if (!skin) return false
+        if (skin.passportId) return this.passport.has(skin.passportId)
+        return this.unlocked.size >= (skin.need || 0)
+    }
+
     setSkin(id) {
         const s = SKINS.find(x => x.id === id)
-        if (!s || this.unlocked.size < s.need) return null
+        if (!s || !this.isSkinUnlocked(s)) return null
         this.skinId = id
         try { localStorage.setItem(SKIN_KEY, id) } catch {}
         return s
     }
 
     currentSkin() {
-        return SKINS.find(x => x.id === this.skinId) || SKINS[0]
+        const s = SKINS.find(x => x.id === this.skinId)
+        return s && this.isSkinUnlocked(s) ? s : SKINS[0]
+    }
+
+    recordFlowBest(mult, chainScore) {
+        let improved = false
+        if (mult > this.flowBest.mult) {
+            this.flowBest.mult = mult
+            improved = true
+        }
+        if (chainScore > this.flowBest.chainScore) {
+            this.flowBest.chainScore = chainScore
+            improved = true
+        }
+        if (improved) {
+            try { localStorage.setItem(FLOW_PB_KEY, JSON.stringify(this.flowBest)) } catch {}
+        }
+        return improved
+    }
+
+    getFlowBest() {
+        return this.flowBest
     }
 }

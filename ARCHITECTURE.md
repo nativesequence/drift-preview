@@ -68,5 +68,14 @@ All measurements below are **measured** via headless Chromium (`1440x900` deskto
 | `/` Homepage `#home-orbit` `1440x900` | `WEBGL2` (SwiftShader) | Embedded `/orbit/` iframe | N/A | `0` / `0` | Live window mode, expand to fullscreen, and Escape close verified. |
 | Standalone `index.html` & `surface.html` | `WEBGL2` (SwiftShader) | `105` / `117` | `1,158,764` / `1,176,837` | `1` WS 404 each / `0` | Stale pre-`c773b0c` bundles attempting auto `/ws`; stale "Exhibition 003 / Meridian Surface" copy and em dashes. |
 
-### Phase 1 Post-Change Measurements
-*(Populated upon Phase 1 verification.)*
+### Phase 1 Post-Change Measurements (2026-12-05, `feat/drift-phase-1`)
+
+| Surface & Viewport | Backend | Phase 0 Draw Calls | Phase 1 Draw Calls (Avg / Max) | Bundle Size (bytes) | Console / Page Errors | Phase 1 Verification Summary |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `/orbit/` Desktop `1440x900` | `WEBGL2` (SwiftShader) | `150.1` / `153` | `167.6` / `178` (`< 250`) | `1,189,608` (`+26.3 KB`) | `0` / `0` | MOTE `000` visor station, 5 scenic Slipstream Rings (+2 draws), contrails (+2 draws), zero-lag 3D waypoint/chevron, Drift + Snap-Out Boost, Passport trims. |
+| `/orbit/` Mobile `390x844` | `WEBGL2` (SwiftShader) | `63` / `63` | `66` / `66` (`< 120`) | `1,189,608` | `0` / `0` | `clipped: []`, `topOverlap: false`, `titleWrapped: false`; clean single-row top & bottom bars. |
+| `/exhibitions/drift/` Desktop `1440x900` | `WEBGL2` (SwiftShader) | `116.4` / `121+` (unbounded) | `120.3` idle / `117.3` avg / `123` max mid-explosion (`< 250`) | `1,201,819` (`+23.6 KB`) | `0` / `0` | Pooled explosions/bolts/missiles + 1-draw-call InstancedMesh spark pool keep draw calls strictly bounded during detonations; 10 Slipstream Rings (+3 draws); Flow `x2` + PB persisted; 3D lock bracket active; honest local Signal Forge (`0`-based); cross-surface `Mote Visor` trim verified. |
+| `/exhibitions/drift/` Mobile `390x844` | `WEBGL2` (SwiftShader) | `83` / `83` (header overlap defect) | `87` / `87` (`< 120`) | `1,201,819` | `0` / `0` | **Phase 0 390px overlap resolved**: `clipped: []`, `topOverlap: false`, `titleWrapped: false`. |
+| `/` Homepage `#home-orbit` `1440x900` | `WEBGL2` (SwiftShader) | Embedded `/orbit/` | Embedded `/orbit/` (`tu-window` hides `.hud-top` + `#hud3d`) | N/A | `0` / `0` | Card renders cleanly (`hudTopOp: 0`, `hud3dOp: 0`), expands seamlessly to fullscreen (`launched: true`), `Escape` closes cleanly back into card. |
+| Standalone `index.html` & `surface.html` | `WEBGL2` (SwiftShader) | `105` / `117` (`1` WS 404 each) | `176` / `121` | `1,189,608` / `1,201,819` | `0` / `0` | Stale "Exhibition 003 / Meridian Surface" copy, em dashes, and `/ws` 404 errors eliminated; `data-standalone="1"` relative transit verified. |
+

@@ -1,5 +1,5 @@
-// Shared Things Unimagined "DRIFT" architectural vessel.
-// Used in both orbital flight (flight/main.js) and planetary surface (SpaceShip.js).
+// Shared Things Unimagined "DRIFT" architectural vessel & wingtip ribbon contrails.
+// Used in both Orbital Atlas (flight/main.js) and DRIFT MONOLITH (flight/meridian.js).
 export function createShip(T, options = {}) {
     const spectral = Boolean(options.spectral)
     const ship = new T.Group()
@@ -170,27 +170,118 @@ export function createShip(T, options = {}) {
         }
     }
 
-    ship.userData.thrust = (power, time) => {
-        const p = Math.max(0, Math.min(1.5, power))
+    const basePlasma = new T.Color(0x45bfff)
+    const innerTint = new T.Color(0xbaf6ff)
+    const whiteColor = new T.Color(0xffffff)
+
+    ship.userData.applyTrim = skin => {
+        if (!skin || spectral) return
+        trim.color.setHex(skin.hex ?? 0xd9a166)
+        const plasmaHex = skin.plasma ?? 0x45bfff
+        basePlasma.setHex(plasmaHex)
+        innerTint.copy(basePlasma).lerp(whiteColor, 0.58)
+        for (const f of haloFlames) f.material.color.copy(basePlasma)
+        for (const f of coreFlames) f.material.color.copy(innerTint)
+        for (const c of nozzleCores) c.material.color.copy(innerTint)
+        if (strobes.length === 2 && skin.trailL && skin.trailR) {
+            strobes[0].material.color.setHex(skin.trailL)
+            strobes[1].material.color.setHex(skin.trailR)
+        }
+    }
+
+    ship.userData.thrust = (power, time, flare = 0) => {
+        const p = Math.max(0, Math.min(1.8, power + flare * 0.65))
         const flicker = 0.08 * Math.sin(time * 31) + 0.04 * Math.cos(time * 53)
         const innerLen = 0.42 + p * 1.95 + flicker
         const outerLen = 0.65 + p * 2.85 + flicker * 1.4
+        const widthScale = 1 + flare * 0.32
         for (const f of coreFlames) {
-            f.scale.y = innerLen
+            f.scale.set(widthScale, innerLen, widthScale)
             f.position.z = 1.84 + innerLen * 0.5
         }
         for (const f of haloFlames) {
-            f.scale.y = outerLen
+            f.scale.set(widthScale * (1 + flare * 0.16), outerLen, widthScale * (1 + flare * 0.16))
             f.position.z = 1.84 + outerLen * 0.55
         }
         for (const c of nozzleCores) {
             c.scale.setScalar(0.88 + p * 0.24)
         }
-        const pulse = 0.65 + 0.35 * Math.sin(time * 4.5)
+        const pulse = 0.65 + 0.35 * Math.sin(time * (4.5 + flare * 6))
         for (const s of strobes) {
-            s.scale.setScalar(pulse)
+            s.scale.setScalar(pulse + flare * 0.35)
         }
     }
 
     return ship
+}
+
+// Shared zero-allocation wingtip ribbon contrails synced to vessel trim, drift state & Flow Resonance.
+export function createContrails(T, scene, { maxPts = 32, leftColor = 0xffb86b, rightColor = 0x7beeff } = {}) {
+    const wingPos = new T.Vector3()
+    const trails = [-1, 1].map(side => {
+        const arr = new Float32Array(maxPts * 3)
+        const geo = new T.BufferGeometry()
+        geo.setAttribute('position', new T.BufferAttribute(arr, 3))
+        const mat = new T.LineBasicMaterial({
+            color: side < 0 ? leftColor : rightColor,
+            transparent: true,
+            opacity: 0.45,
+            depthWrite: false,
+            blending: T.AdditiveBlending
+        })
+        const line = new T.Line(geo, mat)
+        line.frustumCulled = false
+        scene.add(line)
+        return { side, arr, filled: 0, line, mat }
+    })
+
+    return {
+        setColors(leftHex, rightHex) {
+            if (leftHex != null) trails[0].mat.color.setHex(leftHex)
+            if (rightHex != null) trails[1].mat.color.setHex(rightHex)
+        },
+        reset(pilot) {
+            for (const tr of trails) {
+                tr.filled = 0
+                if (pilot) {
+                    wingPos.set(tr.side * 2.9, -0.1, 1.65).applyQuaternion(pilot.quaternion).add(pilot.position)
+                    for (let i = 0; i < maxPts; i++) {
+                        tr.arr[i * 3] = wingPos.x
+                        tr.arr[i * 3 + 1] = wingPos.y
+                        tr.arr[i * 3 + 2] = wingPos.z
+                    }
+                    tr.line.geometry.getAttribute('position').needsUpdate = true
+                }
+            }
+        },
+        update(pilot, craft, { speed = 0, refSpeed = 90, flowLevel = 1, driftActive = false, snapFlash = 0, visible = true } = {}) {
+            const speedNorm = Math.min(1, speed / Math.max(1, refSpeed))
+            const flowBoost = Math.min(0.36, (Math.max(1, flowLevel) - 1) * 0.055)
+            const targetOpacity = visible
+                ? Math.min(0.95, Math.max(0.0, speedNorm * 0.56 + flowBoost + (driftActive ? 0.22 : 0) + snapFlash * 0.28))
+                : 0
+
+            for (const tr of trails) {
+                tr.line.visible = targetOpacity > 0.02
+                tr.mat.opacity = targetOpacity
+                wingPos.set(tr.side * 2.9, -0.1, 1.65).applyEuler(craft.rotation).applyQuaternion(pilot.quaternion).add(pilot.position)
+                const arr = tr.arr
+                if (tr.filled === 0) {
+                    for (let i = 0; i < maxPts; i++) {
+                        arr[i * 3] = wingPos.x
+                        arr[i * 3 + 1] = wingPos.y
+                        arr[i * 3 + 2] = wingPos.z
+                    }
+                    tr.filled = 1
+                } else {
+                    arr.copyWithin(0, 3)
+                    const last = (maxPts - 1) * 3
+                    arr[last] = wingPos.x
+                    arr[last + 1] = wingPos.y
+                    arr[last + 2] = wingPos.z
+                }
+                tr.line.geometry.getAttribute('position').needsUpdate = true
+            }
+        }
+    }
 }

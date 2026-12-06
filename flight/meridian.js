@@ -1,11 +1,6 @@
-// Things Unimagined · DRIFT — Meridian Frontier (Expansive Open-Space Playground)
-// Clean, uncluttered 2,400m+ open cosmos with 6 distinct, spread-out interactive landmarks:
-// 1. Smashable 3D DRIFT Monolith (Origin)
-// 2. Chromatic Harp — 7 playable giant laser strings in space (East)
-// 3. Singularity Slingshot — gravitational well that hyper-boosts you to 260 m/s (West)
-// 4. Prism Observatory — shoot/tag 3 orbiting mirrors to fire a sector-spanning light beam (Deep North)
-// 5. Signal Forge Citadel — interactive fireworks hearth with live counter (Southeast)
-// 6. Sentinel Combat Arena — target drone wave shooter + chain-reaction plasma cores (Southwest)
+// Things Unimagined · DRIFT MONOLITH - Meridian Frontier (Expansive Open-Space Playground)
+// Clean, uncluttered 2,400m+ open cosmos with 6 interconnected landmarks, Slipstream Boost Rings,
+// Decoupled Zero-G Drift + Snap-Out Boost, Near-Miss Rush, Flow Resonance (x1-x8), and pooled VFX.
 import * as T from 'three/webgpu'
 import {
     Fn,
@@ -30,11 +25,14 @@ import {
     vec3,
     vec4
 } from 'three/tsl'
-import { createShip } from './ship.js'
+import { createShip, createContrails } from './ship.js'
 import { DriftAudio } from './audio.js'
 import { SharedSky } from './presence.js'
-import { ACHIEVEMENTS, SKINS, AchievementStore } from './achievements.js'
+import { ACHIEVEMENTS, PASSPORT_STATIONS, SKINS, AchievementStore } from './achievements.js'
 import { installEmbedAPI } from './embed.js'
+import { FlightKinematics } from './kinematics.js'
+import { ChaseCamera } from './camera.js'
+import { SpatialHud } from './hud.js'
 
 const $ = id => document.getElementById(id)
 const canvas = $('space')
@@ -43,6 +41,8 @@ const shroud = $('shroud')
 const toastEl = $('toast')
 const achBanner = $('achBanner')
 const interactBtn = $('interactBtn')
+const isStandalone = document.documentElement.dataset.standalone === '1'
+const ASCENT_URL = '/orbit/?entry=ascent'
 
 const scene = new T.Scene()
 const camera = new T.PerspectiveCamera(60, 1, 0.2, 26000)
@@ -116,7 +116,6 @@ for (const [count, size, opacity] of [[isMobile ? 2200 : 3800, 1.4, 0.78], [650,
     sky.add(new T.Points(g, new T.PointsMaterial({ size, sizeAttenuation: false, vertexColors: true, transparent: true, opacity, depthWrite: false })))
 }
 
-// Distant serene ringed planet far on the northwest horizon
 function createDistantGiant(x, y, z, r) {
     const c = document.createElement('canvas')
     c.width = 512; c.height = 256
@@ -156,8 +155,7 @@ function createDistantGiant(x, y, z, r) {
         const edge = smoothstep(float(1.26), float(1.34), nr).mul(float(1.0).sub(smoothstep(float(2.05), float(2.22), nr)))
         return vec4(mix(vec3(0.5, 0.38, 0.34), vec3(0.95, 0.82, 0.66), bands), edge.mul(gap).mul(0.38))
     })()
-    ringMat.colorNode = rOut.rgb
-    ringMat.opacityNode = rOut.a
+    ringMat.colorNode = rOut.rgb; ringMat.opacityNode = rOut.a
     const ring = new T.Mesh(new T.RingGeometry(r * 1.26, r * 2.22, 96, 1), ringMat)
     ring.rotation.set(1.18, 0.1, 0.14)
     g.add(ring)
@@ -197,7 +195,7 @@ const monolithLetters = []
     const home = new T.Vector3((idx - 2) * 8.8, 6, -72)
     group.position.copy(home)
     scene.add(group)
-    monolithLetters.push({ ch, group, home, vel: new T.Vector3(), angVel: new T.Vector3(), smashed: false })
+    monolithLetters.push({ ch, id: `letter-${idx}`, group, home, vel: new T.Vector3(), angVel: new T.Vector3(), smashed: false })
 })
 
 function resetMonolithLetters() {
@@ -209,7 +207,7 @@ function resetMonolithLetters() {
 }
 
 // ---------------------------------------------------------------------------
-// LANDMARK 2 (EAST): THE CHROMATIC HARP — 7 Playable Giant Laser Strings!
+// LANDMARK 2 (EAST): THE CHROMATIC HARP - 7 Playable Giant Laser Strings
 // ---------------------------------------------------------------------------
 const HARP_POS = new T.Vector3(380, 48, -380)
 const harpGroup = new T.Group()
@@ -217,7 +215,6 @@ harpGroup.position.copy(HARP_POS)
 harpGroup.rotation.y = -0.55
 scene.add(harpGroup)
 
-// Sleek curved obsidian & brass harp frame
 const topArch = new T.Mesh(new T.BoxGeometry(116, 3.2, 4.2), obsidianMat)
 topArch.position.y = 48
 const botArch = new T.Mesh(new T.BoxGeometry(116, 3.2, 4.2), obsidianMat)
@@ -247,8 +244,7 @@ function pluckHarpString(st) {
     st.cooldown = 0.55
     st.vibe = 1.0
     pluckedStrings.add(st.idx)
-    combatScore += 120
-    updateScoreHud()
+    bumpFlow(1, 120)
     audio.chime(st.note, 1.4, 0.18)
     const wp = new T.Vector3()
     st.mesh.getWorldPosition(wp)
@@ -257,7 +253,7 @@ function pluckHarpString(st) {
 }
 
 // ---------------------------------------------------------------------------
-// LANDMARK 3 (WEST): SINGULARITY SLINGSHOT — Gravitational Well + Hyper-Boost!
+// LANDMARK 3 (WEST): SINGULARITY SLINGSHOT - Gravitational Well + Hyper-Boost
 // ---------------------------------------------------------------------------
 const SINGULARITY_POS = new T.Vector3(-460, -24, -540)
 const singularityGroup = new T.Group()
@@ -293,7 +289,6 @@ const accretionDisk = new T.Mesh(new T.RingGeometry(58, 170, 140, 1), diskMat)
 accretionDisk.rotation.x = Math.PI / 2.2
 singularityGroup.add(accretionDisk)
 
-// Single clean architectural Slingshot Accelerator Ring around the Singularity
 const slingRing = new T.Mesh(new T.TorusGeometry(188, 2.2, 12, 120), obsidianMat)
 const slingGlow = new T.Mesh(new T.TorusGeometry(184, 0.45, 8, 120), new T.MeshBasicMaterial({ color: 0xffcf78 }))
 const slingGroup = new T.Group()
@@ -301,7 +296,6 @@ slingGroup.rotation.set(0.35, 0.25, 0)
 slingGroup.add(slingRing, slingGlow)
 singularityGroup.add(slingGroup)
 
-// Subtle polar plasma jets
 const jetMat = new T.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending })
 const jetOut = Fn(() => {
     const v = uv().y
@@ -318,7 +312,7 @@ for (const dir of [-1, 1]) {
 let slingshotCooldown = 0
 
 // ---------------------------------------------------------------------------
-// LANDMARK 4 (DEEP NORTH): PRISM OBSERVATORY — Align 3 Orbiting Mirror Satellites!
+// LANDMARK 4 (DEEP NORTH): PRISM OBSERVATORY - Align 3 Orbiting Mirror Satellites
 // ---------------------------------------------------------------------------
 const PRISM_POS = new T.Vector3(40, 120, -960)
 const prismGroup = new T.Group()
@@ -332,7 +326,6 @@ const prismCrystal = new T.Mesh(
 const prismCage = new T.Mesh(new T.OctahedronGeometry(28, 0), new T.MeshBasicMaterial({ color: 0xe6a868, wireframe: true, transparent: true, opacity: 0.45 }))
 prismGroup.add(prismCrystal, prismCage)
 
-// Sector-spanning beacon beam (illuminates when all 3 mirrors are aligned!)
 const prismSkyBeam = new T.Mesh(
     new T.CylinderGeometry(2.4, 2.4, 1400, 14, 1, true),
     new T.MeshBasicMaterial({ color: 0x8be8ff, transparent: true, opacity: 0.0, depthWrite: false, blending: T.AdditiveBlending })
@@ -348,7 +341,6 @@ for (let i = 0; i < 3; i++) {
     const mat = new T.MeshBasicMaterial({ color: 0xffb35c })
     satGroup.add(new T.Mesh(new T.OctahedronGeometry(4.5, 0), obsidianMat))
     satGroup.add(new T.Mesh(new T.TorusGeometry(6.8, 0.35, 8, 32), mat))
-    // Laser beam from satellite to central crystal (visible once aligned)
     const beam = new T.Mesh(
         new T.CylinderGeometry(0.45, 0.45, 68, 8, 1, true),
         new T.MeshBasicMaterial({ color: 0x8be8ff, transparent: true, opacity: 0.0, depthWrite: false, blending: T.AdditiveBlending })
@@ -357,7 +349,7 @@ for (let i = 0; i < 3; i++) {
     beam.position.z = 34
     satGroup.add(beam)
     scene.add(satGroup)
-    mirrorSats.push({ angle: a, group: satGroup, mat, beam, aligned: false })
+    mirrorSats.push({ id: `mirror-${i}`, angle: a, group: satGroup, mat, beam, aligned: false })
 }
 let alignedMirrors = 0
 
@@ -367,8 +359,7 @@ function alignMirror(sat) {
     sat.mat.color.setHex(0x8be8ff)
     sat.beam.material.opacity = 0.65
     alignedMirrors++
-    combatScore += 250
-    updateScoreHud()
+    bumpFlow(1, 250)
     audio.chime(440 + alignedMirrors * 130, 1.2, 0.16)
     spawnExplosion(sat.group.position.clone(), { color: 0x8be8ff, radius: 16, count: 22, impulse: 15, intensity: 0.65 })
     if (alignedMirrors >= 3) {
@@ -381,14 +372,14 @@ function alignMirror(sat) {
 }
 
 // ---------------------------------------------------------------------------
-// LANDMARK 5 (SOUTHEAST): SIGNAL FORGE CITADEL — Interactive Fireworks Hearth
+// LANDMARK 5 (SOUTHEAST): SIGNAL FORGE CITADEL - Honest Personal Local Echo Hearth
 // ---------------------------------------------------------------------------
 const FORGE_POS = new T.Vector3(520, -35, 240)
-const FORGE_KEY = 'tu-drift-forge-count-v1'
-let forgeCount = 1042
+const LOCAL_FORGE_KEY = 'tu-drift-local-echoes-v2'
+let localEchoes = 0
 try {
-    const saved = parseInt(localStorage.getItem(FORGE_KEY) || '', 10)
-    if (!Number.isNaN(saved) && saved > forgeCount) forgeCount = saved
+    const saved = parseInt(localStorage.getItem(LOCAL_FORGE_KEY) || '', 10)
+    if (!Number.isNaN(saved) && saved >= 0) localEchoes = saved
 } catch {}
 
 const forgeGroup = new T.Group()
@@ -409,39 +400,41 @@ forgeBeam.position.y = 165
 forgeGroup.add(forgeCore, forgeHeart, forgeRing, forgeBeam)
 
 const forgeCanvas = document.createElement('canvas')
-forgeCanvas.width = 512; forgeCanvas.height = 160
+forgeCanvas.width = 512; forgeCanvas.height = 176
 const forgeCtx = forgeCanvas.getContext('2d')
 const forgeTex = new T.CanvasTexture(forgeCanvas); forgeTex.colorSpace = T.SRGBColorSpace
 function redrawForgeSign() {
-    forgeCtx.clearRect(0, 0, 512, 160)
-    forgeCtx.fillStyle = 'rgba(8, 12, 20, 0.88)'
+    forgeCtx.clearRect(0, 0, 512, 176)
+    forgeCtx.fillStyle = 'rgba(8, 12, 20, 0.9)'
     forgeCtx.strokeStyle = 'rgba(230, 168, 104, 0.8)'
     forgeCtx.lineWidth = 4
-    forgeCtx.beginPath(); forgeCtx.roundRect(10, 10, 492, 140, 22); forgeCtx.fill(); forgeCtx.stroke()
-    forgeCtx.fillStyle = '#e6a868'; forgeCtx.font = '600 22px ui-monospace, monospace'; forgeCtx.textAlign = 'center'
-    forgeCtx.fillText('SIGNAL FORGE · ECHOES', 256, 54)
-    forgeCtx.fillStyle = '#f1eee7'; forgeCtx.font = '700 58px ui-monospace, monospace'
-    forgeCtx.fillText(forgeCount.toLocaleString(), 256, 120)
+    forgeCtx.beginPath(); forgeCtx.roundRect(10, 10, 492, 156, 22); forgeCtx.fill(); forgeCtx.stroke()
+    forgeCtx.fillStyle = '#e6a868'; forgeCtx.font = '600 20px ui-monospace, monospace'; forgeCtx.textAlign = 'center'
+    forgeCtx.fillText('SIGNAL FORGE · LOCAL ECHOES', 256, 48)
+    forgeCtx.fillStyle = '#f1eee7'; forgeCtx.font = '700 56px ui-monospace, monospace'
+    forgeCtx.fillText(localEchoes.toLocaleString(), 256, 112)
+    forgeCtx.fillStyle = 'rgba(241, 238, 231, 0.62)'; forgeCtx.font = '500 14px ui-monospace, monospace'
+    forgeCtx.fillText('PERSONAL HEARTH · LOCAL STORAGE', 256, 146)
     forgeTex.needsUpdate = true
 }
 redrawForgeSign()
-const forgeSign = new T.Mesh(new T.PlaneGeometry(22, 6.8), new T.MeshBasicMaterial({ map: forgeTex, transparent: true, side: T.DoubleSide }))
-forgeSign.position.y = 20
+const forgeSign = new T.Mesh(new T.PlaneGeometry(22, 7.5), new T.MeshBasicMaterial({ map: forgeTex, transparent: true, side: T.DoubleSide }))
+forgeSign.position.y = 20.5
 forgeGroup.add(forgeSign)
 
 function igniteForge() {
-    forgeCount++
-    try { localStorage.setItem(FORGE_KEY, String(forgeCount)) } catch {}
+    localEchoes++
+    try { localStorage.setItem(LOCAL_FORGE_KEY, String(localEchoes)) } catch {}
     redrawForgeSign()
-    combatScore += 75; updateScoreHud()
+    bumpFlow(1, 75)
     achievements.unlock('forge_ignite')
     audio.chime(659.25, 0.9, 0.16)
-    spawnExplosion(FORGE_POS.clone().add(new T.Vector3(0, 12, 0)), { color: 0xffd166, radius: 22, count: 38, impulse: 28, intensity: 0.8 })
-    showToast(`SIGNAL FORGED · #${forgeCount.toLocaleString()}`)
+    spawnExplosion(FORGE_POS.clone().add(new T.Vector3(0, 12, 0)), { color: 0xffd166, radius: 22, count: 36, impulse: 28, intensity: 0.8 })
+    showToast(`LOCAL ECHO FORGED · #${localEchoes.toLocaleString()}`)
 }
 
 // ---------------------------------------------------------------------------
-// LANDMARK 6 (SOUTHWEST): SENTINEL COMBAT ARENA — Target Drones + 6 Volatile Cores
+// LANDMARK 6 (SOUTHWEST): SENTINEL COMBAT ARENA - Target Drones + 6 Volatile Cores
 // ---------------------------------------------------------------------------
 const ARENA_POS = new T.Vector3(-480, 75, 260)
 const drones = []
@@ -452,6 +445,9 @@ let combatScore = 0
 const droneHullMat = new T.MeshStandardMaterial({ color: 0x1a2232, metalness: 0.85, roughness: 0.22 })
 const droneEyeMat = new T.MeshBasicMaterial({ color: 0xff4c65 })
 const droneHaloMat = new T.MeshBasicMaterial({ color: 0x7df0ff })
+const droneHullGeo = new T.IcosahedronGeometry(2.6, 1)
+const droneEyeGeo = new T.SphereGeometry(1.2, 12, 10)
+const droneRingGeo = new T.TorusGeometry(4.0, 0.14, 8, 32)
 
 function spawnDroneWave() {
     waveDestroyed = 0
@@ -459,13 +455,14 @@ function spawnDroneWave() {
     drones.length = 0
     for (let i = 0; i < 6; i++) {
         const group = new T.Group()
-        group.add(new T.Mesh(new T.IcosahedronGeometry(2.6, 1), droneHullMat))
-        group.add(new T.Mesh(new T.SphereGeometry(1.2, 12, 10), droneEyeMat))
-        const ring = new T.Mesh(new T.TorusGeometry(4.0, 0.14, 8, 32), droneHaloMat)
+        group.add(new T.Mesh(droneHullGeo, droneHullMat))
+        group.add(new T.Mesh(droneEyeGeo, droneEyeMat))
+        const ring = new T.Mesh(droneRingGeo, droneHaloMat)
         ring.rotation.x = Math.PI / 2
         group.add(ring)
         scene.add(group)
         drones.push({
+            id: `drone-${droneWave}-${i}`,
             group,
             alive: true,
             angle: (i / 6) * Math.PI * 2,
@@ -477,22 +474,70 @@ function spawnDroneWave() {
 }
 spawnDroneWave()
 
-// Single clean cluster of 6 Volatile Plasma Cores inside the Combat Arena (not scattered everywhere!)
 const volatileCores = []
 const coreCageMat = new T.MeshStandardMaterial({ color: 0x221b22, metalness: 0.82, roughness: 0.28 })
 const coreGlowMat = new T.MeshBasicMaterial({ color: 0xff5a3c })
 const coreRingMat = new T.MeshBasicMaterial({ color: 0xffd275 })
+const coreCageGeo = new T.OctahedronGeometry(2.6, 0)
+const coreGlowGeo = new T.OctahedronGeometry(1.7, 0)
+const coreRingGeo = new T.TorusGeometry(3.1, 0.12, 6, 28)
 for (let i = 0; i < 6; i++) {
     const group = new T.Group()
-    group.add(new T.Mesh(new T.OctahedronGeometry(2.6, 0), coreCageMat))
-    group.add(new T.Mesh(new T.OctahedronGeometry(1.7, 0), coreGlowMat))
-    group.add(new T.Mesh(new T.TorusGeometry(3.1, 0.12, 6, 28), coreRingMat))
+    group.add(new T.Mesh(coreCageGeo, coreCageMat))
+    group.add(new T.Mesh(coreGlowGeo, coreGlowMat))
+    group.add(new T.Mesh(coreRingGeo, coreRingMat))
     const a = (i / 6) * Math.PI * 2
     const home = ARENA_POS.clone().add(new T.Vector3(Math.cos(a) * 18, (i % 2 === 0 ? 5 : -5), Math.sin(a) * 18))
     group.position.copy(home)
     scene.add(group)
-    volatileCores.push({ group, home, alive: true, respawnAt: 0 })
+    volatileCores.push({ id: `core-${i}`, group, home, alive: true, respawnAt: 0 })
 }
+
+// ---------------------------------------------------------------------------
+// ARCHITECTURAL SLIPSTREAM BOOST RINGS (10 Rings = 3 InstancedMesh Draw Calls)
+// ---------------------------------------------------------------------------
+function lerpPos(a, b, t, yOff = 0) {
+    return new T.Vector3().lerpVectors(a, b, t).add(new T.Vector3(0, yOff, 0))
+}
+
+const SLIPSTREAM_DEFS = [
+    // Origin -> Chromatic Harp (East)
+    { id: 'sr-1', pos: lerpPos(DRIFT_POS, HARP_POS, 0.34, 14), lookAt: HARP_POS, label: 'HARP APPROACH' },
+    { id: 'sr-2', pos: lerpPos(DRIFT_POS, HARP_POS, 0.68, 22), lookAt: HARP_POS, label: 'HARP CREST' },
+    // Chromatic Harp -> Prism Observatory (Deep North)
+    { id: 'sr-3', pos: lerpPos(HARP_POS, PRISM_POS, 0.35, 18), lookAt: PRISM_POS, label: 'NORTHERN ARC' },
+    { id: 'sr-4', pos: lerpPos(HARP_POS, PRISM_POS, 0.70, 12), lookAt: PRISM_POS, label: 'PRISM APPROACH' },
+    // Prism Observatory -> Singularity Slingshot (West)
+    { id: 'sr-5', pos: lerpPos(PRISM_POS, SINGULARITY_POS, 0.36, 10), lookAt: SINGULARITY_POS, label: 'HORIZON DROP' },
+    { id: 'sr-6', pos: lerpPos(PRISM_POS, SINGULARITY_POS, 0.68, -8), lookAt: SINGULARITY_POS, label: 'SLINGSHOT ENTRY' },
+    // Singularity -> Sentinel Arena (Southwest)
+    { id: 'sr-7', pos: lerpPos(SINGULARITY_POS, ARENA_POS, 0.38, 16), lookAt: ARENA_POS, label: 'WESTERN DRIFT' },
+    { id: 'sr-8', pos: lerpPos(SINGULARITY_POS, ARENA_POS, 0.72, 10), lookAt: ARENA_POS, label: 'ARENA VECTOR' },
+    // Sentinel Arena -> Signal Forge Citadel (Southeast)
+    { id: 'sr-9', pos: lerpPos(ARENA_POS, FORGE_POS, 0.50, 20), lookAt: FORGE_POS, label: 'SOUTHERN BRIDGE' },
+    // Signal Forge -> Origin DRIFT Monolith
+    { id: 'sr-10', pos: lerpPos(FORGE_POS, DRIFT_POS, 0.52, 18), lookAt: DRIFT_POS, label: 'MERIDIAN RETURN' }
+]
+
+const slipRings = SLIPSTREAM_DEFS.map(d => ({ ...d, cooldown: 0, pulse: 0 }))
+const slipOuterMesh = new T.InstancedMesh(new T.TorusGeometry(13.5, 0.52, 10, 56), obsidianMat, slipRings.length)
+const slipGlowMesh = new T.InstancedMesh(
+    new T.TorusGeometry(12.6, 0.16, 8, 56),
+    new T.MeshBasicMaterial({ color: 0x8be8ff, transparent: true, opacity: 0.86 }),
+    slipRings.length
+)
+const slipTrimMesh = new T.InstancedMesh(new T.TorusGeometry(14.3, 0.12, 8, 56), brassMat, slipRings.length)
+const ringDummy = new T.Object3D()
+slipRings.forEach((r, i) => {
+    ringDummy.position.copy(r.pos)
+    ringDummy.lookAt(r.lookAt)
+    ringDummy.scale.setScalar(1)
+    ringDummy.updateMatrix()
+    slipOuterMesh.setMatrixAt(i, ringDummy.matrix)
+    slipGlowMesh.setMatrixAt(i, ringDummy.matrix)
+    slipTrimMesh.setMatrixAt(i, ringDummy.matrix)
+})
+scene.add(slipOuterMesh, slipGlowMesh, slipTrimMesh)
 
 // ---------------------------------------------------------------------------
 // Sparse Ambient Dust Motes, Minimal Sculptural Asteroids & Warp Streaks
@@ -516,7 +561,6 @@ const motes = new T.Points(
 )
 scene.add(motes)
 
-// Just 36 widely-spaced sculptural asteroids across the 2,200m frontier (zero clutter!)
 const SHARD_COUNT = 36
 const shards = []
 const shardMesh = new T.InstancedMesh(
@@ -529,14 +573,23 @@ for (let i = 0; i < SHARD_COUNT; i++) {
     const a = random() * Math.PI * 2
     const r = 240 + random() * 950
     shards.push({
+        id: `shard-${i}`,
         pos: new T.Vector3(Math.cos(a) * r, (random() - 0.5) * 320, -240 + Math.sin(a) * r),
-        vel: new T.Vector3(),
         rot: new T.Euler(random() * 3, random() * 3, random() * 3),
         spin: new T.Vector3((random() - 0.5) * 0.25, (random() - 0.5) * 0.25, (random() - 0.5) * 0.25),
         scale: new T.Vector3(2.4 + random() * 5, 4.5 + random() * 9, 2.4 + random() * 5)
     })
 }
 scene.add(shardMesh)
+
+// Build static near-miss list (dynamic entities like mirrors/drones added in check array)
+const staticNearMiss = [
+    ...shards.map(s => ({ id: s.id, label: 'MONOLITH SHARD', pos: s.pos, innerR: Math.max(s.scale.x, s.scale.y) + 1.5, outerR: Math.max(s.scale.x, s.scale.y) + 14 })),
+    ...monolithLetters.map(L => ({ id: L.id, label: `LETTER ${L.ch}`, pos: L.group.position, innerR: 6.5, outerR: 16.5 })),
+    { id: 'sing-rim', label: 'EVENT HORIZON', pos: SINGULARITY_POS, innerR: 62, outerR: 92 },
+    { id: 'forge-spire', label: 'SIGNAL FORGE', pos: FORGE_POS, innerR: 12, outerR: 28 },
+    { id: 'prism-core', label: 'PRISM CRYSTAL', pos: PRISM_POS, innerR: 26, outerR: 46 }
+]
 
 const STREAK_COUNT = isMobile ? 75 : 140
 const streakMat = new T.MeshBasicMaterial({ color: 0xc5f2ff, transparent: true, opacity: 0.32, depthWrite: false, blending: T.AdditiveBlending })
@@ -545,45 +598,120 @@ const streakOffsets = Array.from({ length: STREAK_COUNT }, () => new T.Vector3((
 scene.add(streaks)
 
 // ---------------------------------------------------------------------------
-// Weapons, Explosions, Landmarks, Player Ship, Contrails, Audio & Achievements
+// POOLED VFX (Explosions, Shockwaves, Instanced Sparks, Bolts & Missiles)
+// Zero per-impact geometry/material allocation & bounded draw calls!
 // ---------------------------------------------------------------------------
-const bolts = []
-const missiles = []
-const explosions = []
-const sparks = []
-
-const boltGeo = new T.BoxGeometry(0.24, 0.24, 4.2)
-const boltMat = new T.MeshBasicMaterial({ color: 0x8be8ff })
-const missileGeo = new T.ConeGeometry(0.45, 2.8, 8); missileGeo.rotateX(-Math.PI / 2)
-const missileMat = new T.MeshBasicMaterial({ color: 0xffb35c })
-const sparkGeo = new T.OctahedronGeometry(0.48, 0)
-let camShake = 0
-
-function spawnExplosion(pos, { color = 0xff7442, radius = 22, count = 30, impulse = 58, intensity = 1 } = {}) {
-    audio.explode(intensity)
-    camShake = Math.min(2.6, camShake + 0.72 * intensity)
-
-    const coreFlash = new T.Mesh(
-        new T.SphereGeometry(1, 18, 12),
+const sharedFlashGeo = new T.SphereGeometry(1, 16, 12)
+const sharedWaveGeo = new T.SphereGeometry(1, 18, 12)
+const EXPLOSION_POOL_SIZE = 10
+const flashPool = []
+const wavePool = []
+for (let i = 0; i < EXPLOSION_POOL_SIZE; i++) {
+    const fm = new T.Mesh(
+        sharedFlashGeo,
         new T.MeshBasicMaterial({ color: 0xfff3d6, transparent: true, opacity: 0.9, depthWrite: false, blending: T.AdditiveBlending })
     )
-    coreFlash.position.copy(pos); scene.add(coreFlash)
-    explosions.push({ mesh: coreFlash, age: 0, maxAge: 0.32, maxScale: radius * 0.65 })
+    fm.visible = false
+    scene.add(fm)
+    flashPool.push({ mesh: fm, active: false, age: 0, maxAge: 0.32, maxScale: 10 })
 
-    const wave = new T.Mesh(
-        new T.SphereGeometry(1, 20, 14),
-        new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.74, depthWrite: false, blending: T.AdditiveBlending })
+    const wm = new T.Mesh(
+        sharedWaveGeo,
+        new T.MeshBasicMaterial({ color: 0xff7442, transparent: true, opacity: 0.74, depthWrite: false, blending: T.AdditiveBlending })
     )
-    wave.position.copy(pos); scene.add(wave)
-    explosions.push({ mesh: wave, age: 0, maxAge: 0.65, maxScale: radius })
+    wm.visible = false
+    scene.add(wm)
+    wavePool.push({ mesh: wm, active: false, age: 0, maxAge: 0.65, maxScale: 20 })
+}
+let expCursor = 0
 
-    const sMat = new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, depthWrite: false, blending: T.AdditiveBlending })
-    for (let i = 0; i < count; i++) {
-        const m = new T.Mesh(sparkGeo, sMat); m.position.copy(pos)
-        const dir = new T.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize()
-        scene.add(m)
-        sparks.push({ mesh: m, vel: dir.multiplyScalar(18 + Math.random() * 52), age: 0, maxAge: 0.6 + Math.random() * 0.6 })
+// Single-draw-call InstancedMesh spark pool
+const MAX_SPARKS = isMobile ? 140 : 240
+const sparkGeo = new T.OctahedronGeometry(0.52, 0)
+const sparkMat = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92, depthWrite: false, blending: T.AdditiveBlending })
+const sparkInstanced = new T.InstancedMesh(sparkGeo, sparkMat, MAX_SPARKS)
+sparkInstanced.frustumCulled = false
+const sparkSlots = Array.from({ length: MAX_SPARKS }, () => ({
+    active: false,
+    pos: new T.Vector3(),
+    vel: new T.Vector3(),
+    age: 0,
+    maxAge: 0.8
+}))
+const zeroDummy = new T.Object3D()
+zeroDummy.scale.set(0, 0, 0)
+zeroDummy.updateMatrix()
+const tmpColor = new T.Color(0xffffff)
+for (let i = 0; i < MAX_SPARKS; i++) {
+    sparkInstanced.setMatrixAt(i, zeroDummy.matrix)
+    sparkInstanced.setColorAt(i, tmpColor)
+}
+sparkInstanced.instanceMatrix.needsUpdate = true
+if (sparkInstanced.instanceColor) sparkInstanced.instanceColor.needsUpdate = true
+scene.add(sparkInstanced)
+let sparkCursor = 0
+
+function spawnSparks(pos, colorHex, count, minSpeed = 18, maxSpeed = 68, maxAgeBase = 0.6) {
+    tmpColor.setHex(colorHex)
+    const n = Math.min(count, MAX_SPARKS)
+    for (let i = 0; i < n; i++) {
+        const idx = sparkCursor
+        sparkCursor = (sparkCursor + 1) % MAX_SPARKS
+        const s = sparkSlots[idx]
+        s.active = true
+        s.pos.copy(pos)
+        const dx = Math.random() - 0.5
+        const dy = Math.random() - 0.5
+        const dz = Math.random() - 0.5
+        const len = Math.hypot(dx, dy, dz) || 1
+        const spd = minSpeed + Math.random() * (maxSpeed - minSpeed)
+        s.vel.set((dx / len) * spd, (dy / len) * spd, (dz / len) * spd)
+        s.age = 0
+        s.maxAge = maxAgeBase + Math.random() * 0.55
+        sparkInstanced.setColorAt(idx, tmpColor)
     }
+    if (sparkInstanced.instanceColor) sparkInstanced.instanceColor.needsUpdate = true
+}
+
+// Pooled plasma bolts & homing missiles
+const MAX_BOLTS = 24
+const boltGeo = new T.BoxGeometry(0.24, 0.24, 4.2)
+const boltMat = new T.MeshBasicMaterial({ color: 0x8be8ff })
+const boltPool = Array.from({ length: MAX_BOLTS }, () => {
+    const mesh = new T.Mesh(boltGeo, boltMat)
+    mesh.visible = false
+    scene.add(mesh)
+    return { mesh, active: false, vel: new T.Vector3(), age: 0 }
+})
+let boltCursor = 0
+
+const MAX_MISSILES = 8
+const missileGeo = new T.ConeGeometry(0.45, 2.8, 8); missileGeo.rotateX(-Math.PI / 2)
+const missileMat = new T.MeshBasicMaterial({ color: 0xffb35c })
+const missilePool = Array.from({ length: MAX_MISSILES }, () => {
+    const mesh = new T.Mesh(missileGeo, missileMat)
+    mesh.visible = false
+    scene.add(mesh)
+    return { mesh, active: false, vel: new T.Vector3(), target: null, age: 0 }
+})
+let missileCursor = 0
+
+function spawnExplosion(pos, { color = 0xff7442, radius = 22, count = 28, impulse = 58, intensity = 1 } = {}) {
+    audio.explode(intensity)
+    chaseCam.addShake(0.72 * intensity, 2.6)
+
+    const slot = expCursor
+    expCursor = (expCursor + 1) % EXPLOSION_POOL_SIZE
+
+    const fl = flashPool[slot]
+    fl.active = true; fl.age = 0; fl.maxAge = 0.32; fl.maxScale = radius * 0.65
+    fl.mesh.position.copy(pos); fl.mesh.scale.setScalar(1); fl.mesh.material.opacity = 0.9; fl.mesh.visible = true
+
+    const wv = wavePool[slot]
+    wv.active = true; wv.age = 0; wv.maxAge = 0.65; wv.maxScale = radius
+    wv.mesh.position.copy(pos); wv.mesh.scale.setScalar(1); wv.mesh.material.color.setHex(color); wv.mesh.material.opacity = 0.74; wv.mesh.visible = true
+
+    spawnSparks(pos, color, count, 18, 70, 0.55)
 
     for (const L of monolithLetters) {
         const d = L.group.position.distanceTo(pos)
@@ -599,13 +727,13 @@ function spawnExplosion(pos, { color = 0xff7442, radius = 22, count = 30, impuls
 function detonateCore(core, isChain = false, byMissile = false) {
     if (!core.alive) return
     core.alive = false; core.group.visible = false; core.respawnAt = time + 14
-    combatScore += isChain ? 150 : 100; updateScoreHud()
+    bumpFlow(1, isChain ? 150 : 100)
     achievements.unlock('first_boom')
     if (isChain) achievements.unlock('chain_boom')
     if (byMissile) achievements.unlock('missile_hit')
 
     const origin = core.group.position.clone()
-    spawnExplosion(origin, { color: 0xff6b3d, radius: 24, count: 34, impulse: 64, intensity: 1.2 })
+    spawnExplosion(origin, { color: 0xff6b3d, radius: 24, count: 32, impulse: 64, intensity: 1.2 })
     for (const other of volatileCores) {
         if (other.alive && other.group.position.distanceTo(origin) < 26) {
             setTimeout(() => detonateCore(other, true, byMissile), 130)
@@ -616,8 +744,9 @@ function detonateCore(core, isChain = false, byMissile = false) {
 function destroyDrone(drone, byMissile = false) {
     if (!drone.alive) return
     drone.alive = false; drone.group.visible = false
-    waveDestroyed++; combatScore += byMissile ? 250 : 150; updateScoreHud()
-    spawnExplosion(drone.group.position.clone(), { color: 0x69e2ff, radius: 18, count: 28, impulse: 44, intensity: 1.0 })
+    waveDestroyed++
+    bumpFlow(1, byMissile ? 250 : 150)
+    spawnExplosion(drone.group.position.clone(), { color: 0x69e2ff, radius: 18, count: 26, impulse: 44, intensity: 1.0 })
     if (byMissile) achievements.unlock('missile_hit')
     if (waveDestroyed >= 6) {
         achievements.unlock('wave_clear')
@@ -627,12 +756,15 @@ function destroyDrone(drone, byMissile = false) {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Landmarks, Player Vessel, Contrails, Flow Resonance, Audio & Shared Store
+// ---------------------------------------------------------------------------
 const LANDMARKS = [
     { id: 'drift', edition: '01 · ORIGIN', name: 'DRIFT MONOLITH', subtitle: 'Smashable 3D letters in open space', p: DRIFT_POS, chord: [130.81, 196.0, 293.66], accent: '#d9a166' },
     { id: 'harp', edition: '02 · EAST', name: 'Chromatic Harp', subtitle: '7 playable giant laser strings', p: HARP_POS, chord: [146.83, 220.0, 329.63], accent: '#6bf2b2' },
     { id: 'singularity', edition: '03 · WEST', name: 'Singularity Slingshot', subtitle: 'Gravity well · 260 m/s hyper-boost', p: SINGULARITY_POS, chord: [110.0, 164.81, 246.94], accent: '#ffb35c' },
     { id: 'prism', edition: '04 · DEEP NORTH', name: 'Prism Observatory', subtitle: 'Align 3 mirror satellites to fire beam', p: PRISM_POS, chord: [164.81, 246.94, 369.99], accent: '#8be8ff' },
-    { id: 'forge', edition: '05 · SOUTHEAST', name: 'Signal Forge Citadel', subtitle: 'Interactive golden fireworks hearth', p: FORGE_POS, chord: [130.81, 196.0, 329.63], accent: '#ffd166' },
+    { id: 'forge', edition: '05 · SOUTHEAST', name: 'Signal Forge Citadel', subtitle: 'Personal local echo fireworks hearth', p: FORGE_POS, chord: [130.81, 196.0, 329.63], accent: '#ffd166' },
     { id: 'arena', edition: '06 · SOUTHWEST', name: 'Sentinel Combat Arena', subtitle: 'Target drones & chain-reaction cores', p: ARENA_POS, chord: [110.0, 146.83, 220.0], accent: '#ff5a6e' }
 ]
 
@@ -642,16 +774,8 @@ pilot.position.set(0, 6, 26)
 pilot.add(craft)
 scene.add(pilot)
 
-const TRAIL_PTS = 32
-const playerTrails = [-1, 1].map(side => {
-    const arr = new Float32Array(TRAIL_PTS * 3)
-    const geo = new T.BufferGeometry()
-    geo.setAttribute('position', new T.BufferAttribute(arr, 3))
-    const line = new T.Line(geo, new T.LineBasicMaterial({ color: side < 0 ? 0xffb86b : 0x7beeff, transparent: true, opacity: 0.55, blending: T.AdditiveBlending }))
-    line.frustumCulled = false
-    scene.add(line)
-    return { side, pts: [], line }
-})
+const contrails = createContrails(T, scene, { maxPts: 32 })
+contrails.reset(pilot)
 
 const audio = new DriftAudio()
 let toastTimer = null
@@ -669,14 +793,70 @@ function showAchBanner(def) {
     clearTimeout(achTimer); achTimer = setTimeout(() => achBanner.classList.remove('show'), 3600)
 }
 
+function applyActiveTrim() {
+    const skin = achievements.currentSkin()
+    craft.userData.applyTrim(skin)
+    contrails.setColors(skin.trailL, skin.trailR)
+}
+
 const achievements = new AchievementStore({
     onUnlock: def => showAchBanner(def),
     onChange: (count, total) => { const el = $('achBtn'); if (el) el.textContent = `★ ${count}/${total}` }
 })
-if (craft.userData.trim) craft.userData.trim.color.setHex(achievements.currentSkin().hex)
+achievements.recordPassport('meridian')
+applyActiveTrim()
 $('achBtn').textContent = `★ ${achievements.unlocked.size}/${ACHIEVEMENTS.length}`
 
-function updateScoreHud() { const el = $('scoreVal'); if (el) el.textContent = combatScore.toLocaleString() }
+// Diegetic Flow Resonance Multiplier (x1 -> x8) with decaying resonance bar & localStorage PB
+const FLOW_MAX = 8
+const FLOW_DURATION = 7.5
+let flowLevel = 1
+let flowTimer = 0
+let flowChainScore = 0
+const flowHudEl = $('flowHud')
+const flowMultEl = $('flowMult')
+const flowBarEl = $('flowBar')
+const flowPbEl = $('flowPb')
+
+function updateScoreHud() {
+    const el = $('scoreVal')
+    if (el) el.textContent = combatScore.toLocaleString()
+}
+
+function updateFlowHud() {
+    if (!flowHudEl) return
+    const activeFlow = flowTimer > 0 && flowLevel >= 1
+    flowHudEl.classList.toggle('active', activeFlow && flowLevel > 1)
+    flowHudEl.classList.toggle('hot', flowLevel >= 5)
+    if (flowMultEl) flowMultEl.textContent = `x${flowLevel}`
+    if (flowBarEl) flowBarEl.style.transform = `scaleX(${Math.max(0, Math.min(1, flowTimer / FLOW_DURATION)).toFixed(3)})`
+    const pb = achievements.getFlowBest()
+    if (flowPbEl) flowPbEl.textContent = pb.mult > 1 ? `PB x${pb.mult}` : ''
+}
+updateFlowHud()
+
+function bumpFlow(step = 1, basePoints = 0, playHarmonic = true) {
+    const wasActive = flowTimer > 0
+    if (wasActive) {
+        flowLevel = Math.min(FLOW_MAX, flowLevel + step)
+    } else {
+        flowLevel = Math.min(FLOW_MAX, Math.max(1, step))
+        flowChainScore = 0
+    }
+    flowTimer = FLOW_DURATION
+    if (basePoints > 0) {
+        const gained = basePoints * flowLevel
+        combatScore += gained
+        flowChainScore += gained
+        updateScoreHud()
+    }
+    if (playHarmonic && flowLevel >= 2) audio.flowChime(flowLevel)
+    const isNewPb = achievements.recordFlowBest(flowLevel, flowChainScore)
+    if (isNewPb && flowLevel >= 3) {
+        showToast(`NEW FLOW RECORD · x${flowLevel}`)
+    }
+    updateFlowHud()
+}
 
 const sharedSky = new SharedSky(T, scene, {
     onCount: ({ pilots, beacons, live }) => {
@@ -688,12 +868,46 @@ const sharedSky = new SharedSky(T, scene, {
 })
 
 // ---------------------------------------------------------------------------
-// Weapons, Controls, Touch, Gyro & Modals
+// Shared Flight Kinematics, Chase Camera, Spatial HUD, Weapons & Controls
 // ---------------------------------------------------------------------------
+const kinematics = new FlightKinematics(T, {
+    cruiseSpeed: 32,
+    warpSpeed: 210,
+    initialSpeed: 32,
+    yawRate: 1.5,
+    pitchRate: 1.2,
+    snapBoostMax: 95,
+    snapDecay: 52,
+    externalDecay: 65,
+    maxExternalBoost: 195,
+    nearMissMinSpeed: 92,
+    nearMissBoost: 48,
+    rollScale: 0.68
+})
+const chaseCam = new ChaseCamera(T, camera, {
+    baseFov: 60,
+    maxFovBoost: 22,
+    refWarpSpeed: 210,
+    chasePortrait: 13.0,
+    chaseLandscape: 8.8,
+    heightActive: 3.1,
+    heightIdle: 3.1,
+    idleSideOffset: 0,
+    lookY: 1.0,
+    lookAhead: -8.5
+})
+const spatialHud = new SpatialHud(T, {
+    enableLockBracket: true,
+    onLockAcquire: () => audio.targetLock()
+})
+
 let lastFireMs = 0
 let lastMissileMs = 0
+let currentLockTarget = null
 const tmpFwd = new T.Vector3()
 const tmpRight = new T.Vector3()
+const tmpTo = new T.Vector3()
+const tmpWorld = new T.Vector3()
 
 function ensureAudioUnlocked() {
     if (!audio.enabled) {
@@ -710,32 +924,37 @@ function fireCannons() {
     tmpFwd.set(0, 0, -1).applyQuaternion(pilot.quaternion)
     tmpRight.set(1, 0, 0).applyQuaternion(pilot.quaternion)
     for (const side of [-1, 1]) {
-        const mesh = new T.Mesh(boltGeo, boltMat)
-        mesh.position.copy(pilot.position).addScaledVector(tmpRight, side * 1.95).addScaledVector(tmpFwd, 2.4)
-        mesh.quaternion.copy(pilot.quaternion)
-        scene.add(mesh)
-        bolts.push({ mesh, vel: tmpFwd.clone().multiplyScalar(340 + speed), age: 0 })
+        const slot = boltPool[boltCursor]
+        boltCursor = (boltCursor + 1) % MAX_BOLTS
+        slot.active = true
+        slot.age = 0
+        slot.mesh.position.copy(pilot.position).addScaledVector(tmpRight, side * 1.95).addScaledVector(tmpFwd, 2.4)
+        slot.mesh.quaternion.copy(pilot.quaternion)
+        slot.vel.copy(tmpFwd).multiplyScalar(340 + kinematics.speed)
+        slot.mesh.visible = true
     }
 }
 
 function findNearestLockTarget() {
     let best = null, bestScore = Infinity
     tmpFwd.set(0, 0, -1).applyQuaternion(pilot.quaternion)
-    const candidates = [
-        ...drones.filter(d => d.alive).map(d => ({ kind: 'drone', obj: d, pos: d.group.position })),
-        ...volatileCores.filter(c => c.alive).map(c => ({ kind: 'core', obj: c, pos: c.group.position })),
-        ...mirrorSats.filter(m => !m.aligned).map(m => ({ kind: 'mirror', obj: m, pos: m.group.position })),
-        ...monolithLetters.map(l => ({ kind: 'letter', obj: l, pos: l.group.position }))
-    ]
-    for (const c of candidates) {
-        const to = c.pos.clone().sub(pilot.position)
-        const d = to.length()
-        if (d > 480 || d < 5) continue
-        const align = to.normalize().dot(tmpFwd)
-        if (align < 0.25) continue
+
+    const testCandidate = (kind, id, obj, pos) => {
+        const d = tmpTo.copy(pos).sub(pilot.position).length()
+        if (d > 480 || d < 5) return
+        const align = tmpTo.divideScalar(d).dot(tmpFwd)
+        if (align < 0.25) return
         const score = d * (1.6 - align)
-        if (score < bestScore) { bestScore = score; best = c }
+        if (score < bestScore) {
+            bestScore = score
+            best = { kind, id, obj, pos }
+        }
     }
+
+    for (const d of drones) if (d.alive) testCandidate('drone', d.id, d, d.group.position)
+    for (const c of volatileCores) if (c.alive) testCandidate('core', c.id, c, c.group.position)
+    for (const m of mirrorSats) if (!m.aligned) testCandidate('mirror', m.id, m, m.group.position)
+    for (const l of monolithLetters) testCandidate('letter', l.id, l, l.group.position)
     return best
 }
 
@@ -745,27 +964,31 @@ function fireMissile() {
     lastMissileMs = now
     ensureAudioUnlocked(); audio.missileLaunch()
     tmpFwd.set(0, 0, -1).applyQuaternion(pilot.quaternion)
-    const mesh = new T.Mesh(missileGeo, missileMat)
-    mesh.position.copy(pilot.position).addScaledVector(tmpFwd, 3.4)
-    mesh.quaternion.copy(pilot.quaternion)
-    scene.add(mesh)
-    const target = findNearestLockTarget()
-    if (target) showToast('MISSILE LOCK ACQUIRED')
-    missiles.push({ mesh, vel: tmpFwd.clone().multiplyScalar(195 + speed * 0.7), target, age: 0 })
+    const slot = missilePool[missileCursor]
+    missileCursor = (missileCursor + 1) % MAX_MISSILES
+    slot.active = true
+    slot.age = 0
+    slot.mesh.position.copy(pilot.position).addScaledVector(tmpFwd, 3.4)
+    slot.mesh.quaternion.copy(pilot.quaternion)
+    slot.vel.copy(tmpFwd).multiplyScalar(195 + kinematics.speed * 0.7)
+    slot.target = currentLockTarget || findNearestLockTarget()
+    slot.mesh.visible = true
+    if (slot.target) showToast('MISSILE LOCK ACQUIRED')
 }
 
-let boost = false, firingHeld = false, auto = false, ascending = false
-let selected = 0, yaw = 0, pitch = 0, speed = 32, time = 0, last = 0
+let boost = false, driftHeld = false, firingHeld = false, auto = false, ascending = false
+let selected = 0, time = 0, last = 0
 let touch = null, steerX = 0, steerY = 0
 let gyroEnabled = false, gyroX = 0, gyroY = 0, gyroBaseBeta = null
-let slingshotBoost = 0
 
 const keys = new Set()
-const forward = new T.Vector3(), offset = new T.Vector3(), look = new T.Vector3(), velocity = new T.Vector3()
+const offset = new T.Vector3()
+const tmpDesired = new T.Vector3()
+const tmpLook = new T.Vector3()
 
 $('instructions').textContent = isMobile
-    ? 'Open Frontier · Tap SECTOR to navigate 6 unique landmarks · Hold WARP for 210 m/s'
-    : 'Open Frontier · SECTOR: 6 unique landmarks · Space: Fire · E: Missile · Shift: Warp'
+    ? 'Drag to steer · Hold DRIFT to slide & snap-boost · Chain Slipstream Rings for Flow'
+    : 'SECTOR: 6 landmarks · C / Ctrl: Zero-G Drift · Space: Fire · E: Missile · Shift: Warp'
 setTimeout(() => { $('instructions').hidden = true }, 6500)
 
 if (new URLSearchParams(location.search).get('entry') === 'descent') {
@@ -780,12 +1003,15 @@ function beginAscent() {
     audio.chime(523.25, 1.1, 0.14)
     shroud.querySelector('.shroud-label').textContent = 'ORBITAL ASCENT · ORBITAL ATLAS'
     shroud.classList.add('entering')
-    setTimeout(() => location.assign('/orbit/?entry=ascent'), 900)
+    setTimeout(() => location.assign(isStandalone ? './index.html?entry=ascent' : ASCENT_URL), 900)
 }
 
 function release() {
-    boost = false; firingHeld = false; steerX = steerY = 0; touch = null; keys.clear()
-    $('boost').classList.remove('on'); $('fireBtn').classList.remove('on')
+    boost = false; driftHeld = false; firingHeld = false; steerX = steerY = 0; touch = null; keys.clear()
+    kinematics.resetDrift()
+    $('boost')?.classList.remove('on')
+    $('fireBtn')?.classList.remove('on')
+    $('driftBtn')?.classList.remove('on')
 }
 window.addEventListener('blur', release)
 document.addEventListener('visibilitychange', release)
@@ -809,6 +1035,16 @@ $('boost').onpointerdown = e => {
     e.currentTarget.setPointerCapture(e.pointerId); $('boost').classList.add('on')
 }
 $('boost').onlostpointercapture = () => { boost = false; $('boost').classList.remove('on') }
+
+const driftBtn = $('driftBtn')
+if (driftBtn) {
+    driftBtn.onpointerdown = e => {
+        if (ascending) return
+        $('instructions').hidden = true; auto = false; driftHeld = true
+        e.currentTarget.setPointerCapture(e.pointerId); driftBtn.classList.add('on')
+    }
+    driftBtn.onlostpointercapture = () => { driftHeld = false; driftBtn.classList.remove('on') }
+}
 
 $('fireBtn').onpointerdown = e => {
     if (ascending) return
@@ -854,15 +1090,25 @@ window.onkeydown = e => {
         const b = sharedSky.dropBeacon(pilot.position, LANDMARKS[selected].accent)
         audio.chime(587.33, 1.0, 0.14); showToast(`BEACON DEPLOYED · ${b.label}`); return
     }
+    if (['KeyC', 'KeyQ', 'ControlLeft', 'ControlRight'].includes(e.code)) {
+        e.preventDefault(); $('instructions').hidden = true; keys.add(e.code); auto = false
+        $('driftBtn')?.classList.add('on'); return
+    }
     if (['ArrowUp', 'ArrowDown', 'ArrowRight', 'ArrowLeft', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight'].includes(e.code)) {
         e.preventDefault(); $('instructions').hidden = true; keys.add(e.code); auto = false
     }
 }
-window.onkeyup = e => keys.delete(e.code)
+window.onkeyup = e => {
+    keys.delete(e.code)
+    if (!keys.has('KeyC') && !keys.has('KeyQ') && !keys.has('ControlLeft') && !keys.has('ControlRight') && !driftHeld) {
+        $('driftBtn')?.classList.remove('on')
+    }
+}
 
 $('nav').onclick = () => {
     release()
-    $('panelEyebrow').textContent = 'MERIDIAN FRONTIER · 6 UNIQUE LANDMARKS'
+    const pb = achievements.getFlowBest()
+    $('panelEyebrow').textContent = `MERIDIAN FRONTIER · FLOW PB x${pb.mult}`
     $('panelTitle').textContent = `Sector Map · Score ${combatScore.toLocaleString()}`
     $('panelBody').replaceChildren()
     LANDMARKS.forEach((lm, i) => {
@@ -873,34 +1119,36 @@ $('nav').onclick = () => {
         $('panelBody').append(el)
     })
     const reform = document.createElement('button'); reform.className = 'row'
-    reform.innerHTML = `<small>ORIGIN RESET</small><span class="row-title">Reform DRIFT MONOLITH Letters</span><span class="row-badge">REBUILD</span>`
+    reform.innerHTML = '<small>ORIGIN RESET</small><span class="row-title">Reform DRIFT MONOLITH Letters</span><span class="row-badge">REBUILD</span>'
     reform.onclick = () => { resetMonolithLetters(); panel.close() }
     $('panelBody').append(reform)
     const asc = document.createElement('button'); asc.className = 'row'
-    asc.innerHTML = `<small>RETURN TO ORBITAL ATLAS</small><span class="row-title">Ascend to DRIFT Orbit</span><span class="row-badge">ASCEND -></span>`
+    asc.innerHTML = '<small>RETURN TO ORBITAL ATLAS</small><span class="row-title">Ascend to DRIFT Orbit</span><span class="row-badge">ASCEND -></span>'
     asc.onclick = () => { panel.close(); beginAscent() }
     $('panelBody').append(asc)
     panel.showModal()
 }
 
-$('achBtn').onclick = () => {
+function openAchievementsModal() {
     release()
-    $('panelEyebrow').textContent = `THINGS UNIMAGINED · ${achievements.unlocked.size} / ${ACHIEVEMENTS.length} UNLOCKED`
+    const pb = achievements.getFlowBest()
+    $('panelEyebrow').textContent = `★ ${achievements.unlocked.size} / ${ACHIEVEMENTS.length} · PASSPORT ${achievements.passport.size} / ${PASSPORT_STATIONS.length} · FLOW PB x${pb.mult}`
     $('panelTitle').textContent = 'Achievements & Vessel Trim'
     $('panelBody').replaceChildren()
     const skinWrap = document.createElement('div'); skinWrap.className = 'skin-grid'
     for (const s of SKINS) {
-        const unlocked = achievements.unlocked.size >= s.need
+        const unlocked = achievements.isSkinUnlocked(s)
         const btn = document.createElement('button')
         btn.className = 'skin-chip' + (achievements.skinId === s.id ? ' active' : '') + (unlocked ? '' : ' locked')
-        btn.innerHTML = `<span class="swatch" style="background:${s.css}"></span>${s.name}${unlocked ? '' : ` (${s.need}★)`}`
+        btn.innerHTML = `<span class="swatch" style="background:${s.css}"></span>${s.name}${unlocked ? '' : ` (${s.hint})`}`
         btn.disabled = !unlocked
         btn.onclick = () => {
             const chosen = achievements.setSkin(s.id)
-            if (chosen && craft.userData.trim) {
-                craft.userData.trim.color.setHex(chosen.hex)
+            if (chosen) {
+                applyActiveTrim()
+                audio.chime(659.25, 0.5, 0.09)
                 showToast(`VESSEL TRIM · ${chosen.name.toUpperCase()}`)
-                $('achBtn').click()
+                openAchievementsModal()
             }
         }
         skinWrap.append(btn)
@@ -914,6 +1162,7 @@ $('achBtn').onclick = () => {
     }
     panel.showModal()
 }
+$('achBtn').onclick = openAchievementsModal
 $('close').onclick = () => panel.close()
 
 function resize() {
@@ -927,10 +1176,6 @@ resize()
 // ---------------------------------------------------------------------------
 // Main Open-Frontier Simulation Loop
 // ---------------------------------------------------------------------------
-let lastCamera = false
-const wingOffset = new T.Vector3()
-const tmpWorld = new T.Vector3()
-
 function frame(ms) {
     const dt = Math.min((ms - last) / 1000, 0.055)
     last = ms; time += dt
@@ -942,103 +1187,172 @@ function frame(ms) {
     const x = steerX + (gyroEnabled ? gyroX : 0) + Number(keys.has('ArrowRight') || keys.has('KeyD')) - Number(keys.has('ArrowLeft') || keys.has('KeyA'))
     const y = steerY + (gyroEnabled ? gyroY : 0) + Number(keys.has('ArrowUp') || keys.has('KeyW')) - Number(keys.has('ArrowDown') || keys.has('KeyS'))
 
+    let flight = {
+        speed: kinematics.speed,
+        driftActive: false,
+        driftCharge: 0,
+        snapTriggered: false,
+        snapCharge: 0,
+        slipAngle: 0,
+        lateralSpeed: 0
+    }
+
     if (!panel.open) {
         if (firingHeld) fireCannons()
 
-        if (ascending) {
-            pitch = T.MathUtils.damp(pitch, 0.85, 3, dt)
-            speed = T.MathUtils.damp(speed, 220, 2.5, dt)
-        } else if (auto) {
-            const goal = Math.atan2(-delta.x, -delta.z)
-            yaw += Math.atan2(Math.sin(goal - yaw), Math.cos(goal - yaw)) * Math.min(1, dt * 3.8)
-            pitch = T.MathUtils.damp(pitch, Math.asin(delta.y / Math.max(0.01, dist)), 4, dt)
-        } else {
-            yaw -= x * dt * 1.5
-            pitch = T.MathUtils.clamp(pitch + y * dt * 1.2, -1.32, 1.32)
+        // Flow Resonance decay timer
+        if (flowTimer > 0) {
+            flowTimer = Math.max(0, flowTimer - dt)
+            if (flowTimer <= 0) {
+                flowLevel = 1
+                flowChainScore = 0
+            }
+            updateFlowHud()
         }
 
         const power = boost || keys.has('ShiftLeft') || keys.has('ShiftRight')
-        slingshotBoost = Math.max(0, slingshotBoost - dt * 65)
-        let wanted = (power ? 210 : 32) + slingshotBoost
-        if (auto && !ascending) wanted = Math.min(185, Math.max(0, (dist - 35) * 0.95))
-        if (auto && !ascending && dist < 42) auto = false
-        if (!ascending) speed = T.MathUtils.damp(speed, wanted, 2.8, dt)
+        const wantDrift = driftHeld || keys.has('KeyC') || keys.has('KeyQ') || keys.has('ControlLeft') || keys.has('ControlRight')
 
-        pilot.rotation.set(pitch, yaw, 0, 'YXZ')
-        forward.set(0, 0, -1).applyQuaternion(pilot.quaternion)
-        velocity.lerp(offset.copy(forward).multiplyScalar(speed), 1 - Math.exp(-4.5 * dt))
-        pilot.position.addScaledVector(velocity, dt)
+        let autoWanted = null
+        if (auto && !ascending) {
+            autoWanted = Math.min(185, Math.max(0, (dist - 35) * 0.95))
+            if (dist < 42) auto = false
+        }
 
-        // Soft 2,200m frontier boundary keeps you in the playable cosmos
+        flight = kinematics.step(dt, pilot, {
+            active: true,
+            steerX: x,
+            steerY: y,
+            boost: power,
+            driftHeld: wantDrift,
+            auto: auto && !ascending,
+            autoDelta: delta,
+            autoDist: dist,
+            autoWanted,
+            overridePitch: ascending ? 0.85 : null,
+            overrideSpeed: ascending ? 220 : null
+        })
+
+        if (flight.snapTriggered) {
+            audio.snapBoost(flight.snapCharge)
+            chaseCam.addShake(0.42 * flight.snapCharge, 1.4)
+            spawnSparks(pilot.position, achievements.currentSkin().plasma || 0x8be8ff, 12, 16, 48, 0.35)
+            if (flight.snapCharge >= 0.45) {
+                bumpFlow(1, 60, false)
+                showToast(`SNAP-OUT BOOST · FLOW x${flowLevel}`)
+            } else {
+                showToast('SNAP-OUT BOOST')
+            }
+        }
+
+        // Near-Miss Adrenaline check
+        if (!ascending) {
+            const nm = kinematics.checkNearMisses(pilot.position, staticNearMiss, ms)
+            if (nm) {
+                audio.nearMiss(nm.side, 0.75 + nm.tightness * 0.5)
+                chaseCam.addShake(0.32 + nm.tightness * 0.32, 1.3)
+                spawnSparks(pilot.position, 0xffd56b, 14, 24, 62, 0.38)
+                bumpFlow(1, 80)
+                showToast(`NEAR MISS · ${nm.label} · x${flowLevel}`)
+            }
+        }
+
+        // Architectural Slipstream Boost Rings
+        let ringsChanged = false
+        for (let i = 0; i < slipRings.length; i++) {
+            const r = slipRings[i]
+            r.cooldown = Math.max(0, r.cooldown - dt)
+            if (r.pulse > 0) {
+                r.pulse = Math.max(0, r.pulse - dt * 2.1)
+                ringDummy.position.copy(r.pos)
+                ringDummy.lookAt(r.lookAt)
+                ringDummy.scale.setScalar(1 + r.pulse * 0.32)
+                ringDummy.updateMatrix()
+                slipGlowMesh.setMatrixAt(i, ringDummy.matrix)
+                ringsChanged = true
+            }
+            if (!ascending && r.cooldown <= 0 && pilot.position.distanceTo(r.pos) < 16.5) {
+                r.cooldown = 3.2
+                r.pulse = 1.0
+                kinematics.addExternalBoost(95, 228)
+                chaseCam.addShake(0.45, 1.5)
+                bumpFlow(1, 120, false)
+                audio.slipstream(flowLevel)
+                spawnSparks(r.pos, 0x8be8ff, 20, 22, 74, 0.48)
+                showToast(`SLIPSTREAM · ${r.label} · FLOW x${flowLevel}`)
+            }
+        }
+        if (ringsChanged) slipGlowMesh.instanceMatrix.needsUpdate = true
+
+        // Soft 1,650m frontier boundary keeps you in the playable cosmos
         if (pilot.position.length() > 1650) {
             pilot.position.setLength(1650)
             showToast('FRONTIER EDGE · TURNING INWARD')
         }
         if (pilot.position.length() > 800) achievements.unlock('deep_voyage')
 
-        // Singularity Gravity Well & Slingshot Hyper-Boost!
+        // Singularity Gravity Well & Slingshot Hyper-Boost
         slingshotCooldown = Math.max(0, slingshotCooldown - dt)
         const toSing = offset.copy(SINGULARITY_POS).sub(pilot.position)
         const singDist = toSing.length()
         if (singDist < 62) {
             pilot.position.copy(SINGULARITY_POS).add(toSing.negate().setLength(62))
         } else if (singDist < 220) {
-            // Subtle gravitational pull
             pilot.position.addScaledVector(toSing.normalize(), (1 - singDist / 220) * 18 * dt)
             if (singDist < 195 && singDist > 85 && slingshotCooldown <= 0) {
                 slingshotCooldown = 6
-                slingshotBoost = 190
-                speed = 260
-                combatScore += 300; updateScoreHud()
+                kinematics.addExternalBoost(190, 260)
+                bumpFlow(2, 300)
                 achievements.unlock('slingshot')
                 audio.chime(783.99, 1.3, 0.18)
-                camShake = 1.2
-                showToast('GRAVITY SLINGSHOT · 260 M/S')
+                chaseCam.addShake(1.2, 2.2)
+                showToast(`GRAVITY SLINGSHOT · 260 M/S · x${flowLevel}`)
             }
         }
 
-        craft.rotation.z = T.MathUtils.damp(craft.rotation.z, -x * 0.68, 4.2, dt)
+        craft.rotation.z = kinematics.roll
         craft.position.y = 0.08 * Math.sin(time * 2.2)
-        craft.userData.thrust(speed / 135, time)
+        const flare = (flight.driftActive ? flight.driftCharge * 0.5 : 0) + kinematics.snapFlash * 0.95 + Math.min(0.45, (flowLevel - 1) * 0.07)
+        craft.userData.thrust(flight.speed / 135, time, flare)
 
-        const targetFov = 60 + Math.min(22, (speed / 210) * 18) + (ascending ? 14 : 0)
-        if (Math.abs(camera.fov - targetFov) > 0.05) {
-            camera.fov = T.MathUtils.damp(camera.fov, targetFov, 4, dt)
-            camera.updateProjectionMatrix()
-        }
-
-        audio.update({ speed, boost: power || slingshotBoost > 10, dist, chord: target.chord, descending: ascending })
-        sharedSky.broadcastPose(pilot.position, yaw, pitch, craft.rotation.z, speed, ms)
+        audio.update({
+            speed: flight.speed,
+            boost: power || kinematics.externalBoost > 10 || kinematics.snapBoost > 10,
+            drift: flight.driftActive,
+            slip: flight.slipAngle,
+            dist,
+            chord: target.chord,
+            descending: ascending,
+            flowLevel
+        })
+        sharedSky.broadcastPose(pilot.position, kinematics.yaw, kinematics.pitch, craft.rotation.z, flight.speed, ms)
     }
 
-    // Twin wingtip ribbon contrails
-    for (const tr of playerTrails) {
-        wingOffset.set(tr.side * 2.9, -0.1, 1.65).applyEuler(craft.rotation).applyQuaternion(pilot.quaternion).add(pilot.position)
-        tr.pts.push(wingOffset.clone())
-        if (tr.pts.length > TRAIL_PTS) tr.pts.shift()
-        const attr = tr.line.geometry.getAttribute('position')
-        for (let i = 0; i < TRAIL_PTS; i++) {
-            const pt = tr.pts[Math.min(i, tr.pts.length - 1)] || wingOffset
-            attr.array[i * 3] = pt.x; attr.array[i * 3 + 1] = pt.y; attr.array[i * 3 + 2] = pt.z
-        }
-        attr.needsUpdate = true
-    }
+    // Twin wingtip ribbon contrails (intensified by Flow Resonance & Drift)
+    contrails.update(pilot, craft, {
+        speed: flight.speed,
+        refSpeed: 180,
+        flowLevel,
+        driftActive: flight.driftActive,
+        snapFlash: kinematics.snapFlash,
+        visible: true
+    })
 
     // 1. DRIFT Monolith Letters
     for (const L of monolithLetters) {
         if (L.group.position.distanceTo(pilot.position) < 6.8) {
             const pushDir = L.group.position.clone().sub(pilot.position).normalize()
-            L.vel.addScaledVector(pushDir, Math.max(32, speed * 1.1))
+            L.vel.addScaledVector(pushDir, Math.max(32, flight.speed * 1.1))
             L.angVel.set((Math.random() - 0.5) * 4.5, (Math.random() - 0.5) * 4.5, (Math.random() - 0.5) * 4.5)
-            audio.smash(); camShake = Math.min(1.6, camShake + 0.4)
-            if (!L.smashed) { L.smashed = true; combatScore += 100; updateScoreHud(); achievements.unlock('smash_name') }
+            audio.smash(); chaseCam.addShake(0.4, 1.6)
+            if (!L.smashed) { L.smashed = true; bumpFlow(1, 100); achievements.unlock('smash_name') }
         }
         L.group.position.addScaledVector(L.vel, dt); L.vel.multiplyScalar(Math.exp(-0.5 * dt))
         L.group.rotation.x += L.angVel.x * dt; L.group.rotation.y += L.angVel.y * dt; L.group.rotation.z += L.angVel.z * dt
         L.angVel.multiplyScalar(Math.exp(-0.42 * dt))
     }
 
-    // 2. Chromatic Harp Strings (fly through or shoot to pluck!)
+    // 2. Chromatic Harp Strings
     for (const st of harpStrings) {
         st.cooldown = Math.max(0, st.cooldown - dt)
         st.vibe = Math.max(0, st.vibe - dt * 1.4)
@@ -1087,9 +1401,12 @@ function frame(ms) {
         if (c.group.position.distanceTo(pilot.position) < 6.5) detonateCore(c, false, false)
     }
 
-    // 6. Plasma Bolts hit detection (Drones, Cores, Mirrors, Harp Strings, Letters)
-    for (let i = bolts.length - 1; i >= 0; i--) {
-        const b = bolts[i]; b.age += dt; b.mesh.position.addScaledVector(b.vel, dt)
+    // 6. Pooled Plasma Bolts hit detection
+    for (let i = 0; i < MAX_BOLTS; i++) {
+        const b = boltPool[i]
+        if (!b.active) continue
+        b.age += dt
+        b.mesh.position.addScaledVector(b.vel, dt)
         let hit = b.age > 1.6
         if (!hit) for (const c of volatileCores) if (c.alive && c.group.position.distanceTo(b.mesh.position) < 5.0) { detonateCore(c, false, false); hit = true; break }
         if (!hit) for (const d of drones) if (d.alive && d.group.position.distanceTo(b.mesh.position) < 5.2) { destroyDrone(d, false); hit = true; break }
@@ -1101,56 +1418,88 @@ function frame(ms) {
             }
         }
         if (!hit) for (const L of monolithLetters) if (L.group.position.distanceTo(b.mesh.position) < 5.6) {
-            L.vel.addScaledVector(b.vel.clone().normalize(), 38)
+            L.vel.addScaledVector(tmpDesired.copy(b.vel).normalize(), 38)
             L.angVel.set((Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4)
             audio.smash()
-            if (!L.smashed) { L.smashed = true; combatScore += 100; updateScoreHud(); achievements.unlock('smash_name') }
+            if (!L.smashed) { L.smashed = true; bumpFlow(1, 100); achievements.unlock('smash_name') }
             hit = true; break
         }
-        if (hit) { scene.remove(b.mesh); bolts.splice(i, 1) }
+        if (hit) { b.active = false; b.mesh.visible = false }
     }
 
-    // 7. Homing Missiles
-    for (let i = missiles.length - 1; i >= 0; i--) {
-        const m = missiles[i]; m.age += dt
+    // 7. Pooled Homing Missiles
+    for (let i = 0; i < MAX_MISSILES; i++) {
+        const m = missilePool[i]
+        if (!m.active) continue
+        m.age += dt
         if (m.target && (m.target.kind === 'letter' || (m.target.kind === 'mirror' ? !m.target.obj.aligned : m.target.obj.alive))) {
-            const desired = m.target.pos.clone().sub(m.mesh.position).normalize().multiplyScalar(240)
-            m.vel.lerp(desired, 1 - Math.exp(-5.5 * dt))
-            m.mesh.lookAt(m.mesh.position.clone().add(m.vel))
+            tmpDesired.copy(m.target.pos).sub(m.mesh.position).normalize().multiplyScalar(240)
+            m.vel.lerp(tmpDesired, 1 - Math.exp(-5.5 * dt))
+            tmpLook.copy(m.mesh.position).add(m.vel)
+            m.mesh.lookAt(tmpLook)
         }
         m.mesh.position.addScaledVector(m.vel, dt)
-        if (Math.random() < 0.7) {
-            const sp = new T.Mesh(sparkGeo, missileMat); sp.scale.setScalar(0.6); sp.position.copy(m.mesh.position)
-            scene.add(sp); sparks.push({ mesh: sp, vel: new T.Vector3((Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5), age: 0, maxAge: 0.28 })
-        }
+        if (Math.random() < 0.65) spawnSparks(m.mesh.position, 0xffb35c, 1, 2, 8, 0.25)
+
         let exploded = m.age > 3.6
         if (!exploded) for (const c of volatileCores) if (c.alive && c.group.position.distanceTo(m.mesh.position) < 6.4) { detonateCore(c, false, true); exploded = true; break }
         if (!exploded) for (const d of drones) if (d.alive && d.group.position.distanceTo(m.mesh.position) < 6.5) { destroyDrone(d, true); exploded = true; break }
         if (!exploded) for (const sat of mirrorSats) if (!sat.aligned && sat.group.position.distanceTo(m.mesh.position) < 8.5) { alignMirror(sat); achievements.unlock('missile_hit'); exploded = true; break }
         if (!exploded) for (const L of monolithLetters) if (L.group.position.distanceTo(m.mesh.position) < 6.5) {
             achievements.unlock('missile_hit')
-            spawnExplosion(m.mesh.position.clone(), { color: 0xffb35c, radius: 22, count: 34, impulse: 68, intensity: 1.2 })
+            spawnExplosion(m.mesh.position.clone(), { color: 0xffb35c, radius: 22, count: 32, impulse: 68, intensity: 1.2 })
             exploded = true; break
         }
         if (exploded) {
-            if (m.age > 3.6) spawnExplosion(m.mesh.position.clone(), { color: 0xffb35c, radius: 14, count: 18, impulse: 28, intensity: 0.7 })
-            scene.remove(m.mesh); missiles.splice(i, 1)
+            if (m.age > 3.6) spawnExplosion(m.mesh.position.clone(), { color: 0xffb35c, radius: 14, count: 16, impulse: 28, intensity: 0.7 })
+            m.active = false; m.mesh.visible = false
         }
     }
 
-    // 8. Shockwaves & Sparks
-    for (let i = explosions.length - 1; i >= 0; i--) {
-        const ex = explosions[i]; ex.age += dt; const p = ex.age / ex.maxAge
-        if (p >= 1) { scene.remove(ex.mesh); explosions.splice(i, 1); continue }
-        ex.mesh.scale.setScalar(1 + ex.maxScale * (1 - Math.pow(1 - p, 3)))
-        ex.mesh.material.opacity = (1 - p) * 0.78
+    // 8. Pooled Shockwaves & Single-Draw-Call Instanced Sparks
+    for (let i = 0; i < EXPLOSION_POOL_SIZE; i++) {
+        const fl = flashPool[i]
+        if (fl.active) {
+            fl.age += dt
+            const p = fl.age / fl.maxAge
+            if (p >= 1) { fl.active = false; fl.mesh.visible = false }
+            else {
+                fl.mesh.scale.setScalar(1 + fl.maxScale * (1 - Math.pow(1 - p, 3)))
+                fl.mesh.material.opacity = (1 - p) * 0.85
+            }
+        }
+        const wv = wavePool[i]
+        if (wv.active) {
+            wv.age += dt
+            const p = wv.age / wv.maxAge
+            if (p >= 1) { wv.active = false; wv.mesh.visible = false }
+            else {
+                wv.mesh.scale.setScalar(1 + wv.maxScale * (1 - Math.pow(1 - p, 3)))
+                wv.mesh.material.opacity = (1 - p) * 0.72
+            }
+        }
     }
-    for (let i = sparks.length - 1; i >= 0; i--) {
-        const sp = sparks[i]; sp.age += dt; const p = sp.age / sp.maxAge
-        if (p >= 1) { scene.remove(sp.mesh); sparks.splice(i, 1); continue }
-        sp.mesh.position.addScaledVector(sp.vel, dt)
-        sp.mesh.scale.setScalar((1 - p) * 0.9)
+
+    let sparksDirty = false
+    for (let i = 0; i < MAX_SPARKS; i++) {
+        const sp = sparkSlots[i]
+        if (!sp.active) continue
+        sparksDirty = true
+        sp.age += dt
+        const p = sp.age / sp.maxAge
+        if (p >= 1) {
+            sp.active = false
+            sparkInstanced.setMatrixAt(i, zeroDummy.matrix)
+        } else {
+            sp.pos.addScaledVector(sp.vel, dt)
+            dummy.position.copy(sp.pos)
+            dummy.rotation.set(sp.age * 4, sp.age * 3, 0)
+            dummy.scale.setScalar((1 - p) * 0.95)
+            dummy.updateMatrix()
+            sparkInstanced.setMatrixAt(i, dummy.matrix)
+        }
     }
+    if (sparksDirty) sparkInstanced.instanceMatrix.needsUpdate = true
 
     // 9. Singularity, Distant Planet, Sparse Shards & Warp Streaks
     accretionDisk.rotation.z += dt * 0.06
@@ -1166,8 +1515,8 @@ function frame(ms) {
     }
     shardMesh.instanceMatrix.needsUpdate = true
 
-    const streakLen = 0.3 + (speed / 210) * 7.2
-    streakMat.opacity = T.MathUtils.clamp(speed / 160, 0.05, 0.52)
+    const streakLen = 0.3 + (flight.speed / 210) * 7.2
+    streakMat.opacity = T.MathUtils.clamp(flight.speed / 160, 0.05, 0.52)
     for (let i = 0; i < STREAK_COUNT; i++) {
         const s = streakOffsets[i]
         const wx = pilot.position.x + ((((s.x - pilot.position.x + 52) % 105) + 105) % 105) - 52
@@ -1181,23 +1530,36 @@ function frame(ms) {
     sharedSky.update(dt, time, pilot.position)
     sky.position.copy(pilot.position)
 
-    const chase = innerWidth < innerHeight ? 13.0 : 8.8
-    offset.set(0, 3.1, chase).applyQuaternion(pilot.quaternion).add(pilot.position)
-    if (!lastCamera) camera.position.copy(offset)
-    else camera.position.lerp(offset, 1 - Math.exp(-5.2 * dt))
-    if (camShake > 0.01) {
-        camera.position.x += (Math.random() - 0.5) * camShake
-        camera.position.y += (Math.random() - 0.5) * camShake
-        camShake *= Math.exp(-7 * dt)
-    }
-    lastCamera = true
-    look.set(0, 1.0, -8.5).applyQuaternion(pilot.quaternion).add(pilot.position)
-    camera.lookAt(look)
+    chaseCam.update(dt, pilot, {
+        active: true,
+        speed: flight.speed,
+        driftActive: flight.driftActive,
+        driftCharge: flight.driftCharge,
+        lateralSpeed: flight.lateralSpeed,
+        snapFlash: kinematics.snapFlash,
+        transitBoostFov: ascending ? 14 : 0
+    })
+
+    // Active lock target + 3D diegetic HUD brackets & waypoint chevrons
+    currentLockTarget = findNearestLockTarget()
+    spatialHud.update({
+        camera,
+        waypointPos: target.p,
+        waypointDist: dist,
+        waypointAccent: target.accent,
+        lockTarget: currentLockTarget,
+        pilotPos: pilot.position,
+        driftActive: flight.driftActive,
+        driftCharge: flight.driftCharge,
+        snapFlash: kinematics.snapFlash,
+        hidden: ascending || panel.open,
+        nowMs: ms
+    })
 
     $('targetEdition').textContent = target.edition
     $('targetName').textContent = target.name
-    $('range').textContent = Math.round(dist) + ' m' + (auto ? ' · AUTOPILOT' : '')
-    $('speed').textContent = Math.round(speed)
+    $('range').textContent = Math.round(dist) + ' m' + (auto ? ' · AUTOPILOT' : flight.driftActive ? ' · DRIFT' : '')
+    $('speed').textContent = Math.round(flight.speed)
 
     renderer.render(scene, camera)
     requestAnimationFrame(frame)

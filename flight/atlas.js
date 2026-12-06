@@ -1,5 +1,5 @@
-// Things Unimagined · Orbital Atlas celestial destinations & exhibition metadata.
-// Order matters: the Atlas starts on the first entry and the menu lists them in this order.
+// Things Unimagined · Orbital Atlas celestial destinations, scenic slipstream lanes & seeded beacons.
+// Order matters: the Atlas starts on the first entry (DRIFT MONOLITH) and the menu lists them in this order.
 // Paths are the museum's (thingsunimagined.com): build with `npm run build:museum`.
 // Each entry gets a station; give it a centre of its own in flight/main.js (section 3), or it gets the Aperture.
 export const DESTINATIONS = [
@@ -14,8 +14,22 @@ export const DESTINATIONS = [
         color: 0xd9a166,
         accent: '#d9a166',
         chord: [130.81, 196.0, 293.66], // C3, G3, D4
-        description: 'Descend into Meridian Frontier, a zero-gravity space sanctuary with six landmarks, harmonic resonance gates, gravity slingshots and persistent orbital beacons.',
-        tags: ['EXHIBITION 002', 'ZERO-G SPACE', 'PERSISTENT WORLD']
+        description: 'Descend into Meridian Frontier, a zero-gravity space sanctuary with six landmarks, slipstream boost rings, gravity slingshots and persistent orbital beacons.',
+        tags: ['EXHIBITION 002', 'ZERO-G SPACE', 'MERIDIAN FRONTIER']
+    },
+    {
+        id: 'mote',
+        edition: 'EXHIBITION 000',
+        name: 'MOTE',
+        subtitle: 'Living mascot & guide · Porcelain-and-gold visor',
+        kind: 'exhibition',
+        url: '/exhibitions/mote/',
+        position: [-54, -2, -148],
+        color: 0xf1eee7,
+        accent: '#f1eee7',
+        chord: [196.0, 246.94, 329.63], // G3, B3, E4
+        description: 'Mote The Explorer, the living mascot and guide of Things Unimagined: an interactive porcelain-and-gold cosmic explorer with a 60 FPS GPU optical visor, 26-bone rig, spring physics and local harmonic chimes.',
+        tags: ['EXHIBITION 000', 'LIVING MASCOT', 'OPTICAL VISOR']
     },
     {
         id: 'from-within',
@@ -101,6 +115,15 @@ export const DESTINATIONS = [
         description: 'Return to the editorial Things Unimagined homepage: the 52-stop scale act, spiral catalogue, seven collection vitrines and keyword guide.',
         tags: ['EDITORIAL PATH', 'CATALOGUE', '2026']
     }
+]
+
+// Subtle scenic Slipstream Boost Rings connecting major Orbital Atlas transit corridors
+export const ORBIT_SLIPSTREAM_RINGS = [
+    { id: 'orb-ring-1', pos: [-28, -4, -139], lookAt: [-54, -2, -148], label: 'MOTE CORRIDOR' },
+    { id: 'orb-ring-2', pos: [52, -26, -156], lookAt: [96, -48, -182], label: 'MENISCUS CORRIDOR' },
+    { id: 'orb-ring-3', pos: [-75, 25, -200], lookAt: [-96, 52, -248], label: 'ENCYCLOPEDIA ARC' },
+    { id: 'orb-ring-4', pos: [128, -2, -204], lookAt: [158, 44, -225], label: 'FROM WITHIN ARC' },
+    { id: 'orb-ring-5', pos: [116, 58, -246], lookAt: [74, 72, -268], label: 'STUDIO CORRIDOR' }
 ]
 
 // Curatorial "First Light" orbital beacons seeded into the shared sky

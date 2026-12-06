@@ -1,5 +1,7 @@
-// Generative spatial Web Audio engine for Things Unimagined · DRIFT
+// Generative spatial Web Audio engine for Things Unimagined · DRIFT.
 // Zero external asset dependencies; unlocks cleanly on first pointer/key gesture.
+const FLOW_SCALE = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51]
+
 export class DriftAudio {
     constructor() {
         this.ctx = null
@@ -67,7 +69,7 @@ export class DriftAudio {
             this.padOscs.push(osc)
         }
 
-        // Filtered noise bed for boost rush & atmospheric entry
+        // Filtered noise bed for boost rush, zero-G drift slip & atmospheric entry
         const bufferSize = this.ctx.sampleRate * 2
         const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate)
         const data = noiseBuffer.getChannelData(0)
@@ -109,28 +111,46 @@ export class DriftAudio {
         return this.setEnabled(!this.enabled)
     }
 
-    update({ speed = 0, boost = false, dist = 200, chord = [130.81, 196.0, 293.66], descending = false }) {
+    update({
+        speed = 0,
+        boost = false,
+        drift = false,
+        slip = 0,
+        dist = 200,
+        chord = [130.81, 196.0, 293.66],
+        descending = false,
+        flowLevel = 1
+    }) {
         if (!this.enabled || !this.ctx || !this.engineOsc1) return
         const now = this.ctx.currentTime
-        const norm = Math.min(1, speed / 95)
+        const norm = Math.min(1.3, speed / 95)
+        const flowPitch = (Math.max(1, flowLevel) - 1) * 3.5
+        const slipNorm = Math.min(1, Math.abs(slip) * 1.4)
 
-        // Engine harmonic pitch & cutoff sweep with velocity
-        this.engineOsc1.frequency.setTargetAtTime(48 + norm * 42 + (boost ? 14 : 0), now, 0.12)
-        this.engineOsc2.frequency.setTargetAtTime(72 + norm * 63 + (boost ? 21 : 0), now, 0.12)
-        this.engineFilter.frequency.setTargetAtTime(140 + norm * 720 + (boost ? 480 : 0), now, 0.1)
-        this.engineGain.gain.setTargetAtTime(0.08 + norm * 0.16, now, 0.15)
+        // Engine harmonic pitch & cutoff sweep with velocity, drift slip & flow state
+        this.engineOsc1.frequency.setTargetAtTime(48 + norm * 42 + (boost ? 14 : 0) + (drift ? -6 + slipNorm * 12 : 0) + flowPitch, now, 0.12)
+        this.engineOsc2.frequency.setTargetAtTime(72 + norm * 63 + (boost ? 21 : 0) + (drift ? slipNorm * 18 : 0) + flowPitch * 1.5, now, 0.12)
+        this.engineFilter.frequency.setTargetAtTime(140 + norm * 720 + (boost ? 480 : 0) + (drift ? 280 * slipNorm : 0), now, 0.1)
+        this.engineGain.gain.setTargetAtTime(0.08 + Math.min(1, norm) * 0.16, now, 0.15)
 
-        // Celestial proximity pad swells as you near a monolith
+        // Celestial proximity pad swells as you near a monolith or climb Flow
         const proximity = Math.max(0, 1 - dist / 240)
-        this.padGain.gain.setTargetAtTime(0.02 + proximity * 0.11, now, 0.3)
+        const flowPad = Math.min(0.04, (Math.max(1, flowLevel) - 1) * 0.006)
+        this.padGain.gain.setTargetAtTime(0.02 + proximity * 0.11 + flowPad, now, 0.3)
         for (let i = 0; i < this.padOscs.length && i < chord.length; i++) {
             this.padOscs[i].frequency.setTargetAtTime(chord[i], now, 0.6)
         }
 
-        // Boost warp & atmospheric descent noise rush
-        const rush = descending ? 0.28 : boost ? 0.11 * norm : 0.015 * norm
-        this.noiseGain.gain.setTargetAtTime(Math.max(0.0001, rush), now, 0.15)
-        this.noiseFilter.frequency.setTargetAtTime(descending ? 540 : 240 + norm * 600, now, 0.15)
+        // Boost warp, zero-G drift whisper & atmospheric descent noise rush
+        const driftRush = drift ? (0.04 + 0.11 * slipNorm) * Math.min(1, norm + 0.3) : 0
+        const rush = descending ? 0.28 : Math.max(driftRush, boost ? 0.11 * Math.min(1, norm) : 0.015 * Math.min(1, norm))
+        this.noiseGain.gain.setTargetAtTime(Math.max(0.0001, rush), now, 0.12)
+        this.noiseFilter.frequency.setTargetAtTime(
+            descending ? 540 : drift ? 460 + slipNorm * 580 : 240 + Math.min(1, norm) * 600,
+            now,
+            0.12
+        )
+        this.noiseFilter.Q.setTargetAtTime(drift ? 2.4 : 0.9, now, 0.15)
     }
 
     chime(freq = 587.33, duration = 0.85, gainPeak = 0.14) {
@@ -148,6 +168,102 @@ export class DriftAudio {
         g.connect(this.master)
         osc.start(now)
         osc.stop(now + duration + 0.05)
+    }
+
+    snapBoost(charge = 1) {
+        if (!this.enabled || !this.ctx || !this.master) return
+        const now = this.ctx.currentTime
+        const c = Math.max(0.3, Math.min(1, charge))
+
+        // Warm sub surge
+        const sub = this.ctx.createOscillator()
+        const sg = this.ctx.createGain()
+        sub.type = 'triangle'
+        sub.frequency.setValueAtTime(92, now)
+        sub.frequency.exponentialRampToValueAtTime(220 + c * 110, now + 0.26)
+        sg.gain.setValueAtTime(0.0001, now)
+        sg.gain.linearRampToValueAtTime(0.22 * c, now + 0.025)
+        sg.gain.exponentialRampToValueAtTime(0.0001, now + 0.34)
+        sub.connect(sg)
+        sg.connect(this.master)
+        sub.start(now)
+        sub.stop(now + 0.36)
+
+        // Bright harmonic snap chime
+        this.chime(440 + c * 220, 0.52, 0.11 * c)
+    }
+
+    nearMiss(pan = 0, intensity = 1) {
+        if (!this.enabled || !this.ctx || !this.master) return
+        const now = this.ctx.currentTime
+        const osc = this.ctx.createOscillator()
+        const g = this.ctx.createGain()
+        osc.type = 'sine'
+        osc.frequency.setValueAtTime(940 + intensity * 240, now)
+        osc.frequency.exponentialRampToValueAtTime(230, now + 0.24)
+        g.gain.setValueAtTime(0.0001, now)
+        g.gain.linearRampToValueAtTime(0.14 * Math.min(1.2, intensity), now + 0.02)
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.26)
+
+        if (typeof this.ctx.createStereoPanner === 'function') {
+            const panner = this.ctx.createStereoPanner()
+            panner.pan.setValueAtTime(Math.max(-0.85, Math.min(0.85, pan * 0.78)), now)
+            osc.connect(g)
+            g.connect(panner)
+            panner.connect(this.master)
+        } else {
+            osc.connect(g)
+            g.connect(this.master)
+        }
+        osc.start(now)
+        osc.stop(now + 0.28)
+    }
+
+    targetLock() {
+        if (!this.enabled || !this.ctx || !this.master) return
+        const now = this.ctx.currentTime
+        const osc = this.ctx.createOscillator()
+        const g = this.ctx.createGain()
+        osc.type = 'sine'
+        osc.frequency.setValueAtTime(1174.66, now)
+        osc.frequency.setValueAtTime(1567.98, now + 0.032)
+        g.gain.setValueAtTime(0.0001, now)
+        g.gain.linearRampToValueAtTime(0.045, now + 0.01)
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.09)
+        osc.connect(g)
+        g.connect(this.master)
+        osc.start(now)
+        osc.stop(now + 0.1)
+    }
+
+    flowChime(level = 1) {
+        if (!this.enabled || !this.ctx || !this.master) return
+        const idx = Math.max(0, Math.min(FLOW_SCALE.length - 1, (level | 0) - 1))
+        const f = FLOW_SCALE[idx]
+        this.chime(f, 0.65, 0.11)
+        if (level >= 4) {
+            setTimeout(() => this.chime(f * 1.25, 0.55, 0.075), 60)
+        }
+    }
+
+    slipstream(level = 1) {
+        if (!this.enabled || !this.ctx || !this.master) return
+        const now = this.ctx.currentTime
+        const idx = Math.max(0, Math.min(FLOW_SCALE.length - 1, (level | 0) - 1))
+        const root = FLOW_SCALE[idx] * 0.5
+        const osc = this.ctx.createOscillator()
+        const g = this.ctx.createGain()
+        osc.type = 'triangle'
+        osc.frequency.setValueAtTime(root, now)
+        osc.frequency.exponentialRampToValueAtTime(root * 2, now + 0.42)
+        g.gain.setValueAtTime(0.0001, now)
+        g.gain.linearRampToValueAtTime(0.15, now + 0.035)
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.48)
+        osc.connect(g)
+        g.connect(this.master)
+        osc.start(now)
+        osc.stop(now + 0.5)
+        this.flowChime(level)
     }
 
     laser() {

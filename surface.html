@@ -1,47 +1,54 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-standalone="1">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="robots" content="noindex,nofollow">
-  <meta name="theme-color" content="#04060a">
+  <meta name="theme-color" content="#11110F">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="icon" type="image/svg+xml" href="./aperture.svg">
-  <title>MERIDIAN · DRIFT · Things Unimagined</title>
-  <meta name="description" content="Meridian Sanctuary — Interactive zero-gravity WebGPU space playground inside DRIFT (Exhibition 003) by Things Unimagined.">
+  <title>DRIFT MONOLITH · Exhibition 002 · Things Unimagined</title>
+  <meta name="description" content="DRIFT MONOLITH (Exhibition 002) by Things Unimagined: Meridian Frontier zero-gravity WebGPU/WebGL2 space sanctuary with six landmarks, slipstream rings, decoupled drift and orbital beacons.">
   <link rel="stylesheet" href="./orbit.css">
 </head>
 <body>
-  <canvas id="space" aria-label="Meridian Sanctuary — Interactive zero-gravity space playground"></canvas>
+  <canvas id="space" aria-label="DRIFT MONOLITH - Interactive zero-gravity space frontier"></canvas>
 
   <header class="hud-top">
-    <div class="brand">
+    <a class="brand" href="./index.html" aria-label="Return to Orbital Atlas">
       <img src="./aperture.svg" width="24" height="24" alt="" class="brand-icon">
       <div class="title">
-        <strong>MERIDIAN</strong>
-        <small>DRIFT · ZERO-G SANCTUARY</small>
+        <strong>DRIFT MONOLITH</strong>
+        <small>EXHIBITION 002 · MERIDIAN FRONTIER</small>
       </div>
-    </div>
+    </a>
 
     <div class="top-controls">
       <button id="audioBtn" class="icon-pill" type="button" aria-label="Toggle generative audio" aria-pressed="false" title="Toggle generative spatial audio">
         <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
       </button>
       <button id="gyroBtn" class="pill subtle" type="button" title="Toggle tilt-to-steer gyroscope">GYRO</button>
-      <button id="achBtn" class="pill accent" type="button" aria-haspopup="dialog" title="Achievements & Vessel Skins">★ 0/10</button>
+      <button id="achBtn" class="pill accent" type="button" aria-haspopup="dialog" title="Achievements & Vessel Trims">★ 0/10</button>
       <button id="nav" class="pill primary" type="button" aria-haspopup="dialog">SECTOR</button>
     </div>
   </header>
 
   <aside class="target" aria-live="polite">
-    <small id="targetEdition">PLAYGROUND · 00</small>
-    <strong id="targetName">DRIFT Monolith</strong>
+    <small id="targetEdition">01 · ORIGIN</small>
+    <strong id="targetName">DRIFT MONOLITH</strong>
     <span id="range">52 m</span>
   </aside>
 
   <div class="telemetry-right">
-    <div class="sky-status">SCORE · <strong id="scoreVal" style="color:#ffd166">0</strong></div>
+    <div class="sky-status">SCORE · <strong id="scoreVal" style="color:#c7da58">0</strong></div>
+    <div id="flowHud" class="flow-hud" aria-live="polite">
+      <div class="flow-row">
+        <span>FLOW <strong id="flowMult">x1</strong></span>
+        <em id="flowPb"></em>
+      </div>
+      <div class="flow-track"><i id="flowBar"></i></div>
+    </div>
     <div id="skyStatus" class="sky-status"><span class="dot"></span>1 PILOT · 4 BEACONS</div>
     <span id="rendererBadge" class="renderer-badge">WEBGPU</span>
   </div>
@@ -60,29 +67,30 @@
 
   <footer class="hud-bottom">
     <div class="bottom-actions">
-      <button id="ascendBtn" class="pill primary" type="button">↑ ORBIT</button>
+      <button id="ascendBtn" class="pill primary" type="button" title="Return to Orbital Atlas">↑ ORBIT</button>
       <div class="velocity" style="margin-left:6px">
-        <small>VELOCITY</small>
-        <strong><span id="speed">18</span> <i>m/s</i></strong>
+        <small>VEL<span class="hide-sm">OCITY</span></small>
+        <strong><span id="speed">32</span> <i>m/s</i></strong>
       </div>
     </div>
     <div class="bottom-actions">
+      <button id="driftBtn" class="pill drift" type="button" title="Hold to decouple zero-G drift, release for Snap-Out Boost (C / Ctrl)">DRIFT</button>
       <button id="fireBtn" class="pill weapon" type="button" title="Fire twin plasma cannons (Space / F)">FIRE</button>
-      <button id="missileBtn" class="pill missile" type="button" title="Launch homing missile (E / M)">MISSILE</button>
+      <button id="missileBtn" class="pill missile" type="button" title="Launch homing missile (E / M)">M<span class="hide-sm">IS</span>S<span class="hide-sm">I</span>L<span class="hide-sm">E</span></button>
       <button id="boost" class="pill boost" type="button">WARP</button>
     </div>
   </footer>
 
   <div id="shroud" aria-hidden="true">
     <div class="shroud-glow"></div>
-    <p class="shroud-label">MERIDIAN SANCTUARY · ZERO-G INSERTION</p>
+    <p class="shroud-label">MERIDIAN FRONTIER · ZERO-G INSERTION</p>
   </div>
 
   <dialog id="panel">
     <div class="panelhead">
       <div>
-        <small id="panelEyebrow">MERIDIAN SANCTUARY</small>
-        <h1 id="panelTitle">Sector Map</h1>
+        <small id="panelEyebrow">EXHIBITION 002 · DRIFT MONOLITH</small>
+        <h2 id="panelTitle">Sector Map</h2>
       </div>
       <button id="close" aria-label="Close">×</button>
     </div>
