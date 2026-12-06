@@ -1,9 +1,9 @@
 # HANDOFF.md - Project DRIFT Live State, Decisions & Pickup Guide
 
 Last updated: `2026-12-06`
-Active development branches (ready for owner review; **not** merged to `main`):
-- `nativesequence/drift-preview`: `feat/drift-phase-3` (branched off `main` at `75cdd12`)
-- `nativesequence/things-unimagined`: `feat/drift-phase-3` (branched off `main` at `5d9a85b`)
+Production branches (Phase 3 live on `main`; create `feat/drift-phase-4` off `main` for next milestone):
+- `nativesequence/drift-preview`: `main` (Phase 3 promoted from `feat/drift-phase-3`)
+- `nativesequence/things-unimagined`: `main` (Phase 3 promoted from `feat/drift-phase-3`, `12fdb20`)
 
 ---
 
@@ -12,7 +12,7 @@ Active development branches (ready for owner review; **not** merged to `main`):
 - **Phase 0 (Time-Boxed Audit & Baseline)**: **Complete & Live on `main`.**
 - **Phase 1 (Tactile Flight, Cohesion & Museum Sync)**: **Complete & Live on `main`** (`drift-preview` `4daae97`, `things-unimagined` `5fe4b6b`).
 - **Phase 2 (Showpiece Landmarks, Emergent Physics & Camera Craft)**: **Complete & Live on `main`** (`drift-preview` `75cdd12`, `things-unimagined` `5d9a85b`).
-- **Phase 3 (Viral Infrastructure, Capture Ladder, Playable Deep Links & Live Shared Sky)**: **Complete & Browser-Verified on `feat/drift-phase-3`.**
+- **Phase 3 (Viral Infrastructure, Capture Ladder, Playable Deep Links & Live Shared Sky)**: **Complete & Live on `main`** (`drift-preview` `7f3b4ec`, `things-unimagined` `12fdb20`).
   - **A. Browser-Realistic Capture Ladder & DRIFT Director (`flight/capture.js`, `flight/camera.js`, `flight/audio.js`)**:
     - **Tier 1 - Flight Postcard (PNG, 100% Cross-Browser)**: Captures the live 3D canvas synchronously immediately after `renderer.render(scene, camera)` inside `frame()` (`capture.onPostRender()`), center-crops into `16:9` (`1600x900`) or `9:16` (`900x1600`), composites the exact Aperture emblem, loaded `The Aperture` display typography, crisp monospace telemetry (location, speed/peak speed, Flow/Daily/Melody/Passport metadata, trim name), and `thingsunimagined.com` stamp, sharing via `navigator.share({ files })` with PNG download fallback.
     - **Tier 2 - 8-Second Clip Export & DRIFT Director**: Feature-detects `canvas.captureStream(30)` + `MediaRecorder` (`video/mp4;codecs=avc1` / `webm`), lazily taps `DriftAudio` master output via `MediaStreamAudioDestinationNode` (`audio.getCaptureStream()`), shows a pulsing `#recIndicator` countdown, and adds DRIFT Director Slow-Mo (`0.45x`, paused cleanly during timed Daily Routes) + Director Dolly framing.
@@ -81,7 +81,7 @@ See `ARCHITECTURE.md` Section 4 for complete Phase 0 / 1 / 2 / 3 comparison tabl
 
 ## 4. Next Milestone Pickup: Phase 4 - Remaining Landmarks, Personal Archive & First New Visual Region
 
-Once `feat/drift-phase-3` is reviewed and promoted (and optionally once `worker/` is deployed via `cd worker && npm install && npm run deploy`, `DEFAULT_RELAY_URL` flipped in `flight/presence.js`, and scoped `connect-src` added to `things-unimagined/public/_headers`):
+Branch `feat/drift-phase-4` off `main` in both repositories (and optionally deploy `worker/` via `cd worker && npm install && npm run deploy`, set `DEFAULT_RELAY_URL` in `flight/presence.js`, and add the scoped `connect-src` rule to `things-unimagined/public/_headers` per `worker/README.md`):
 
 1. **Landmark 5 & 6 Transformations (`flight/landmarks.js`, `flight/meridian.js`)**:
    - **Signal Forge Citadel**: Evolve into a generative light-and-sound sculpture hearth where pilots compose bespoke luminous signatures (harmonic chord + geometry pulse) that radiate locally and synchronize across the Shared Sky when live.
