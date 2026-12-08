@@ -1,12 +1,9 @@
 # HANDOFF.md - Project DRIFT Live State, Decisions & Pickup Guide
 
 Last updated: `2026-12-08`
-Active feature branches (Phase 7 WebGPU Compute Physics ready for owner review / promotion):
-- `nativesequence/drift-preview`: `feat/drift-phase-7-compute` (off `main` `a10e56b`)
-- `nativesequence/things-unimagined`: `feat/drift-phase-7-compute` (off `main` `31ef985`)
-Production branches (Phase 6 live on `main`):
-- `nativesequence/drift-preview`: `main` (`a10e56b`; Shared Sky Worker v5 live on `drift.thingsunimagined.com`)
-- `nativesequence/things-unimagined`: `main` (`31ef985`, auto-deploying to `thingsunimagined.com`)
+Production branches (Phase 7 live on `main`):
+- `nativesequence/drift-preview`: `main` (Phase 7 promoted from `feat/drift-phase-7-compute`, `0235d54`; Shared Sky Worker v5 live on `drift.thingsunimagined.com`)
+- `nativesequence/things-unimagined`: `main` (Phase 7 promoted from `feat/drift-phase-7-compute`, `72c7dba`, auto-deploying to `thingsunimagined.com`)
 
 ---
 
@@ -19,7 +16,7 @@ Production branches (Phase 6 live on `main`):
 - **Phase 4 (Landmarks 5 & 6, Personal Exploration Archive & First Radical Tier-2 Region: *The Porcelain Expanse*)**: **Complete & Live on `main`** (`drift-preview` `ed69924`, `things-unimagined` `ae4409c`).
 - **Phase 5 (The Flagship Finish - *The Ink Sea*, 3 Unlockable Sculptural Vessel Hulls, Shareable Museum Passport Sheet, Accessibility, Refreshed Media & Exhibition `002` Graduation)**: **Complete & Live on `main`** (`drift-preview` `feac377`, `things-unimagined` `1dd497e`).
 - **Phase 6 (Hybrid Tactile Rapier Physics - "Kinematic Ship, Dynamic World")**: **Complete & Live on `main`** (`drift-preview` `a10e56b`, `things-unimagined` `80e3bce`).
-- **Phase 7 (WebGPU Compute Physics - Triple-Layer Hybrid Simulation with Verified WebGL2 Parity)**: **Complete & Verified on `feat/drift-phase-7-compute` (awaiting owner promotion approval to `main`)**.
+- **Phase 7 (WebGPU Compute Physics - Triple-Layer Hybrid Simulation with Verified WebGL2 Parity)**: **Complete & Live on `main`** (`drift-preview` promoted from `0235d54`, `things-unimagined` `72c7dba`).
   - **Triple-Layer Physics Architecture (`flight/compute-physics.js`, `flight/meridian.js`, `flight/porcelain.js`, `flight/inksea.js`)**:
     - **Layer 1 - Analytical Flight (`FlightKinematics`)**: Stays 100% owner of deterministic 6-DOF ship steering, Drift, Snap-Out Boost, Singularity Slingshot, `?ghost=`, and Daily routes.
     - **Layer 2 - Tactile Rigid Bodies & Joints (`Rapier3D WASM`, lazy `rapier-physics.js`)**: Preserves all 5 Phase 6 rigid-body/joint systems (`D-R-I-F-T` compound dominoes, 10 Porcelain `JointData.spherical` pendulums, 36 Meridian billiard asteroids + Singularity capture, 6 Sentinel Arena pinball cores, 11 buoyant Ink Sea monoliths) + stereo-panned contact audio.
@@ -116,14 +113,15 @@ See `ARCHITECTURE.md` Section 4 for complete Phase 0 through Phase 7 comparison 
 
 ---
 
-## 4. Next Steps & Promotion Checklist
+## 4. Production Deployment & Future Explorations
 
-Phase 7 (`feat/drift-phase-7-compute`) is built, verified, and cleanly isolated on matching feature branches in both repositories. **Do not push or merge to `main` without explicit owner authorization.**
+Phase 7 is live on `main` in both repositories:
 
-1. **Owner Review & Promotion (When Approved)**:
-   - Hardware WebGPU visual spot-check on desktop Chrome/Safari WebGPU (Metal/D3D12/Vulkan hardware GPU) to observe full 18.4K GPU compute particle density, Singularity polar jets, and GPU spark trails at 60-120 FPS.
-   - Upon owner approval, merge `feat/drift-phase-7-compute` into `main` in both `nativesequence/drift-preview` and `nativesequence/things-unimagined`.
+1. **Live Production Endpoints**:
+   - `nativesequence/drift-preview` `main` carries Phase 7 WebGPU Compute Physics source + standalone build (`meridian.js` + lazy `rapier-physics.js`) and keeps Cloudflare Worker `drift-shared-sky` Protocol v5 live at `https://drift.thingsunimagined.com`.
+   - `nativesequence/things-unimagined` `main` auto-deploys DRIFT MONOLITH (`/exhibitions/drift/`) with WebGPU Compute Physics (with verified WebGL2 parity fallback), lazy `rapier-physics.js`, scoped `'wasm-unsafe-eval'` CSP strictly on `/exhibitions/drift/*`, synced discovery twins (`index.md`, `llms-full.txt`), and untouched Rapier/compute-free `/orbit/` to `https://thingsunimagined.com`.
 2. **Future Optional Explorations (On Owner Request)**:
+   - **Hardware WebGPU Device Audit**: Spot-check full 18.4K GPU compute particle density, Singularity polar jets, and GPU spark trails at 60-120 FPS on physical macOS/iOS Safari and desktop Chrome WebGPU (Metal/D3D12/Vulkan hardware GPU) devices.
    - **Meridian Surface Planetary Rover (`flight/surface-vehicle.patch`)**: Wheeled/hover rover traversal combining Rapier raycast vehicle physics with WebGPU compute terrain dust plumes.
    - **Deferred Gamepad API**: Still explicitly deferred per owner scope direction until requested.
    - **Future Museum Exhibitions (`006+`)**: Connect new open exhibitions (such as Exhibition `006` *THE LISTENING*) into `flight/atlas.js` and Museum Passport stamps when requested.
