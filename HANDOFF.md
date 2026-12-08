@@ -1,12 +1,9 @@
 # HANDOFF.md - Project DRIFT Live State, Decisions & Pickup Guide
 
 Last updated: `2026-12-08`
-Active feature branches (Phase 6 complete & verified, awaiting owner approval to merge to `main`):
-- `nativesequence/drift-preview`: `feat/drift-phase-6` (off `main` `c0e54c7`)
-- `nativesequence/things-unimagined`: `feat/drift-phase-6` (off `main` `9160c3b`)
-Production branches (Phase 5 live on `main`):
-- `nativesequence/drift-preview`: `main` (Shared Sky Worker v5 live on `drift.thingsunimagined.com`)
-- `nativesequence/things-unimagined`: `main` (auto-deploying `thingsunimagined.com`)
+Production branches (Phase 6 live on `main`):
+- `nativesequence/drift-preview`: `main` (Phase 6 promoted from `feat/drift-phase-6`, `999943a`; Shared Sky Worker v5 live on `drift.thingsunimagined.com`)
+- `nativesequence/things-unimagined`: `main` (Phase 6 promoted from `feat/drift-phase-6`, `80e3bce`, auto-deploying to `thingsunimagined.com`)
 
 ---
 
@@ -18,7 +15,7 @@ Production branches (Phase 5 live on `main`):
 - **Phase 3 (Viral Infrastructure, Capture Ladder, Playable Deep Links & Live Shared Sky)**: **Complete & Live on `main`** (`drift-preview` `b257b5f`, `things-unimagined` `506d6f6`, live Worker at `wss://drift.thingsunimagined.com/ws`).
 - **Phase 4 (Landmarks 5 & 6, Personal Exploration Archive & First Radical Tier-2 Region: *The Porcelain Expanse*)**: **Complete & Live on `main`** (`drift-preview` `ed69924`, `things-unimagined` `ae4409c`).
 - **Phase 5 (The Flagship Finish - *The Ink Sea*, 3 Unlockable Sculptural Vessel Hulls, Shareable Museum Passport Sheet, Accessibility, Refreshed Media & Exhibition `002` Graduation)**: **Complete & Live on `main`** (`drift-preview` `feac377`, `things-unimagined` `1dd497e`).
-- **Phase 6 (Hybrid Tactile Rapier Physics - "Kinematic Ship, Dynamic World")**: **Complete & Verified on `feat/drift-phase-6` (ready for owner review before merging to `main`).**
+- **Phase 6 (Hybrid Tactile Rapier Physics - "Kinematic Ship, Dynamic World")**: **Complete & Live on `main`** (`drift-preview` promoted from `999943a`, `things-unimagined` `80e3bce`).
   - **Core Architecture (`flight/physics.js`, `flight/physics-rapier.js`, `scripts/build.mjs`)**:
     - Implemented a strict **Hybrid "Kinematic Ship, Dynamic World"** pipeline using `@dimforge/rapier3d-compat` (`0.21.0`): `FlightKinematics` stays 100% owner of analytical ship steering, Drift, Snap-Out Boost, Singularity slingshot, and deterministic `?ghost=` / Daily routes while mirroring the player ship into Rapier as a `KinematicPositionBased` collider.
     - Isolated the entire Rapier WASM runtime, world builders, contact router, and tree-shakeable impact audio attachment (`attachPhysicsAudio(audio)` in `flight/audio.js`) into a separate DRIFT-only lazy chunk (`rapier-physics.js`, `4,348,088` bytes) emitted alongside `meridian.js` in `exhibitions/drift/` and standalone root.
@@ -110,11 +107,13 @@ See `ARCHITECTURE.md` Section 4 for complete Phase 0 through Phase 6 comparison 
 
 ---
 
-## 4. Next Pickup Notes (Promotion & Phase 7 Explorations)
+## 4. Production Deployment & Phase 7 Explorations
 
-1. **Owner Merge & Production Deployment (Do NOT run without owner approval)**:
-   - Review `feat/drift-phase-6` in `nativesequence/drift-preview` and `nativesequence/things-unimagined` and merge to `main` when approved.
-   - Deploying `things-unimagined` `main` activates the scoped `'wasm-unsafe-eval'` CSP header on `/exhibitions/drift/*` alongside `public/exhibitions/drift/rapier-physics.js`.
+Phase 6 is live on `main` in both repositories:
+
+1. **Live Production Endpoints**:
+   - `nativesequence/drift-preview` `main` carries Phase 6 source + standalone build (`rapier-physics.js`) and keeps Cloudflare Worker `drift-shared-sky` Protocol v5 live at `https://drift.thingsunimagined.com`.
+   - `nativesequence/things-unimagined` `main` auto-deploys DRIFT MONOLITH (`/exhibitions/drift/`) with lazy `rapier-physics.js`, scoped `'wasm-unsafe-eval'` CSP strictly on `/exhibitions/drift/*`, and untouched Rapier-free `/orbit/` to `https://thingsunimagined.com`.
 2. **Phase 7 Optional / Future Explorations (On Owner Request)**:
    - **Meridian Surface Planetary Rover (`flight/surface-vehicle.patch`)**: Revisit planetary landing and wheeled/hover rover traversal using the now-proven lazy Rapier WASM physics pipeline (`rapier-physics.js` raycast vehicle / wheel colliders).
    - **Hardware WebGPU vs WebGL2 Device Audit**: Verify HDR/tone-mapping, Rapier step timings, touch controls, and haptics on physical macOS/iOS Safari and desktop Chrome WebGPU devices.
