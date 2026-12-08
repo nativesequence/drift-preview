@@ -1025,6 +1025,10 @@ export function createInkSea(T, parent, {
         ]
     }
 
+    function setMistVisible(visible) {
+        mistMesh.visible = Boolean(visible)
+    }
+
     return {
         uInkAwaken,
         SEAL_DEFS,
@@ -1035,6 +1039,7 @@ export function createInkSea(T, parent, {
         awakenSeal,
         clearSpray,
         update,
+        setMistVisible,
         getInkDropState,
         getWaypoints,
         getState: () => ({

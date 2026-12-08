@@ -1,9 +1,12 @@
 # HANDOFF.md - Project DRIFT Live State, Decisions & Pickup Guide
 
 Last updated: `2026-12-08`
+Active feature branches (Phase 7 WebGPU Compute Physics ready for owner review / promotion):
+- `nativesequence/drift-preview`: `feat/drift-phase-7-compute` (off `main` `a10e56b`)
+- `nativesequence/things-unimagined`: `feat/drift-phase-7-compute` (off `main` `31ef985`)
 Production branches (Phase 6 live on `main`):
-- `nativesequence/drift-preview`: `main` (Phase 6 promoted from `feat/drift-phase-6`, `999943a`; Shared Sky Worker v5 live on `drift.thingsunimagined.com`)
-- `nativesequence/things-unimagined`: `main` (Phase 6 promoted from `feat/drift-phase-6`, `80e3bce`, auto-deploying to `thingsunimagined.com`)
+- `nativesequence/drift-preview`: `main` (`a10e56b`; Shared Sky Worker v5 live on `drift.thingsunimagined.com`)
+- `nativesequence/things-unimagined`: `main` (`31ef985`, auto-deploying to `thingsunimagined.com`)
 
 ---
 
@@ -15,22 +18,22 @@ Production branches (Phase 6 live on `main`):
 - **Phase 3 (Viral Infrastructure, Capture Ladder, Playable Deep Links & Live Shared Sky)**: **Complete & Live on `main`** (`drift-preview` `b257b5f`, `things-unimagined` `506d6f6`, live Worker at `wss://drift.thingsunimagined.com/ws`).
 - **Phase 4 (Landmarks 5 & 6, Personal Exploration Archive & First Radical Tier-2 Region: *The Porcelain Expanse*)**: **Complete & Live on `main`** (`drift-preview` `ed69924`, `things-unimagined` `ae4409c`).
 - **Phase 5 (The Flagship Finish - *The Ink Sea*, 3 Unlockable Sculptural Vessel Hulls, Shareable Museum Passport Sheet, Accessibility, Refreshed Media & Exhibition `002` Graduation)**: **Complete & Live on `main`** (`drift-preview` `feac377`, `things-unimagined` `1dd497e`).
-- **Phase 6 (Hybrid Tactile Rapier Physics - "Kinematic Ship, Dynamic World")**: **Complete & Live on `main`** (`drift-preview` promoted from `999943a`, `things-unimagined` `80e3bce`).
-  - **Core Architecture (`flight/physics.js`, `flight/physics-rapier.js`, `scripts/build.mjs`)**:
-    - Implemented a strict **Hybrid "Kinematic Ship, Dynamic World"** pipeline using `@dimforge/rapier3d-compat` (`0.21.0`): `FlightKinematics` stays 100% owner of analytical ship steering, Drift, Snap-Out Boost, Singularity slingshot, and deterministic `?ghost=` / Daily routes while mirroring the player ship into Rapier as a `KinematicPositionBased` collider.
-    - Isolated the entire Rapier WASM runtime, world builders, contact router, and tree-shakeable impact audio attachment (`attachPhysicsAudio(audio)` in `flight/audio.js`) into a separate DRIFT-only lazy chunk (`rapier-physics.js`, `4,348,088` bytes) emitted alongside `meridian.js` in `exhibitions/drift/` and standalone root.
-    - `/orbit/` (`orbit.js`, `1,273,934` bytes, `+0` bytes vs Phase 5; `public/orbit/*` bit-for-bit unchanged) and `#home-orbit` remain **100% Rapier-free (`0` WASM requests)**; initial `meridian.js` grew only **`+14.64 KB`** (`1,405,052 -> 1,420,039` bytes, strictly `< 15 KB`).
-    - Lazy-loaded asynchronously via dynamic `import()` strictly **after frame 1 renders** (`physics.scheduleBoot()`), with `?physics=off` opt-out and silent zero-error fallback to analytical JS. Runs 3 isolated sleeping Rapier `World` instances (`meridian`, `porcelain`, `ink`) with fixed `1/60 s` accumulator (max `2` substeps), one-time WASM JIT warmup, dynamic body caps (`<= 64` mobile / `<= 110` desktop), and **`+0` draw calls**.
-  - **5 Tactile World Physics Systems Across All 3 Realms**:
-    - **A. DRIFT MONOLITH (`flight/landmarks.js`, `flight/audio.js`)**: All 5 sculpted `D-R-I-F-T` letters bound to compound-box zero-G dynamic rigid bodies (`restitution: 0.62`, CCD on fast impacts) for true domino collisions (`D -> R -> I -> F -> T`), pooled physical ceramic/brass debris shards (`17` mobile / `52` desktop) spawned off `±Z` faces clear of the domino lane, contact sparks + stereo-panned `ceramicClink`/`brassChime`, and clean kinematic `KeyR` gravitational reassembly.
-    - **B. *The Porcelain Expanse* (`flight/porcelain.js`)**: All 10 giant 132 m plumb pendulums upgraded to real **Rapier `JointData.spherical`** pendulums anchored to fixed ceiling pivots under `g = -9.8 m/s^2`, swinging physically in 3D elliptical arcs from aerodynamic wake fly-bys or hull taps and chiming `audio.porcelainBell()`.
-    - **C. Meridian Asteroid Billiards & Singularity Capture (`flight/meridian.js`)**: All 36 `SHARD_COUNT` obsidian asteroids bound to sleeping zero-G dynamic rigid bodies for billiard chains (`asteroidThud`), with real centripetal + tangential orbital capture forces inside `< 260 m` of `SINGULARITY_POS` and clean respawn past `< 54 m`.
-    - **D. Sentinel Kinetic Arena (`flight/landmarks-p4.js`)**: All 6 Volatile Plasma Cores bound to tethered dynamic sphere rigid bodies; glancing Drift taps or explosion waves bat live cores across the Arena like zero-G pinball, triggering automatic drone/Sovereign contact **`BILLIARD DETONATION`** Flow bursts.
-    - **E. *The Ink Sea* (`flight/inksea.js`)**: All 11 `DROP_DEFS` floating ink-drop monoliths bound to buoyancy-spring + upright-righting-torque dynamic bodies that rock, tilt, and bob physically from high-speed sea-skim wakes with chalk ripple sparks (`40` draw calls preserved).
-  - **CSP, Epistemic & UI Sync (`things-unimagined/public/_headers`, `web/museum/drift/index.html`, `public/exhibitions/drift/index.md`)**:
-    - Added `'wasm-unsafe-eval'` to `script-src` **strictly on `/exhibitions/drift/*`** (leaving `/orbit/*` untouched without WASM).
-    - Synced `Collaborate` and `Commission via Native Sequence` links from `things-unimagined/main` into `web/museum/{orbit,drift}/index.html` so `build:museum` produces zero unintended diff in `public/orbit/`.
-    - Surfaced honest `PHYSICS: RAPIER WASM · X.XX MS` vs `PHYSICS: FALLBACK JS` badge (`#physicsStatusBadge`) in the Sector modal across all 3 realms and updated `index.html` / `index.md` epistemic metadata with zero em dashes. Removed `PHASE_6_KICKOFF.md` to maintain the 4 canonical continuity docs.
+- **Phase 6 (Hybrid Tactile Rapier Physics - "Kinematic Ship, Dynamic World")**: **Complete & Live on `main`** (`drift-preview` `a10e56b`, `things-unimagined` `80e3bce`).
+- **Phase 7 (WebGPU Compute Physics - Triple-Layer Hybrid Simulation with Verified WebGL2 Parity)**: **Complete & Verified on `feat/drift-phase-7-compute` (awaiting owner promotion approval to `main`)**.
+  - **Triple-Layer Physics Architecture (`flight/compute-physics.js`, `flight/meridian.js`, `flight/porcelain.js`, `flight/inksea.js`)**:
+    - **Layer 1 - Analytical Flight (`FlightKinematics`)**: Stays 100% owner of deterministic 6-DOF ship steering, Drift, Snap-Out Boost, Singularity Slingshot, `?ghost=`, and Daily routes.
+    - **Layer 2 - Tactile Rigid Bodies & Joints (`Rapier3D WASM`, lazy `rapier-physics.js`)**: Preserves all 5 Phase 6 rigid-body/joint systems (`D-R-I-F-T` compound dominoes, 10 Porcelain `JointData.spherical` pendulums, 36 Meridian billiard asteroids + Singularity capture, 6 Sentinel Arena pinball cores, 11 buoyant Ink Sea monoliths) + stereo-panned contact audio.
+    - **Layer 3 - WebGPU Compute Continuum & Matter Physics (`DriftComputePhysics`, Three.js r187 TSL WGSL Compute)**: Runs **4 massively parallel GPU compute kernels** (`18,432` desktop / `4,608` mobile GPU-resident particles across all 3 realms; only the active realm's compute pass + GPU sparks dispatch each frame, with zero CPU readback):
+      - **A. Meridian Matter & Gravitational Accretion Swarm (`8,192` desktop / `2,048` mobile)**: Inverse-square Singularity gravity + relativistic frame-dragging + `±Y` polar jet ejection past `< 56 m`, aerodynamic player wake / Drift vortex / Snap-Out Boost shockwaves, and live world impulse wells coupled to Monolith shatters, Arena explosions, Signal Forge ignitions, and Chromatic Harp plucks.
+      - **B. GPU Reactive Impact Spark Solver (`2,048` desktop / `512` mobile)**: Ring-buffered GPU burst spawning + ballistic integration with Singularity gravitational curvature in Meridian, gallery gravity in Porcelain, and glossy liquid-ink ocean surface bouncing (`y < 1.2 m`) in *The Ink Sea* (hides legacy CPU `sparkInstanced` on WebGPU for `+0` net draw calls).
+      - **C. *The Porcelain Expanse* Aerodynamic Thermal & Ceramic Dust Field (`4,096` desktop / `1,024` mobile)**: Helical thermal updrafts rising through all 3 Resonance Arches, ship wingtip vortices, and direct coupling to the nearest swinging Rapier spherical pendulum bob (`getNearestPendulumMotion`), replacing static `dustMesh` at **`+0` net draw calls (`39` total)**.
+      - **D. *The Ink Sea* Hydrodynamic Calligraphic Spray & Sumi Mist Field (`4,096` desktop / `1,024` mobile)**: Analytical ocean-swell surfing, sea-skimming **Brushstroke Surge** spray arcs that launch off the ship wake under gravity and skip across the glossy obsidian ocean, and Calligraphic Seal vortices, replacing static `mistMesh` at **`+0` net draw calls (`40` total)**.
+  - **Shared Velocity-Stretched TSL Shard Shaders & Verified WebGL2 Parity**:
+    - All 4 fields render via `InstancedBufferGeometry` (8-triangle faceted crystalline octahedron) + `MeshBasicNodeMaterial`, reading `StorageInstancedBufferAttribute` via `.toAttribute()` on WebGPU and `InstancedBufferAttribute` (`DynamicDrawUsage`) via `instancedBufferAttribute()` on WebGL2, stretching each shard cleanly along its live 3D velocity vector.
+    - Automatic WebGL2 parity fallback (`1,792` desktop / `832` mobile particles + legacy `sparkInstanced` CPU pool) and `?compute=off` opt-out guarantee zero WebGPU-only black screens and zero shader warnings.
+  - **Minified WebGPU Badge Fix & Epistemic Metadata Sync**:
+    - Fixed `rendererBadge` detection in `flight/meridian.js` to check `renderer.backend?.isWebGPUBackend` before minified `constructor.name` so real WebGPU browsers accurately display `WEBGPU` instead of `WEBGL2`.
+    - Updated Sector modal `#physicsStatusBadge` to honestly distinguish `PHYSICS: WEBGPU COMPUTE + RAPIER`, `PHYSICS: WEBGPU COMPUTE`, `PHYSICS: RAPIER WASM`, and `PHYSICS: FALLBACK JS`, and synced `web/museum/drift/index.html` + `things-unimagined/tools/build-discovery.mjs` (`public/exhibitions/drift/index.md` & `llms-full.txt`) with zero em dashes.
 
 ---
 
@@ -83,39 +86,44 @@ Production branches (Phase 6 live on `main`):
 - **ADR-023 (2026-12-06): Accessibility (`prefers-reduced-motion` + Focus Restoration), Deferred Gamepad, Refreshed Media & Exhibition `002` Graduation**
   Implemented `prefers-reduced-motion: reduce` motion damping and dialog focus restoration (`showPanelModal()`), explicitly deferred Gamepad API per owner direction, recaptured zero-HUD Phase 5 WebP/MP4/OG museum media, and graduated Exhibition `002` (`tu-002` DRIFT MONOLITH) from `Preview` to `Open` across the museum while keeping `003` MENISCUS as `preview` and historical Journal 004 prose untouched.
 - **ADR-024 (2026-12-08): Hybrid "Kinematic Ship, Dynamic World" Lazy Rapier WASM Physics (`flight/physics.js`, `flight/physics-rapier.js`)**
-  Integrated `@dimforge/rapier3d-compat` (`0.21.0`) exclusively on DRIFT MONOLITH as a separate lazy chunk (`rapier-physics.js`) fetched after frame 1 renders, keeping `/orbit/` and `#home-orbit` 100% Rapier-free (`+0` bytes, `0` WASM requests) and keeping `meridian.js` growth to `+14.64 KB` (`< 15 KB`) by placing all Rapier world/collider/joint builders, contact routing, wake impulses, and tree-shakeable impact audio (`attachPhysicsAudio`) inside the lazy chunk. Preserved `FlightKinematics` as the sole analytical ship controller (`KinematicPositionBased` hull collider) so Drift, Snap-Out Boost, Singularity slingshot, and deterministic `?ghost=` / Daily routes remain untouched; added scoped `'wasm-unsafe-eval'` strictly to `/exhibitions/drift/*` CSP with `?physics=off` opt-out and silent analytical JS fallback.
+  Integrated `@dimforge/rapier3d-compat` (`0.21.0`) exclusively on DRIFT MONOLITH as a separate lazy chunk (`rapier-physics.js`) fetched after frame 1 renders, keeping `/orbit/` and `#home-orbit` 100% Rapier-free (`+0` bytes, `0` WASM requests).
+- **ADR-025 (2026-12-08): Triple-Layer WebGPU Compute Physics (`flight/compute-physics.js`) with Shared Velocity-Stretched TSL Shaders & WebGL2 Parity**
+  Added Three.js r187 TSL WGSL compute shaders (`StorageInstancedBufferAttribute` + `Fn().compute(count)` + `renderer.compute()`) exclusively on DRIFT MONOLITH (`+0` bytes on `/orbit/` and `#home-orbit`, zero new npm dependencies, zero CSP changes) simulating `18,432` desktop / `4,608` mobile particles across Meridian Frontier (Singularity gravity + polar jets + ship wake + shockwaves), GPU Impact Sparks (ballistic + Singularity pull + Ink Sea surface bounce), *The Porcelain Expanse* (arch thermals + Rapier pendulum wake coupling), and *The Ink Sea* (ocean-swell hydrodynamic Brushstroke Surge spray). Paired with a unified `InstancedBufferGeometry` velocity-stretched faceted shard shader and automatic WebGL2 parity fallback (`1,792` desktop / `832` mobile + CPU spark pool) plus `?compute=off` opt-out; also fixed `rendererBadge` to inspect `renderer.backend.isWebGPUBackend` directly instead of minified `constructor.name`.
 
 ---
 
-## 3. Measured Phase 5 -> Phase 6 Baselines (Headless Chromium WebGL2 Under Production CSP, 2026-12-08)
+## 3. Measured Phase 6 -> Phase 7 Baselines (Dawn WebGPU + WebGL2 Under Production CSP, 2026-12-08)
 
-See `ARCHITECTURE.md` Section 4 for complete Phase 0 through Phase 6 comparison tables:
+See `ARCHITECTURE.md` Section 4 for complete Phase 0 through Phase 7 comparison tables:
 - **Bundles & Isolation**:
-  - `orbit.js`: **`1,273,934` bytes (`+0` bytes vs Phase 5; `public/orbit/*` bit-for-bit unchanged)**, `0` Rapier/WASM network requests on `/orbit/` and `#home-orbit`.
-  - `meridian.js`: **`1,420,039` bytes (`+14.64 KB` vs Phase 5 `1,405,052`, strictly `< 15 KB`)**.
-  - `rapier-physics.js`: **`4,348,088` bytes** lazy chunk loaded asynchronously after frame 1 on `/exhibitions/drift/` and standalone `surface.html` only.
-- **Meridian Frontier Desktop (`1440x900`)**: `physicsBackend: 'rapier'`, **`0.204 ms`** avg step (`< 1.5 ms`), **`99`** dynamic bodies (`<= 110`), **`107`** draw calls (`+0`), Sector badge `PHYSICS: RAPIER WASM`, `0` console/page/CSP errors.
-  - **Monolith Domino Proof**: Rammed only letter `D` -> `R` accelerated `0 -> 14.14 m/s`, `angSpeed: 1.23 rad/s`, `smashed: true`, cascaded to `I` (`12.21 m/s`) with physical ceramic/brass debris shard ricochets; `KeyR` cleanly reassembled all 5 letters (`postReasmSmashed: 0`).
-  - **Asteroid Billiards & Singularity Capture**: Cue asteroid knocked target asteroid `0 -> 72.71 m/s` (`disturbed: true`); Singularity asteroid captured (`singCaptured: true`, radial pull `195 -> 189.7 m`, curved orbital vel `[-23.63, 0, 40.07]`).
-  - **Arena Core Pinball**: Nudged Volatile Plasma Core collided physically with Sentinel drone -> `preAlive: 5 -> postAlive: 4`, automatic **`BILLIARD DETONATION`** (`billiardDetonations: 1`).
-- ***The Porcelain Expanse* Desktop (`1440x900`)**: **`0.342 ms`** avg step, **`10`** spherical-joint pendulums, **`39`** draw calls (`+0`, `<= 39`), aerodynamic wake fly-by drove bob #0 `swingDeg: 0.26 -> 5.30 deg` (`bobSpeed: 3.0 -> 22.71 m/s`), `0` errors.
-- ***The Ink Sea* Desktop (`1440x900`)**: **`0.406 ms`** avg step, **`11`** buoyant ink-drop monoliths, **`40`** draw calls (`+0`, `<= 40`), sea-skim wake rocked drop #0 (`bobOffset: 0.057 -> -5.98 m`, `tiltDeg: 0 -> 61.57 deg`), `0` errors.
-- **Graceful Fallback (`?physics=off`)**: `physicsBackend: 'fallback'`, `rapierReqs: 0`, Sector badge `PHYSICS: FALLBACK JS`, all 5 Monolith letters shattered (`shatterCount: 5`) & reassembled (`postReasmSmashed: 0`), `0` errors.
-- **Mobile (`390x844`)**: `physicsBackend: 'rapier'`, **`0.437 ms`** avg step, **`64`** dynamic bodies (`<= 64` cap), **`78` Meridian / `39` Porcelain / `40` Ink Sea** draw calls (`+0`), **`68`** mobile Orbit (`< 120`, `rapierReqs: 0`), `0` HUD overlap/clipping (`[]`), `0` errors.
-- **Homepage `#home-orbit` & Standalone**: `#home-orbit` live portal (`tu-window` card, expand, `Escape` close) and `/orbit/` verified with `rapierReqs: 0`, `0` errors; standalone `index.html` (`0` Rapier requests) & `surface.html` (`physicsBackend: 'rapier'`) verified with `0` errors.
-- **Museum Gates (`things-unimagined`)**: `npm run verify:discovery` **`52/52` (`0` errors)**, `npm run check:journal` passed, `node tools/module-graph.mjs` passed, `npm run preview` built `things-unimagined-preview.html` (`13.89 MB`) + 8 Orbital Atlas files with all 9 literal rewrite strings verified verbatim.
+  - `orbit.js`: **`1,273,934` bytes (`+0` bytes vs Phase 5 & 6; `public/orbit/*` bit-for-bit unchanged)**, `0` Rapier/compute overhead on `/orbit/` and `#home-orbit`.
+  - `meridian.js`: **`1,447,620` bytes (`+27.58 KB` vs Phase 6 `1,420,039`, inside `~1.45 MB` budget)**, zero new dependencies, zero CSP edits.
+  - `rapier-physics.js`: **`4,348,088` bytes (`+0` bytes)** lazy chunk loaded after frame 1 on `/exhibitions/drift/` and standalone `surface.html` only.
+- **Real Dawn WebGPU WGSL Compute Proof (`verify_wgsl_compute.py`, Chromium Dawn Vulkan SwiftShader)**:
+  - `isWebGPU: true`, `computeBackend: 'webgpu-compute'`, **`60`** compute dispatches, **`0.200 ms`** steady dispatch time (`0.651 ms` avg including first-frame pipeline init), **`18,432`** total GPU-resident particles (`8,192` Meridian + `2,048` Sparks + `4,096` Porcelain + `4,096` Ink Sea).
+  - **Zero WGSL validation errors (`wgslErrors: []`), zero render compile errors (`renderCompileError: null`), zero console errors, zero shader warnings.**
+  - **GPU Storage Buffer Readback (`renderer.getArrayBufferAsync`)**: Verified real GPU particle motion across all 4 kernels (`meridian: 200/200` moved, `porcelain: 200/200` moved, `ink: 197/200` moved, `sparks: 200/200` spawned from inactive `[0, -9999, 0, 0]` into live ballistic vectors).
+- **WebGL2 Parity Fallback Desktop (`1440x900`, Production CSP)**:
+  - `computeBackend: 'webgl2-fallback'`, `computeStepMs: 0.352 ms`, `1,792` field particles (`768` Meridian / `512` Porcelain / `512` Ink Sea) + `240` CPU sparks, `physicsBackend: 'rapier'`, **`108` Meridian / `39` Porcelain (`+0`) / `40` Ink Sea (`+0`)** draw calls, `0` console/page/CSP errors.
+- **WebGL2 Parity Fallback Mobile (`390x844`, Production CSP)**:
+  - `computeBackend: 'webgl2-fallback'`, `computeStepMs: 0.214-1.306 ms`, `832` field particles, `physicsBodies: { meridian: 64, porcelain: 10, ink: 11 }`, **`79` Meridian / `39` Porcelain / `40` Ink Sea** draw calls (`< 120` / `< 55` / `< 55`), **`0` HUD clipping/overlap (`[]`)** across all 3 realms and `/orbit/`, `0` errors.
+- **Opt-Out (`?compute=off&physics=off`) & Standalone**:
+  - `computeBackend: 'disabled'`, `physicsBackend: 'fallback'`, `rapierReqs: 0`, `draws: 107`, `0` errors.
+  - Standalone `index.html` (`indexRapierReqs: 0`, `0` errors) and `surface.html` (`surfaceCompute: 'webgl2-fallback'`, `surfacePhysics: 'rapier'`, `0` errors) verified clean.
+- **Museum Gates (`things-unimagined`)**:
+  - `npm run build:discovery` rebuilt 46 discovery artifacts cleanly (`public/exhibitions/drift/index.md` & `public/llms-full.txt` synced with Phase 7 WebGPU Compute Physics copy).
+  - `npm run verify:discovery` **`54/54` (`0` errors)**, `npm run check:journal` passed, `node tools/module-graph.mjs` passed, all 9 literal `build-preview.mjs` rewrite strings verified `[OK]`.
 
 ---
 
-## 4. Production Deployment & Phase 7 Explorations
+## 4. Next Steps & Promotion Checklist
 
-Phase 6 is live on `main` in both repositories:
+Phase 7 (`feat/drift-phase-7-compute`) is built, verified, and cleanly isolated on matching feature branches in both repositories. **Do not push or merge to `main` without explicit owner authorization.**
 
-1. **Live Production Endpoints**:
-   - `nativesequence/drift-preview` `main` carries Phase 6 source + standalone build (`rapier-physics.js`) and keeps Cloudflare Worker `drift-shared-sky` Protocol v5 live at `https://drift.thingsunimagined.com`.
-   - `nativesequence/things-unimagined` `main` auto-deploys DRIFT MONOLITH (`/exhibitions/drift/`) with lazy `rapier-physics.js`, scoped `'wasm-unsafe-eval'` CSP strictly on `/exhibitions/drift/*`, and untouched Rapier-free `/orbit/` to `https://thingsunimagined.com`.
-2. **Phase 7 Optional / Future Explorations (On Owner Request)**:
-   - **Meridian Surface Planetary Rover (`flight/surface-vehicle.patch`)**: Revisit planetary landing and wheeled/hover rover traversal using the now-proven lazy Rapier WASM physics pipeline (`rapier-physics.js` raycast vehicle / wheel colliders).
-   - **Hardware WebGPU vs WebGL2 Device Audit**: Verify HDR/tone-mapping, Rapier step timings, touch controls, and haptics on physical macOS/iOS Safari and desktop Chrome WebGPU devices.
+1. **Owner Review & Promotion (When Approved)**:
+   - Hardware WebGPU visual spot-check on desktop Chrome/Safari WebGPU (Metal/D3D12/Vulkan hardware GPU) to observe full 18.4K GPU compute particle density, Singularity polar jets, and GPU spark trails at 60-120 FPS.
+   - Upon owner approval, merge `feat/drift-phase-7-compute` into `main` in both `nativesequence/drift-preview` and `nativesequence/things-unimagined`.
+2. **Future Optional Explorations (On Owner Request)**:
+   - **Meridian Surface Planetary Rover (`flight/surface-vehicle.patch`)**: Wheeled/hover rover traversal combining Rapier raycast vehicle physics with WebGPU compute terrain dust plumes.
    - **Deferred Gamepad API**: Still explicitly deferred per owner scope direction until requested.
-   - **Future Museum Exhibitions (`006+`)**: Connect new open exhibitions into `flight/atlas.js` and Museum Passport stamps as they open.
+   - **Future Museum Exhibitions (`006+`)**: Connect new open exhibitions (such as Exhibition `006` *THE LISTENING*) into `flight/atlas.js` and Museum Passport stamps when requested.

@@ -768,6 +768,32 @@ export function createPorcelainExpanse(T, parent, {
         ]
     }
 
+    function setDustVisible(visible) {
+        dustMesh.visible = Boolean(visible)
+    }
+
+    function getNearestPendulumMotion(pilotPos, outPos, outVel) {
+        let best = null
+        let bestScore = Infinity
+        for (let i = 0; i < PENDULUM_DEFS.length; i++) {
+            const p = PENDULUM_DEFS[i]
+            const dSq = p.bobPos.distanceToSquared(pilotPos)
+            if (dSq < bestScore) {
+                bestScore = dSq
+                best = p
+            }
+        }
+        if (!best) return false
+        outPos.copy(best.bobPos)
+        if (best.rb) {
+            const lv = best.rb.linvel()
+            outVel.set(lv.x, lv.y, lv.z)
+        } else {
+            outVel.set(0, 0, 0)
+        }
+        return true
+    }
+
     return {
         uPorcelainAwaken,
         ARCH_DEFS,
@@ -777,6 +803,8 @@ export function createPorcelainExpanse(T, parent, {
         SPAWN_POS: new T.Vector3(0, 14, -40),
         awakenArch,
         update,
+        setDustVisible,
+        getNearestPendulumMotion,
         getPendulumState,
         getWaypoints,
         getState: () => ({

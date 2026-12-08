@@ -55,6 +55,7 @@ import { ExplorationArchive, renderArchivePanel, formatForgeSigLabel } from './a
 import { createThresholdArch, createPorcelainExpanse } from './porcelain.js'
 import { createInkThresholdArch, createInkSea } from './inksea.js'
 import { DriftPhysicsBridge } from './physics.js'
+import { DriftComputePhysics } from './compute-physics.js'
 
 const $ = id => document.getElementById(id)
 const canvas = $('space')
@@ -402,6 +403,7 @@ scene.add(sparkInstanced)
 let sparkCursor = 0
 
 function clearSparksAndProjectiles() {
+    if (computePhysics) computePhysics.clearSparks()
     for (let i = 0; i < MAX_SPARKS; i++) {
         sparkSlots[i].active = false
         sparkInstanced.setMatrixAt(i, zeroDummy.matrix)
@@ -414,6 +416,9 @@ function clearSparksAndProjectiles() {
 }
 
 function spawnSparks(pos, colorHex, count, minSpeed = 18, maxSpeed = 68, maxAgeBase = 0.6) {
+    if (computePhysics && computePhysics.spawnSparks(pos, colorHex, count, minSpeed, maxSpeed, maxAgeBase)) {
+        return
+    }
     tmpColor.setHex(colorHex)
     const n = Math.min(count, MAX_SPARKS)
     for (let i = 0; i < n; i++) {
@@ -505,8 +510,12 @@ let lastInkAwaken = 0
 let lastInkSkim = 0
 let lastInkAltitude = 40
 
-const physicsDisabled = new URLSearchParams(location.search).get('physics') === 'off'
+const urlParams = new URLSearchParams(location.search)
+const physicsDisabled = urlParams.get('physics') === 'off'
+const computeDisabled = urlParams.get('compute') === 'off'
 const tmpPhysPt = new T.Vector3()
+const tmpPendPos = new T.Vector3()
+const tmpPendVel = new T.Vector3()
 let arena = null
 let porcelain = null
 let inkSea = null
@@ -515,6 +524,13 @@ let applyExplosionToAsteroids = null
 const physics = new DriftPhysicsBridge({
     isMobile,
     disabled: physicsDisabled
+})
+
+let computePhysics = new DriftComputePhysics({
+    isMobile,
+    disabled: computeDisabled,
+    singularityPos: SINGULARITY_POS,
+    landmarkPositions: [DRIFT_POS, HARP_POS, PRISM_POS, FORGE_POS, ARENA_POS]
 })
 
 function spawnExplosion(pos, { color = 0xff7442, radius = 22, count = 28, impulse = 58, intensity = 1 } = {}) {
@@ -533,6 +549,7 @@ function spawnExplosion(pos, { color = 0xff7442, radius = 22, count = 28, impuls
     wv.mesh.position.copy(pos); wv.mesh.scale.setScalar(1); wv.mesh.material.color.setHex(color); wv.mesh.material.opacity = 0.74; wv.mesh.visible = true
 
     spawnSparks(pos, color, count, 18, 70, 0.55)
+    computePhysics.triggerImpulse(pos, impulse * 1.45, Math.max(130, radius * 6.5))
     if (monolith && activeRegion === 'meridian') monolith.applyExplosionImpulse(pos, radius, impulse)
     if (arena && activeRegion === 'meridian') arena.applyExplosionWave(pos, radius, impulse)
     if (applyExplosionToAsteroids && activeRegion === 'meridian') applyExplosionToAsteroids(pos, radius, impulse)
@@ -581,7 +598,10 @@ monolith = createMonolithSystem(T, meridianWorldGroup, {
     },
     onReassemble: () => archive.recordDiscovery('spec_reassembly'),
     onShake: (amt, cap) => chaseCam.addShake(amt, cap),
-    onSparks: spawnSparks,
+    onSparks: (pos, colorHex, count, minSpd, maxSpd, maxAge) => {
+        spawnSparks(pos, colorHex, count, minSpd, maxSpd, maxAge)
+        if (count >= 16) computePhysics.triggerImpulse(pos, 72, 165)
+    },
     onToast: showToast,
     onBoost: (amt, floor) => kinematics.addExternalBoost(amt, floor)
 })
@@ -596,7 +616,10 @@ const harp = createHarpSystem(T, meridianWorldGroup, {
     haptics: prefs,
     onFlow: bumpFlow,
     onUnlock: id => achievements.unlock(id),
-    onSparks: spawnSparks,
+    onSparks: (pos, colorHex, count, minSpd, maxSpd, maxAge) => {
+        spawnSparks(pos, colorHex, count, minSpd, maxSpd, maxAge)
+        computePhysics.triggerImpulse(pos, 46, 130)
+    },
     onToast: showToast
 })
 
@@ -677,6 +700,7 @@ syncForgeBarUI()
 function igniteForge() {
     ensureAudioUnlocked()
     forge.ignite(sharedSky)
+    computePhysics.triggerImpulse(FORGE_POS, 96, 260)
     syncForgeBarUI()
 }
 
@@ -2321,15 +2345,30 @@ function appendControlsSettings(container, refreshFn) {
 
 function appendPhysicsStatus(container) {
     const t = physics.getTelemetry()
+    const c = computePhysics.getTelemetry()
     const line = document.createElement('div')
     line.className = 'row'
     line.style.cursor = 'default'
     line.style.pointerEvents = 'none'
     line.style.opacity = '0.82'
-    const label = t.backend === 'rapier'
-        ? `RAPIER WASM · ${t.stepAvgMs.toFixed(2)} MS`
-        : 'FALLBACK JS'
-    line.innerHTML = `<small>TACTILE SIMULATION · HYBRID KINEMATIC SHIP / DYNAMIC WORLD</small><span class="row-title">Physics Engine</span><span class="row-badge" id="physicsStatusBadge">PHYSICS: ${label}</span>`
+    const hasGpuCompute = c.isWebGPU && c.ready
+    const hasRapier = t.backend === 'rapier'
+    const label = hasGpuCompute && hasRapier
+        ? `WEBGPU COMPUTE + RAPIER · ${t.stepAvgMs.toFixed(2)} MS`
+        : hasGpuCompute
+            ? `WEBGPU COMPUTE · ${c.stepAvgMs.toFixed(2)} MS`
+            : hasRapier
+                ? `RAPIER WASM · ${t.stepAvgMs.toFixed(2)} MS`
+                : 'FALLBACK JS'
+    const kParticles = c.particles.total >= 1000
+        ? `${(c.particles.total / 1000).toFixed(1)}K`
+        : `${c.particles.total}`
+    const subtitle = hasGpuCompute
+        ? `TRIPLE-LAYER SIMULATION · WEBGPU COMPUTE (${kParticles}) + HYBRID WORLD`
+        : c.ready
+            ? `HYBRID SIMULATION · WEBGL2 FIELD (${kParticles}) + DYNAMIC WORLD`
+            : 'TACTILE SIMULATION · HYBRID KINEMATIC SHIP / DYNAMIC WORLD'
+    line.innerHTML = `<small>${subtitle}</small><span class="row-title">Physics Engine</span><span class="row-badge" id="physicsStatusBadge">PHYSICS: ${label}</span>`
     container.append(line)
 }
 
@@ -2702,6 +2741,7 @@ function frame(ms) {
                     prefs.nearMiss()
                     chaseCam.addShake(0.32 + nm.tightness * 0.32, 1.3)
                     spawnSparks(pilot.position, 0xffd56b, 14, 24, 62, 0.38)
+                    computePhysics.triggerSnapPulse(0.85)
                     bumpFlow(1, 80)
                     showToast(`NEAR MISS · ${nm.label} · x${flowLevel}`)
                 }
@@ -2729,6 +2769,7 @@ function frame(ms) {
                     r.cooldown = 3.2
                     r.pulse = 1.0
                     kinematics.addExternalBoost(overdriveActive ? 128 : 95, overdriveActive ? 268 : 228)
+                    computePhysics.triggerSnapPulse(1.1)
                     chaseCam.addShake(0.45, 1.5)
                     bumpFlow(1, 120, false)
                     audio.slipstream(flowLevel)
@@ -3019,27 +3060,45 @@ function frame(ms) {
         }
     }
 
-    // Shared Single-Draw-Call Instanced Sparks Update
-    let sparksDirty = false
-    for (let i = 0; i < MAX_SPARKS; i++) {
-        const sp = sparkSlots[i]
-        if (!sp.active) continue
-        sparksDirty = true
-        sp.age += dt
-        const p = sp.age / sp.maxAge
-        if (p >= 1) {
-            sp.active = false
-            sparkInstanced.setMatrixAt(i, zeroDummy.matrix)
-        } else {
-            sp.pos.addScaledVector(sp.vel, dt)
-            dummy.position.copy(sp.pos)
-            dummy.rotation.set(sp.age * 4, sp.age * 3, 0)
-            dummy.scale.setScalar((1 - p) * 0.95)
-            dummy.updateMatrix()
-            sparkInstanced.setMatrixAt(i, dummy.matrix)
+    // Shared Single-Draw-Call Instanced Sparks Update (CPU fallback when not using WebGPU Compute sparks)
+    if (!computePhysics.isWebGPUCompute()) {
+        let sparksDirty = false
+        for (let i = 0; i < MAX_SPARKS; i++) {
+            const sp = sparkSlots[i]
+            if (!sp.active) continue
+            sparksDirty = true
+            sp.age += dt
+            const p = sp.age / sp.maxAge
+            if (p >= 1) {
+                sp.active = false
+                sparkInstanced.setMatrixAt(i, zeroDummy.matrix)
+            } else {
+                sp.pos.addScaledVector(sp.vel, dt)
+                dummy.position.copy(sp.pos)
+                dummy.rotation.set(sp.age * 4, sp.age * 3, 0)
+                dummy.scale.setScalar((1 - p) * 0.95)
+                dummy.updateMatrix()
+                sparkInstanced.setMatrixAt(i, dummy.matrix)
+            }
         }
+        if (sparksDirty) sparkInstanced.instanceMatrix.needsUpdate = true
     }
-    if (sparksDirty) sparkInstanced.instanceMatrix.needsUpdate = true
+
+    // Dispatch active realm WebGPU Compute Physics (or WebGL2 parity fallback) before rendering
+    if (kinematics.snapFlash > 0.72) computePhysics.triggerSnapPulse(kinematics.snapFlash)
+    const hasPendulum = isPorc && porcelain.getNearestPendulumMotion(pilot.position, tmpPendPos, tmpPendVel)
+    computePhysics.update(dt, time, activeRegion, {
+        pilotPos: pilot.position,
+        pilotVel: kinematics.velocity,
+        driftActive: flight.driftActive,
+        overdrive: isMeridian ? overdriveU.value : 0,
+        porcelainAwaken: lastPorcelainAwaken,
+        pendulumPos: hasPendulum ? tmpPendPos : null,
+        pendulumVel: hasPendulum ? tmpPendVel : null,
+        inkAwaken: lastInkAwaken,
+        inkSkim: lastInkSkim,
+        paused: simPaused
+    })
 
     sharedSky.update(dt, time, pilot.position)
 
@@ -3242,15 +3301,28 @@ if (new URLSearchParams(location.search).get('debug') === '1') {
         capturePostcard: (aspect = '16:9') => capture.capturePostcard({ aspect, share: false, download: false }),
         setCinemaMode: (on, opts) => capture.setCinemaMode(on, opts),
         openCaptureModal: () => openCaptureModal(),
+        triggerComputeImpulse: (x = 0, y = 6, z = -72, strength = 95, radius = 220) => {
+            computePhysics.triggerImpulse(new T.Vector3(x, y, z), strength, radius)
+            return computePhysics.getTelemetry()
+        },
+        getComputeTelemetry: () => computePhysics.getTelemetry(),
         getDrawCalls: () => renderer.info?.render?.drawCalls ?? renderer.info?.render?.calls ?? 0,
         getState: () => {
             const physTel = physics.getTelemetry()
+            const compTel = computePhysics.getTelemetry()
             return {
                 region: activeRegion,
                 physicsBackend: physTel.backend,
                 physicsStepMs: physTel.stepAvgMs,
                 physicsBodies: physTel.bodies,
                 physicsMaxBodies: physTel.maxDynamicBodies,
+                computeBackend: compTel.backend,
+                computeActive: compTel.ready,
+                computeIsWebGPU: compTel.isWebGPU,
+                computeDispatches: compTel.dispatches,
+                computeImpulses: compTel.impulsesProcessed,
+                computeStepMs: compTel.stepAvgMs,
+                computeParticles: compTel.particles,
                 speed: chaseCam.isPhotoMode() ? 0 : Math.round(Math.max(kinematics.speed, kinematics.velocity.length())),
                 pos: pilot.position.toArray().map(v => +v.toFixed(1)),
                 cameraMode: chaseCam.mode,
@@ -3298,10 +3370,27 @@ if (new URLSearchParams(location.search).get('debug') === '1') {
 tuOrbit = installEmbedAPI({ page: 'drift', audio, $ })
 
 renderer.init().then(() => {
-    const backendName = renderer.backend?.constructor?.name || 'WebGPU'
-    const backend = backendName.includes('WebGPU') ? 'WEBGPU' : 'WEBGL2'
+    const backendName = renderer.backend?.constructor?.name || ''
+    const backend = (renderer.backend?.isWebGPUBackend || backendName.includes('WebGPU')) ? 'WEBGPU' : 'WEBGL2'
     const badge = $('rendererBadge')
     if (badge) badge.textContent = backend
+
+    // Boot WebGPU Compute Physics (or verified WebGL2 parity fallback) before frame 1
+    if (computePhysics.init(renderer, {
+        meridianWorldGroup,
+        porcelainWorldGroup,
+        inkWorldGroup,
+        scene,
+        porcelain,
+        inkSea
+    })) {
+        porcelain.setDustVisible(false)
+        inkSea.setMistVisible(false)
+        if (computePhysics.isWebGPUCompute()) {
+            sparkInstanced.visible = false
+        }
+    }
+
     tuOrbit.markReady(backend)
     requestAnimationFrame(frame)
 }).catch(err => {
