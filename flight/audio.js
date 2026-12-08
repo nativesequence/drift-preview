@@ -785,3 +785,66 @@ export class DriftAudio {
         return this.mediaDest.stream
     }
 }
+
+// Tree-shakeable tactile physics impact audio installer (imported solely by DRIFT MONOLITH / lazy physics chunk; +0 bytes in orbit.js)
+export function attachPhysicsAudio(audio) {
+    if (!audio || audio._physicsAudioAttached) return audio
+    audio._physicsAudioAttached = true
+
+    const pannedDest = pan => {
+        const ctx = audio.ctx
+        if (typeof ctx.createStereoPanner === 'function') {
+            const p = ctx.createStereoPanner()
+            p.pan.setValueAtTime(Math.max(-0.9, Math.min(0.9, pan * 0.78)), ctx.currentTime)
+            p.connect(audio.master)
+            return p
+        }
+        return audio.master
+    }
+
+    const tone = (dest, type, f0, f1, peak, dur, attack = 0.005) => {
+        const ctx = audio.ctx
+        const now = ctx.currentTime
+        const osc = ctx.createOscillator()
+        const g = ctx.createGain()
+        osc.type = type
+        osc.frequency.setValueAtTime(f0, now)
+        if (f1 !== f0) osc.frequency.exponentialRampToValueAtTime(f1, now + dur)
+        g.gain.setValueAtTime(0.0001, now)
+        g.gain.linearRampToValueAtTime(peak, now + attack)
+        g.gain.exponentialRampToValueAtTime(0.0001, now + dur)
+        osc.connect(g)
+        g.connect(dest)
+        osc.start(now)
+        osc.stop(now + dur + 0.03)
+    }
+
+    audio.ceramicClink = (intensity = 0.7, pan = 0) => {
+        if (!audio.enabled || !audio.ctx || !audio.master) return
+        const s = Math.max(0.18, Math.min(1.2, intensity))
+        const dest = pannedDest(pan)
+        const base = 1120 + Math.random() * 580
+        tone(dest, 'sine', base, base * 0.985, 0.105 * s, 0.28, 0.004)
+        tone(dest, 'sine', base * 2.38, base * 2.34, 0.048 * s, 0.16, 0.004)
+    }
+
+    audio.brassChime = (intensity = 0.7, pan = 0) => {
+        if (!audio.enabled || !audio.ctx || !audio.master) return
+        const s = Math.max(0.18, Math.min(1.2, intensity))
+        const dest = pannedDest(pan)
+        const base = 540 + Math.random() * 240
+        tone(dest, 'triangle', base, base, 0.09 * s, 0.62, 0.006)
+        tone(dest, 'sine', base * 2.0, base * 2.0, 0.052 * s, 0.48, 0.006)
+        tone(dest, 'sine', base * 2.76, base * 2.76, 0.032 * s, 0.34, 0.006)
+    }
+
+    audio.asteroidThud = (intensity = 0.7, pan = 0) => {
+        if (!audio.enabled || !audio.ctx || !audio.master) return
+        const s = Math.max(0.2, Math.min(1.25, intensity))
+        const dest = pannedDest(pan)
+        tone(dest, 'sine', 128 + s * 28, 42, 0.2 * s, 0.28, 0.008)
+        tone(dest, 'triangle', 340 + Math.random() * 110, 118, 0.08 * s, 0.14, 0.004)
+    }
+
+    return audio
+}

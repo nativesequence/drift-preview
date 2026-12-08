@@ -160,6 +160,7 @@ export function createThresholdArch(T, parent, { pos, lookAt, brassMat }) {
 // ===========================================================================
 export function createPorcelainExpanse(T, parent, {
     isMobile = false,
+    physics = null,
     audio,
     haptics,
     onSparks,
@@ -415,21 +416,32 @@ export function createPorcelainExpanse(T, parent, {
     plumbBrassParts.push(bCollar)
     const plumbBrassGeo = mergeGeometries(T, plumbBrassParts)
 
+    const PENDULUM_LEN = 132
     const PENDULUM_DEFS = [
-        { pivot: new T.Vector3(-56, 140, -165), amp: 0.085, freq: 0.42, phase: 0.0, axis: 'z' },
-        { pivot: new T.Vector3(58, 146, -185), amp: 0.075, freq: 0.39, phase: 1.6, axis: 'z' },
-        { pivot: new T.Vector3(-92, 168, -340), amp: 0.09, freq: 0.35, phase: 2.4, axis: 'x' },
-        { pivot: new T.Vector3(122, 174, -365), amp: 0.08, freq: 0.44, phase: 0.9, axis: 'z' },
-        { pivot: new T.Vector3(215, 192, -460), amp: 0.095, freq: 0.36, phase: 3.1, axis: 'z' },
-        { pivot: new T.Vector3(-195, 212, -575), amp: 0.085, freq: 0.41, phase: 4.2, axis: 'x' },
-        { pivot: new T.Vector3(18, 205, -670), amp: 0.07, freq: 0.32, phase: 5.0, axis: 'z' },
-        { pivot: new T.Vector3(-280, 155, -240), amp: 0.09, freq: 0.37, phase: 1.1, axis: 'z' },
-        { pivot: new T.Vector3(290, 162, -260), amp: 0.08, freq: 0.34, phase: 2.8, axis: 'x' },
-        { pivot: new T.Vector3(0, 150, 48), amp: 0.065, freq: 0.45, phase: 3.7, axis: 'z' }
-    ]
+        { idx: 0, pivot: new T.Vector3(-56, 140, -165), amp: 0.085, freq: 0.42, phase: 0.0, axis: 'z' },
+        { idx: 1, pivot: new T.Vector3(58, 146, -185), amp: 0.075, freq: 0.39, phase: 1.6, axis: 'z' },
+        { idx: 2, pivot: new T.Vector3(-92, 168, -340), amp: 0.09, freq: 0.35, phase: 2.4, axis: 'x' },
+        { idx: 3, pivot: new T.Vector3(122, 174, -365), amp: 0.08, freq: 0.44, phase: 0.9, axis: 'z' },
+        { idx: 4, pivot: new T.Vector3(215, 192, -460), amp: 0.095, freq: 0.36, phase: 3.1, axis: 'z' },
+        { idx: 5, pivot: new T.Vector3(-195, 212, -575), amp: 0.085, freq: 0.41, phase: 4.2, axis: 'x' },
+        { idx: 6, pivot: new T.Vector3(18, 205, -670), amp: 0.07, freq: 0.32, phase: 5.0, axis: 'z' },
+        { idx: 7, pivot: new T.Vector3(-280, 155, -240), amp: 0.09, freq: 0.37, phase: 1.1, axis: 'z' },
+        { idx: 8, pivot: new T.Vector3(290, 162, -260), amp: 0.08, freq: 0.34, phase: 2.8, axis: 'x' },
+        { idx: 9, pivot: new T.Vector3(0, 150, 48), amp: 0.065, freq: 0.45, phase: 3.7, axis: 'z' }
+    ].map(p => ({
+        ...p,
+        bobPos: new T.Vector3(p.pivot.x, p.pivot.y - PENDULUM_LEN, p.pivot.z),
+        swingRad: 0,
+        chimeCooldown: 0,
+        rb: null,
+        anchorRb: null
+    }))
     const pendObsMesh = new T.InstancedMesh(plumbObsGeo, inkObsidianMat, PENDULUM_DEFS.length)
     const pendBrassMesh = new T.InstancedMesh(plumbBrassGeo, champagneBrassMat, PENDULUM_DEFS.length)
     parent.add(pendObsMesh, pendBrassMesh)
+
+    const downAxis = new T.Vector3(0, -1, 0)
+    const tmpPendDir = new T.Vector3()
 
     // -----------------------------------------------------------------------
     // 6. The Three Resonance Arches (Signature Discovery, 3 InstancedMesh draws)
@@ -633,16 +645,41 @@ export function createPorcelainExpanse(T, parent, {
         }
         giantRingMesh.instanceMatrix.needsUpdate = true
 
-        // Gently swaying matte-obsidian & champagne-brass plumb pendulums
+        // Jointed giant plumb pendulums (Rapier JointData.spherical when ready, sine fallback otherwise)
+        const useRapier = Boolean(physics && physics.isRapier())
         for (let i = 0; i < PENDULUM_DEFS.length; i++) {
             const p = PENDULUM_DEFS[i]
-            const swing = Math.sin(time * p.freq + p.phase) * p.amp
-            dummy.position.copy(p.pivot)
-            dummy.rotation.set(p.axis === 'x' ? swing : 0, 0, p.axis === 'z' ? swing : 0)
-            dummy.scale.setScalar(1)
-            dummy.updateMatrix()
-            pendObsMesh.setMatrixAt(i, dummy.matrix)
-            pendBrassMesh.setMatrixAt(i, dummy.matrix)
+            if (p.chimeCooldown > 0) p.chimeCooldown = Math.max(0, p.chimeCooldown - dt)
+
+            if (useRapier && p.rb) {
+                const tr = p.rb.translation()
+                p.bobPos.set(tr.x, tr.y, tr.z)
+                tmpPendDir.copy(p.bobPos).sub(p.pivot)
+                const len = tmpPendDir.length()
+                if (len > 1) tmpPendDir.divideScalar(len)
+                else tmpPendDir.copy(downAxis)
+                p.swingRad = Math.acos(T.MathUtils.clamp(-tmpPendDir.y, -1, 1))
+                dummy.position.copy(p.pivot)
+                dummy.quaternion.setFromUnitVectors(downAxis, tmpPendDir)
+                dummy.scale.setScalar(1)
+                dummy.updateMatrix()
+                pendObsMesh.setMatrixAt(i, dummy.matrix)
+                pendBrassMesh.setMatrixAt(i, dummy.matrix)
+            } else {
+                const swing = Math.sin(time * p.freq + p.phase) * p.amp
+                p.swingRad = Math.abs(swing)
+                dummy.position.copy(p.pivot)
+                dummy.rotation.set(p.axis === 'x' ? swing : 0, 0, p.axis === 'z' ? swing : 0)
+                dummy.scale.setScalar(1)
+                dummy.updateMatrix()
+                pendObsMesh.setMatrixAt(i, dummy.matrix)
+                pendBrassMesh.setMatrixAt(i, dummy.matrix)
+                p.bobPos.set(
+                    p.pivot.x + (p.axis === 'z' ? Math.sin(swing) * PENDULUM_LEN : 0),
+                    p.pivot.y - Math.cos(swing) * PENDULUM_LEN,
+                    p.pivot.z + (p.axis === 'x' ? -Math.sin(swing) * PENDULUM_LEN : 0)
+                )
+            }
         }
         pendObsMesh.instanceMatrix.needsUpdate = true
         pendBrassMesh.instanceMatrix.needsUpdate = true
@@ -694,6 +731,20 @@ export function createPorcelainExpanse(T, parent, {
         }
     }
 
+    function getPendulumState(idx = 0) {
+        const p = PENDULUM_DEFS[idx]
+        if (!p) return null
+        const lv = p.rb ? p.rb.linvel() : { x: 0, y: 0, z: 0 }
+        return {
+            idx: p.idx,
+            bobPos: p.bobPos.toArray().map(v => +v.toFixed(2)),
+            swingRad: +p.swingRad.toFixed(4),
+            swingDeg: +(p.swingRad * 180 / Math.PI).toFixed(2),
+            bobSpeed: +Math.sqrt(lv.x * lv.x + lv.y * lv.y + lv.z * lv.z).toFixed(2),
+            hasRapierJoint: Boolean(p.rb)
+        }
+    }
+
     function getWaypoints() {
         return [
             ...ARCH_DEFS.map(a => ({
@@ -720,16 +771,20 @@ export function createPorcelainExpanse(T, parent, {
     return {
         uPorcelainAwaken,
         ARCH_DEFS,
+        PENDULUM_DEFS,
+        PENDULUM_LEN,
         RETURN_POS,
         SPAWN_POS: new T.Vector3(0, 14, -40),
         awakenArch,
         update,
+        getPendulumState,
         getWaypoints,
         getState: () => ({
             awakenedCount: ARCH_DEFS.filter(a => a.awakened).length,
             totalArches: ARCH_DEFS.length,
             fullyAwakened,
-            awakenValue: +awakenCurrent.toFixed(2)
+            awakenValue: +awakenCurrent.toFixed(2),
+            maxPendulumSwingDeg: +Math.max(...PENDULUM_DEFS.map(p => p.swingRad * 180 / Math.PI)).toFixed(2)
         })
     }
 }

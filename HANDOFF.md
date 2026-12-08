@@ -1,9 +1,12 @@
 # HANDOFF.md - Project DRIFT Live State, Decisions & Pickup Guide
 
-Last updated: `2026-12-06`
+Last updated: `2026-12-08`
+Active feature branches (Phase 6 complete & verified, awaiting owner approval to merge to `main`):
+- `nativesequence/drift-preview`: `feat/drift-phase-6` (off `main` `c0e54c7`)
+- `nativesequence/things-unimagined`: `feat/drift-phase-6` (off `main` `9160c3b`)
 Production branches (Phase 5 live on `main`):
-- `nativesequence/drift-preview`: `main` (Phase 5 promoted from `feat/drift-phase-5`, `feac377`, auto-deploying Shared Sky Worker v5 to `drift.thingsunimagined.com`)
-- `nativesequence/things-unimagined`: `main` (Phase 5 promoted from `feat/drift-phase-5`, `1dd497e`, auto-deploying to `thingsunimagined.com`)
+- `nativesequence/drift-preview`: `main` (Shared Sky Worker v5 live on `drift.thingsunimagined.com`)
+- `nativesequence/things-unimagined`: `main` (auto-deploying `thingsunimagined.com`)
 
 ---
 
@@ -14,24 +17,23 @@ Production branches (Phase 5 live on `main`):
 - **Phase 2 (Showpiece Landmarks, Emergent Physics & Camera Craft)**: **Complete & Live on `main`** (`drift-preview` `75cdd12`, `things-unimagined` `5d9a85b`).
 - **Phase 3 (Viral Infrastructure, Capture Ladder, Playable Deep Links & Live Shared Sky)**: **Complete & Live on `main`** (`drift-preview` `b257b5f`, `things-unimagined` `506d6f6`, live Worker at `wss://drift.thingsunimagined.com/ws`).
 - **Phase 4 (Landmarks 5 & 6, Personal Exploration Archive & First Radical Tier-2 Region: *The Porcelain Expanse*)**: **Complete & Live on `main`** (`drift-preview` `ed69924`, `things-unimagined` `ae4409c`).
-- **Phase 5 (The Flagship Finish - *The Ink Sea*, 3 Unlockable Sculptural Vessel Hulls, Shareable Museum Passport Sheet, Accessibility, Refreshed Media & Exhibition `002` Graduation)**: **Complete & Live on `main`** (`drift-preview` promoted from `feac377`, `things-unimagined` `1dd497e`).
-  - **A. Second Radical Tier-2 Visual Region - *The Ink Sea* (`flight/inksea.js`, `?region=ink`)**:
-    - Completes Things Unimagined's **Cosmos (Meridian Frontier) / Bone (The Porcelain Expanse) / Ink (The Ink Sea)** spatial triptych with zero-reload `WorldGroup` swapping (`meridianWorldGroup` / `porcelainWorldGroup` / `inkWorldGroup`; `0` idle draws when inactive; `40` total draw calls inside *The Ink Sea* on both desktop and mobile, `15` below the `< 55` mobile target).
-    - Reachable via Landmark 08 (**Sumi Threshold Torii** at `(235, 58, -640)` in Meridian Frontier), Sector Map (`08 · THRESHOLD · THE INK SEA`), or `?region=ink` deep link behind a 0.9s `#shroud.ink` calligraphic monochrome veil, with a luminous chalk-and-gold **Meridian Return Aperture** inside the sea.
-    - Pure Three.js TSL (`three/tsl`) **Living Liquid-Ink Ocean** (`fog: false`, glossy obsidian lacquer `#08090C` swells, specular moon glint, chalk-white sumi foam crest ridges, analytical mid-range rice-paper horizon mist, and live ship-proximity wake ripples driven by `uShipPos`, `uShipSpeed`, and `uInkAwaken`) paired with a TSL **Rice-Paper & Sumi-Wash Sky Dome**, instanced brushed-obsidian stelae, sweeping ink-stroke torii gates, floating ink-drop monoliths, and shimmering silver ink mist.
-    - Distinct physical law & soundscape: soft non-punitive ocean floor cushion (`y >= 4.5 m` verified under steep dive), low-altitude sea-skimming (`y < 22 m`) triggering pooled tapered calligraphic ink-droplet spray plumes and **Brushstroke Surge** speed boost (`audio.inkSkim()`), bowed low-cello harmonic drone + resonant taiko/water overtones (`audio.inkGate()`), calm non-combat HUD hiding `FIRE`, `MISSILE`, `SCORE`, and `#flowHud` in calm Tier-2 realms (`body.region-ink` / `body.region-porcelain`), and full Capture Ladder support stamping `THE INK SEA` on `16:9` & `9:16` postcards.
-    - Awakening all **Three Calligraphic Seals** illuminates luminous silver-white & Signal (`#C7DA58`) sumi brushwork veins (`uInkAwaken` `0 -> 1`), logs `"The Ink Sea Awakened"` in the Archive, and unlocks BOTH the exclusive **`Sumi Obsidian` Vessel Trim** and the **`Calligrapher Dart` Vessel Hull**.
-  - **B. 3 Distinct Unlockable Sculptural Vessel Hulls (`flight/ship.js`, `flight/achievements.js`, `flight/main.js`, `flight/meridian.js`, `flight/ghost.js`, `flight/presence.js`)**:
-    - `interceptor` (**Meridian Interceptor**, default), `glider` (**Porcelain Glider**, unlocked by awakening *The Porcelain Expanse*), and `dart` (**Calligrapher Dart**, unlocked by awakening *The Ink Sea* - razor-thin needle fuselage with a tilted gyroscopic brass stabilizer ring).
-    - Persisted in `localStorage` (`tu-drift-hull-v1`), selectable via the **Vessel Architecture** selector in both `/exhibitions/drift/` and `/orbit/` with instant zero-reload, zero-leak hot-swap across ship mesh, wingtip contrails, trims, Ghosts, and live Shared Sky peers.
-  - **C. Shareable Museum Passport Collector Sheet (`flight/capture.js`, `flight/archive.js`)**:
-    - One-tap `Export Passport 16:9` (`1600x900`) and `Export 9:16` (`900x1600`) PNG generator inside the Exploration Archive (`navigator.share({ files })` or PNG download, 100% client-side with loaded `The Aperture` typography and Aperture emblem) displaying active Hull icon + Trim swatch, all **6 Museum Passport Stamps (`000`-`005`)**, **Three Realms Awakened** crest (*Meridian Frontier*, *The Porcelain Expanse*, *The Ink Sea*), Flow PB, Best Daily Route, exact Sky Melody note staff, Forged Signals count, and `N/16` Discoveries.
-  - **D. Shared Sky Protocol v5 (`worker/src/index.js`, `server/relay.mjs`, `flight/presence.js`, `worker/README.md`)**:
-    - Upgraded cleanly to `protocol: 5` (100% backward compatible with v4 clients/Worker): adds `'ink'` to `VALID_SECTORS` (`orbit`, `meridian`, `porcelain`, `ink`), reports `ink` pilot counts in `/stats`, and broadcasts sanitized optional `hull` (`0|1|2`) on `hello`/`pose` so live spectral peers render each other's unlocked spacecraft silhouettes (still `beacons: false` per ADR-011).
-  - **E. Accessibility, Refreshed Museum Media & Exhibition `002` Graduation (`things-unimagined`)**:
-    - Respects `prefers-reduced-motion: reduce` (damps camera impact shake to `0.1x`, dampens snap-out FOV kick, calms navigation strobe pulse, disables decorative CSS transitions) and restores keyboard focus cleanly to the triggering element after closing dialogs via `Escape` (`showPanelModal()`). Gamepad API intentionally excluded per owner scope note.
-    - Recaptured zero-HUD Phase 5 museum preview media and regenerated `1200x630` social OG cards: `orbit-window.webp` (`75.6 KB`, `1280x720`), `orbit-window.mp4` (`460.4 KB`, `960x540`, `24 fps`), `drift-thumb.webp` (`53.7 KB`, `1280x720`), `drift-preview.mp4` (`401.5 KB`, `960x540`, `24 fps`, Cosmos/Bone/Ink 3-realm triptych), `og/orbit.jpg` (`1200x630`), and `og/drift.jpg` (`1200x630`).
-    - Graduated Exhibition `002` (**DRIFT MONOLITH**) cleanly from `Preview` -> `Open` across `catalogue.json`, `catalogue.js`, `exhibitions/index.html`, `exhibitions/drift/`, `index.html`, `tools/build-discovery.mjs`, `tools/generate-og-cards.mjs`, and all 41 regenerated discovery artifacts (`npm run verify:discovery` passed `48/48`, `0` errors; `npm run check:journal` passed; `003` MENISCUS preserved as `preview`; dated Journal 004 archival prose & OG card preserved untouched). Removed `PHASE_5_KICKOFF.md` to return to the 4 canonical continuity documents.
+- **Phase 5 (The Flagship Finish - *The Ink Sea*, 3 Unlockable Sculptural Vessel Hulls, Shareable Museum Passport Sheet, Accessibility, Refreshed Media & Exhibition `002` Graduation)**: **Complete & Live on `main`** (`drift-preview` `feac377`, `things-unimagined` `1dd497e`).
+- **Phase 6 (Hybrid Tactile Rapier Physics - "Kinematic Ship, Dynamic World")**: **Complete & Verified on `feat/drift-phase-6` (ready for owner review before merging to `main`).**
+  - **Core Architecture (`flight/physics.js`, `flight/physics-rapier.js`, `scripts/build.mjs`)**:
+    - Implemented a strict **Hybrid "Kinematic Ship, Dynamic World"** pipeline using `@dimforge/rapier3d-compat` (`0.21.0`): `FlightKinematics` stays 100% owner of analytical ship steering, Drift, Snap-Out Boost, Singularity slingshot, and deterministic `?ghost=` / Daily routes while mirroring the player ship into Rapier as a `KinematicPositionBased` collider.
+    - Isolated the entire Rapier WASM runtime, world builders, contact router, and tree-shakeable impact audio attachment (`attachPhysicsAudio(audio)` in `flight/audio.js`) into a separate DRIFT-only lazy chunk (`rapier-physics.js`, `4,348,088` bytes) emitted alongside `meridian.js` in `exhibitions/drift/` and standalone root.
+    - `/orbit/` (`orbit.js`, `1,273,934` bytes, `+0` bytes vs Phase 5; `public/orbit/*` bit-for-bit unchanged) and `#home-orbit` remain **100% Rapier-free (`0` WASM requests)**; initial `meridian.js` grew only **`+14.64 KB`** (`1,405,052 -> 1,420,039` bytes, strictly `< 15 KB`).
+    - Lazy-loaded asynchronously via dynamic `import()` strictly **after frame 1 renders** (`physics.scheduleBoot()`), with `?physics=off` opt-out and silent zero-error fallback to analytical JS. Runs 3 isolated sleeping Rapier `World` instances (`meridian`, `porcelain`, `ink`) with fixed `1/60 s` accumulator (max `2` substeps), one-time WASM JIT warmup, dynamic body caps (`<= 64` mobile / `<= 110` desktop), and **`+0` draw calls**.
+  - **5 Tactile World Physics Systems Across All 3 Realms**:
+    - **A. DRIFT MONOLITH (`flight/landmarks.js`, `flight/audio.js`)**: All 5 sculpted `D-R-I-F-T` letters bound to compound-box zero-G dynamic rigid bodies (`restitution: 0.62`, CCD on fast impacts) for true domino collisions (`D -> R -> I -> F -> T`), pooled physical ceramic/brass debris shards (`17` mobile / `52` desktop) spawned off `±Z` faces clear of the domino lane, contact sparks + stereo-panned `ceramicClink`/`brassChime`, and clean kinematic `KeyR` gravitational reassembly.
+    - **B. *The Porcelain Expanse* (`flight/porcelain.js`)**: All 10 giant 132 m plumb pendulums upgraded to real **Rapier `JointData.spherical`** pendulums anchored to fixed ceiling pivots under `g = -9.8 m/s^2`, swinging physically in 3D elliptical arcs from aerodynamic wake fly-bys or hull taps and chiming `audio.porcelainBell()`.
+    - **C. Meridian Asteroid Billiards & Singularity Capture (`flight/meridian.js`)**: All 36 `SHARD_COUNT` obsidian asteroids bound to sleeping zero-G dynamic rigid bodies for billiard chains (`asteroidThud`), with real centripetal + tangential orbital capture forces inside `< 260 m` of `SINGULARITY_POS` and clean respawn past `< 54 m`.
+    - **D. Sentinel Kinetic Arena (`flight/landmarks-p4.js`)**: All 6 Volatile Plasma Cores bound to tethered dynamic sphere rigid bodies; glancing Drift taps or explosion waves bat live cores across the Arena like zero-G pinball, triggering automatic drone/Sovereign contact **`BILLIARD DETONATION`** Flow bursts.
+    - **E. *The Ink Sea* (`flight/inksea.js`)**: All 11 `DROP_DEFS` floating ink-drop monoliths bound to buoyancy-spring + upright-righting-torque dynamic bodies that rock, tilt, and bob physically from high-speed sea-skim wakes with chalk ripple sparks (`40` draw calls preserved).
+  - **CSP, Epistemic & UI Sync (`things-unimagined/public/_headers`, `web/museum/drift/index.html`, `public/exhibitions/drift/index.md`)**:
+    - Added `'wasm-unsafe-eval'` to `script-src` **strictly on `/exhibitions/drift/*`** (leaving `/orbit/*` untouched without WASM).
+    - Synced `Collaborate` and `Commission via Native Sequence` links from `things-unimagined/main` into `web/museum/{orbit,drift}/index.html` so `build:museum` produces zero unintended diff in `public/orbit/`.
+    - Surfaced honest `PHYSICS: RAPIER WASM · X.XX MS` vs `PHYSICS: FALLBACK JS` badge (`#physicsStatusBadge`) in the Sector modal across all 3 realms and updated `index.html` / `index.md` epistemic metadata with zero em dashes. Removed `PHASE_6_KICKOFF.md` to maintain the 4 canonical continuity docs.
 
 ---
 
@@ -83,35 +85,38 @@ Production branches (Phase 5 live on `main`):
   Added client-side offscreen 2D canvas Passport Sheet export (`16:9` `1600x900` and `9:16` `900x1600` PNG) inside the Exploration Archive using `The Aperture` display typography, Aperture emblem, Hull silhouette + Trim swatch, 6 Passport Stamps (`000`-`005`), 3-Realm Awakening crest, verified local stats, and exact Sky Melody staff notation.
 - **ADR-023 (2026-12-06): Accessibility (`prefers-reduced-motion` + Focus Restoration), Deferred Gamepad, Refreshed Media & Exhibition `002` Graduation**
   Implemented `prefers-reduced-motion: reduce` motion damping and dialog focus restoration (`showPanelModal()`), explicitly deferred Gamepad API per owner direction, recaptured zero-HUD Phase 5 WebP/MP4/OG museum media, and graduated Exhibition `002` (`tu-002` DRIFT MONOLITH) from `Preview` to `Open` across the museum while keeping `003` MENISCUS as `preview` and historical Journal 004 prose untouched.
+- **ADR-024 (2026-12-08): Hybrid "Kinematic Ship, Dynamic World" Lazy Rapier WASM Physics (`flight/physics.js`, `flight/physics-rapier.js`)**
+  Integrated `@dimforge/rapier3d-compat` (`0.21.0`) exclusively on DRIFT MONOLITH as a separate lazy chunk (`rapier-physics.js`) fetched after frame 1 renders, keeping `/orbit/` and `#home-orbit` 100% Rapier-free (`+0` bytes, `0` WASM requests) and keeping `meridian.js` growth to `+14.64 KB` (`< 15 KB`) by placing all Rapier world/collider/joint builders, contact routing, wake impulses, and tree-shakeable impact audio (`attachPhysicsAudio`) inside the lazy chunk. Preserved `FlightKinematics` as the sole analytical ship controller (`KinematicPositionBased` hull collider) so Drift, Snap-Out Boost, Singularity slingshot, and deterministic `?ghost=` / Daily routes remain untouched; added scoped `'wasm-unsafe-eval'` strictly to `/exhibitions/drift/*` CSP with `?physics=off` opt-out and silent analytical JS fallback.
 
 ---
 
-## 3. Measured Phase 4 -> Phase 5 Baselines (Headless Chromium WebGL2, 2026-12-06)
+## 3. Measured Phase 5 -> Phase 6 Baselines (Headless Chromium WebGL2 Under Production CSP, 2026-12-08)
 
-See `ARCHITECTURE.md` Section 4 for complete Phase 0 / 1 / 2 / 3 / 4 / 5 comparison tables:
-- `/exhibitions/drift/` Desktop `1440x900` (Meridian Frontier): **`107` baseline / `90` post-return** (`< 250` budget, zero draw-call leak across 3-realm transitions and 3-hull hot-swaps: `89 -> 90 -> 90 -> 83`), `0` console/page/shader errors, `1,405,052` bytes (`meridian.js`).
-- `/exhibitions/drift/` Desktop `1440x900` (*The Porcelain Expanse*): **`39` draw calls** (`< 55` target, `+0` vs Phase 4), `0` errors.
-- `/exhibitions/drift/` Desktop `1440x900` (*The Ink Sea*): **`40` draw calls** (`< 55` target, `15` headroom), ocean cushion verified (`floor_y_after_dive: 4.5 m`), `3/3` Calligraphic Seals awakened -> `Sumi Obsidian` trim & `Calligrapher Dart` hull unlocked, `16:9` PNG Postcard (`1600x900`, `THE INK SEA`) verified, `0` errors.
-- `/exhibitions/drift/` Mobile `390x844`: **`78` Meridian** (`< 120`, `+0` vs Phase 4), **`39` Porcelain Expanse** (`< 55`), **`40` Ink Sea** (`< 55`), `0` HUD overlap/clipping (`issues: []` across all 3 realms), `0` errors.
-- `/orbit/` Desktop `1440x900`: **`172` draw calls** (`< 250`), `Calligrapher Dart` hull persisted across reload from `/exhibitions/drift/`, `0` errors, `1,273,934` bytes (`orbit.js`).
-- `/orbit/` Mobile `390x844`: **`65` draw calls** (`< 120`, `+0` vs Phase 4), `0` HUD overlap/clipping (`issues: []`), `0` errors.
-- **Collector Passport Sheet**: `16:9` (`1600x900`) and `9:16` (`900x1600`) PNGs exported & visually inspected (crisp Aperture emblem/typography, 6 stamps, 3-realm crest, exact 4-note Sky Melody staff, `N/16` discoveries).
-- **Accessibility**: `prefers-reduced-motion: reduce` verified (`reducedMotion: true`, `dampedShake: 0.1`), keyboard `Enter` modal focus trap + `Escape` focus restoration back to `#nav` verified (`focus_in_modal: true`, `focus_restored_to_trigger: true`).
-- **Live 2-Tab Shared Sky v5 (`server/relay.mjs`)**: `/health` reported `protocol: 5, beacons: false`; Tab B switched to `dart` -> Tab A observed `peerHulls: [2]`; Tab B entered *The Ink Sea* -> `/stats` split cleanly `{ orbit: 0, meridian: 1, porcelain: 0, ink: 1 }`; Tab A entered *The Ink Sea* -> rejoined cleanly `{ ink: 2 }`, `0` errors.
-- **Homepage `#home-orbit` Live Portal (`1024x640`)**: `.tu-orbit-live.is-shown` + `tu-window` hides `.hud-top` & `#hud3d` (`opacity: 0`), offline `.tu-orbit-presence` hidden, `home-orbit-desc` cites `MOTE`, Exhibit `002` door card reads `Open` (zero `Preview`), expands cleanly (`tu-orbit-open`, `tuWindowCleared: true`), closes cleanly on `Escape` (`tuWindowRestored: true`), `0` errors.
-- **Standalone `index.html` & `surface.html?region=ink`**: `166` / `40` draws, `region: 'ink'`, `0` console/page errors.
-- **Museum Media & Gates (`things-unimagined`)**: `orbit-window.webp` (`75.6 KB`), `orbit-window.mp4` (`460.4 KB`), `drift-thumb.webp` (`53.7 KB`), `drift-preview.mp4` (`401.5 KB`), `og/orbit.jpg` (`1200x630`), `og/drift.jpg` (`1200x630`); `npm run verify:discovery` **`48/48` (`0` errors)**, `npm run check:journal` passed, `node tools/module-graph.mjs` passed, `npm run preview` built `things-unimagined-preview.html` (`13.89 MB`) + 8 Orbital Atlas files, and all 9 `tools/build-preview.mjs` rewrite strings verified verbatim.
+See `ARCHITECTURE.md` Section 4 for complete Phase 0 through Phase 6 comparison tables:
+- **Bundles & Isolation**:
+  - `orbit.js`: **`1,273,934` bytes (`+0` bytes vs Phase 5; `public/orbit/*` bit-for-bit unchanged)**, `0` Rapier/WASM network requests on `/orbit/` and `#home-orbit`.
+  - `meridian.js`: **`1,420,039` bytes (`+14.64 KB` vs Phase 5 `1,405,052`, strictly `< 15 KB`)**.
+  - `rapier-physics.js`: **`4,348,088` bytes** lazy chunk loaded asynchronously after frame 1 on `/exhibitions/drift/` and standalone `surface.html` only.
+- **Meridian Frontier Desktop (`1440x900`)**: `physicsBackend: 'rapier'`, **`0.204 ms`** avg step (`< 1.5 ms`), **`99`** dynamic bodies (`<= 110`), **`107`** draw calls (`+0`), Sector badge `PHYSICS: RAPIER WASM`, `0` console/page/CSP errors.
+  - **Monolith Domino Proof**: Rammed only letter `D` -> `R` accelerated `0 -> 14.14 m/s`, `angSpeed: 1.23 rad/s`, `smashed: true`, cascaded to `I` (`12.21 m/s`) with physical ceramic/brass debris shard ricochets; `KeyR` cleanly reassembled all 5 letters (`postReasmSmashed: 0`).
+  - **Asteroid Billiards & Singularity Capture**: Cue asteroid knocked target asteroid `0 -> 72.71 m/s` (`disturbed: true`); Singularity asteroid captured (`singCaptured: true`, radial pull `195 -> 189.7 m`, curved orbital vel `[-23.63, 0, 40.07]`).
+  - **Arena Core Pinball**: Nudged Volatile Plasma Core collided physically with Sentinel drone -> `preAlive: 5 -> postAlive: 4`, automatic **`BILLIARD DETONATION`** (`billiardDetonations: 1`).
+- ***The Porcelain Expanse* Desktop (`1440x900`)**: **`0.342 ms`** avg step, **`10`** spherical-joint pendulums, **`39`** draw calls (`+0`, `<= 39`), aerodynamic wake fly-by drove bob #0 `swingDeg: 0.26 -> 5.30 deg` (`bobSpeed: 3.0 -> 22.71 m/s`), `0` errors.
+- ***The Ink Sea* Desktop (`1440x900`)**: **`0.406 ms`** avg step, **`11`** buoyant ink-drop monoliths, **`40`** draw calls (`+0`, `<= 40`), sea-skim wake rocked drop #0 (`bobOffset: 0.057 -> -5.98 m`, `tiltDeg: 0 -> 61.57 deg`), `0` errors.
+- **Graceful Fallback (`?physics=off`)**: `physicsBackend: 'fallback'`, `rapierReqs: 0`, Sector badge `PHYSICS: FALLBACK JS`, all 5 Monolith letters shattered (`shatterCount: 5`) & reassembled (`postReasmSmashed: 0`), `0` errors.
+- **Mobile (`390x844`)**: `physicsBackend: 'rapier'`, **`0.437 ms`** avg step, **`64`** dynamic bodies (`<= 64` cap), **`78` Meridian / `39` Porcelain / `40` Ink Sea** draw calls (`+0`), **`68`** mobile Orbit (`< 120`, `rapierReqs: 0`), `0` HUD overlap/clipping (`[]`), `0` errors.
+- **Homepage `#home-orbit` & Standalone**: `#home-orbit` live portal (`tu-window` card, expand, `Escape` close) and `/orbit/` verified with `rapierReqs: 0`, `0` errors; standalone `index.html` (`0` Rapier requests) & `surface.html` (`physicsBackend: 'rapier'`) verified with `0` errors.
+- **Museum Gates (`things-unimagined`)**: `npm run verify:discovery` **`52/52` (`0` errors)**, `npm run check:journal` passed, `node tools/module-graph.mjs` passed, `npm run preview` built `things-unimagined-preview.html` (`13.89 MB`) + 8 Orbital Atlas files with all 9 literal rewrite strings verified verbatim.
 
 ---
 
-## 4. Production Deployment & Optional Future Explorations
+## 4. Next Pickup Notes (Promotion & Phase 7 Explorations)
 
-Phase 5 is live on `main` in both repositories:
-
-1. **Live Production Endpoints**:
-   - `nativesequence/drift-preview` `main` auto-deploys Cloudflare Worker `drift-shared-sky` Protocol v5 to `https://drift.thingsunimagined.com` (check `https://drift.thingsunimagined.com/health` for `{"ok":true,"protocol":5,"beacons":false}`).
-   - `nativesequence/things-unimagined` `main` auto-deploys Exhibition `002` (`Open`), Phase 5 Orbital Atlas (`/orbit/`), DRIFT MONOLITH (`/exhibitions/drift/`), *The Porcelain Expanse* (`?region=porcelain`), *The Ink Sea* (`?region=ink`), refreshed WebP/MP4/OG media, and updated discovery layer to `https://thingsunimagined.com`.
-2. **Future Post-Flagship Explorations (Optional / On Request)**:
-   - Hardware WebGPU vs WebGL2 HDR/tone-mapping & touch/haptics audit on physical macOS/iOS Safari and desktop Chrome WebGPU devices.
-   - Deferred **Gamepad API** support (explicitly deferred out of Phase 5 per owner direction).
-   - Connect future museum exhibitions (`006+`) into `flight/atlas.js` and the 6+ Museum Passport stamps as they open.
+1. **Owner Merge & Production Deployment (Do NOT run without owner approval)**:
+   - Review `feat/drift-phase-6` in `nativesequence/drift-preview` and `nativesequence/things-unimagined` and merge to `main` when approved.
+   - Deploying `things-unimagined` `main` activates the scoped `'wasm-unsafe-eval'` CSP header on `/exhibitions/drift/*` alongside `public/exhibitions/drift/rapier-physics.js`.
+2. **Phase 7 Optional / Future Explorations (On Owner Request)**:
+   - **Meridian Surface Planetary Rover (`flight/surface-vehicle.patch`)**: Revisit planetary landing and wheeled/hover rover traversal using the now-proven lazy Rapier WASM physics pipeline (`rapier-physics.js` raycast vehicle / wheel colliders).
+   - **Hardware WebGPU vs WebGL2 Device Audit**: Verify HDR/tone-mapping, Rapier step timings, touch controls, and haptics on physical macOS/iOS Safari and desktop Chrome WebGPU devices.
+   - **Deferred Gamepad API**: Still explicitly deferred per owner scope direction until requested.
+   - **Future Museum Exhibitions (`006+`)**: Connect new open exhibitions into `flight/atlas.js` and Museum Passport stamps as they open.

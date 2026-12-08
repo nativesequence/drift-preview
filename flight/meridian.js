@@ -54,6 +54,7 @@ import {
 import { ExplorationArchive, renderArchivePanel, formatForgeSigLabel } from './archive.js'
 import { createThresholdArch, createPorcelainExpanse } from './porcelain.js'
 import { createInkThresholdArch, createInkSea } from './inksea.js'
+import { DriftPhysicsBridge } from './physics.js'
 
 const $ = id => document.getElementById(id)
 const canvas = $('space')
@@ -504,6 +505,18 @@ let lastInkAwaken = 0
 let lastInkSkim = 0
 let lastInkAltitude = 40
 
+const physicsDisabled = new URLSearchParams(location.search).get('physics') === 'off'
+const tmpPhysPt = new T.Vector3()
+let arena = null
+let porcelain = null
+let inkSea = null
+let applyExplosionToAsteroids = null
+
+const physics = new DriftPhysicsBridge({
+    isMobile,
+    disabled: physicsDisabled
+})
+
 function spawnExplosion(pos, { color = 0xff7442, radius = 22, count = 28, impulse = 58, intensity = 1 } = {}) {
     audio.explode(intensity)
     chaseCam.addShake(0.72 * intensity, 2.6)
@@ -521,6 +534,8 @@ function spawnExplosion(pos, { color = 0xff7442, radius = 22, count = 28, impuls
 
     spawnSparks(pos, color, count, 18, 70, 0.55)
     if (monolith && activeRegion === 'meridian') monolith.applyExplosionImpulse(pos, radius, impulse)
+    if (arena && activeRegion === 'meridian') arena.applyExplosionWave(pos, radius, impulse)
+    if (applyExplosionToAsteroids && activeRegion === 'meridian') applyExplosionToAsteroids(pos, radius, impulse)
 }
 
 // ---------------------------------------------------------------------------
@@ -556,6 +571,7 @@ monolith = createMonolithSystem(T, meridianWorldGroup, {
     isMobile,
     DRIFT_POS,
     overdriveU,
+    physics,
     audio,
     haptics: prefs,
     onFlow: bumpFlow,
@@ -665,9 +681,10 @@ function igniteForge() {
 }
 
 // Landmark 6 (Southwest): Sentinel Kinetic Arena -> Precision Flight Stadium
-const arena = createArenaSystem(T, meridianWorldGroup, {
+arena = createArenaSystem(T, meridianWorldGroup, {
     ARENA_POS,
     obsidianMat,
+    physics,
     audio,
     haptics: prefs,
     onFlow: bumpFlow,
@@ -688,8 +705,9 @@ const thresholdArch = createThresholdArch(T, meridianWorldGroup, {
 })
 
 // Tier-2 Visual Region Commission: The Porcelain Expanse (isolated in porcelainWorldGroup)
-const porcelain = createPorcelainExpanse(T, porcelainWorldGroup, {
+porcelain = createPorcelainExpanse(T, porcelainWorldGroup, {
     isMobile,
+    physics,
     audio,
     haptics: prefs,
     onSparks: spawnSparks,
@@ -719,8 +737,9 @@ const inkThresholdArch = createInkThresholdArch(T, meridianWorldGroup, {
 })
 
 // Second Tier-2 Visual Region Commission: The Ink Sea (isolated in inkWorldGroup)
-const inkSea = createInkSea(T, inkWorldGroup, {
+inkSea = createInkSea(T, inkWorldGroup, {
     isMobile,
+    physics,
     audio,
     haptics: prefs,
     onSparks: spawnSparks,
@@ -811,15 +830,54 @@ const dummy = new T.Object3D()
 for (let i = 0; i < SHARD_COUNT; i++) {
     const a = random() * Math.PI * 2
     const r = 240 + random() * 950
+    const pos = new T.Vector3(Math.cos(a) * r, (random() - 0.5) * 320, -240 + Math.sin(a) * r)
+    const rot = new T.Euler(random() * 3, random() * 3, random() * 3)
+    const scale = new T.Vector3(2.4 + random() * 5, 4.5 + random() * 9, 2.4 + random() * 5)
     shards.push({
         id: `shard-${i}`,
-        pos: new T.Vector3(Math.cos(a) * r, (random() - 0.5) * 320, -240 + Math.sin(a) * r),
-        rot: new T.Euler(random() * 3, random() * 3, random() * 3),
+        idx: i,
+        pos,
+        home: pos.clone(),
+        rot,
+        quat: new T.Quaternion().setFromEuler(rot),
         spin: new T.Vector3((random() - 0.5) * 0.25, (random() - 0.5) * 0.25, (random() - 0.5) * 0.25),
-        scale: new T.Vector3(2.4 + random() * 5, 4.5 + random() * 9, 2.4 + random() * 5)
+        scale,
+        radius: ((scale.x + scale.y + scale.z) / 3) * 0.85,
+        rb: null,
+        disturbed: false,
+        captured: false,
+        swallowCount: 0
     })
 }
 meridianWorldGroup.add(shardMesh)
+
+function impulseAsteroid(s, dirVec, power) {
+    if (!s || !s.rb || !physics.isRapier()) return false
+    s.disturbed = true
+    s.rb.wakeUp()
+    const m = s.rb.mass()
+    s.rb.applyImpulse({ x: dirVec.x * power * m, y: dirVec.y * power * m, z: dirVec.z * power * m }, true)
+    s.rb.applyTorqueImpulse({
+        x: (Math.random() - 0.5) * m * 8,
+        y: (Math.random() - 0.5) * m * 8,
+        z: (Math.random() - 0.5) * m * 8
+    }, true)
+    return true
+}
+
+applyExplosionToAsteroids = (origin, radius, impulse) => {
+    if (!physics.isRapier()) return
+    for (let i = 0; i < SHARD_COUNT; i++) {
+        const s = shards[i]
+        if (!s.rb) continue
+        const dist = s.pos.distanceTo(origin)
+        if (dist < radius * 3.8 && dist > 0.1) {
+            const pwr = (1 - dist / (radius * 3.8)) * impulse * 0.85
+            tmpPhysPt.copy(s.pos).sub(origin).divideScalar(dist)
+            impulseAsteroid(s, tmpPhysPt, pwr)
+        }
+    }
+}
 
 const staticNearMiss = [
     ...shards.map(s => ({ id: s.id, label: 'MONOLITH SHARD', pos: s.pos, innerR: Math.max(s.scale.x, s.scale.y) + 1.5, outerR: Math.max(s.scale.x, s.scale.y) + 14 })),
@@ -854,6 +912,19 @@ const pilot = new T.Group()
 pilot.position.set(0, 6, 26)
 pilot.add(craft)
 scene.add(pilot)
+
+physics.setSystems({
+    monolith,
+    arena,
+    shards,
+    SINGULARITY_POS,
+    porcelain,
+    inkSea,
+    pilot,
+    audio,
+    haptics: prefs,
+    onSparks: (pt, col, count, minS, maxS, life) => spawnSparks(tmpPhysPt.set(pt.x, pt.y, pt.z), col, count, minS, maxS, life)
+})
 
 const contrails = createContrails(T, scene, { maxPts: 32 })
 contrails.setAnchors(craft.userData.wingtips)
@@ -1214,6 +1285,8 @@ function applyRegionSwap(nextRegion) {
 
     chaseCam.initialized = false
     contrails.reset(pilot)
+    physics.setActiveRegion(activeRegion)
+    physics.syncShipImmediate(activeRegion, pilot.position, pilot.quaternion)
     portalCooldownUntil = performance.now() + 4200
     sharedSky.setSector(activeRegion)
     updateDailyHud()
@@ -2246,6 +2319,20 @@ function appendControlsSettings(container, refreshFn) {
     container.append(box)
 }
 
+function appendPhysicsStatus(container) {
+    const t = physics.getTelemetry()
+    const line = document.createElement('div')
+    line.className = 'row'
+    line.style.cursor = 'default'
+    line.style.pointerEvents = 'none'
+    line.style.opacity = '0.82'
+    const label = t.backend === 'rapier'
+        ? `RAPIER WASM · ${t.stepAvgMs.toFixed(2)} MS`
+        : 'FALLBACK JS'
+    line.innerHTML = `<small>TACTILE SIMULATION · HYBRID KINEMATIC SHIP / DYNAMIC WORLD</small><span class="row-title">Physics Engine</span><span class="row-badge" id="physicsStatusBadge">PHYSICS: ${label}</span>`
+    container.append(line)
+}
+
 function openSectorModal() {
     release()
     const pb = achievements.getFlowBest()
@@ -2258,6 +2345,7 @@ function openSectorModal() {
         $('panelEyebrow').textContent = `TIER-2 REGION · RESONANCE ARCHES ${pSt.awakenedCount}/${pSt.totalArches}`
         $('panelTitle').textContent = 'The Porcelain Expanse'
         appendControlsSettings(body, openSectorModal)
+        appendPhysicsStatus(body)
 
         const archRow = document.createElement('button'); archRow.type = 'button'; archRow.className = 'row'
         archRow.innerHTML = `<small>DISCOVERIES · ROUTES · MELODIES · SIGNALS · POSTCARDS (KEY J)</small><span class="row-title">Personal Exploration Archive</span><span class="row-badge">${archSum.discoveries}/${archSum.totalDiscoveries}</span>`
@@ -2302,6 +2390,7 @@ function openSectorModal() {
         $('panelEyebrow').textContent = `TIER-2 SUMI-E REGION · CALLIGRAPHIC SEALS ${iSt.awakenedCount}/${iSt.totalSeals}`
         $('panelTitle').textContent = 'The Ink Sea'
         appendControlsSettings(body, openSectorModal)
+        appendPhysicsStatus(body)
 
         const archRow = document.createElement('button'); archRow.type = 'button'; archRow.className = 'row'
         archRow.innerHTML = `<small>DISCOVERIES · PASSPORT SHEET · POSTCARDS (KEY J)</small><span class="row-title">Personal Exploration Archive</span><span class="row-badge">${archSum.discoveries}/${archSum.totalDiscoveries}</span>`
@@ -2346,6 +2435,7 @@ function openSectorModal() {
     $('panelEyebrow').textContent = `MERIDIAN FRONTIER · FLOW PB x${pb.mult}${overdriveActive ? ' · OVERDRIVE ACTIVE' : ''}`
     $('panelTitle').textContent = `Sector Map · Score ${combatScore.toLocaleString()}`
     appendControlsSettings(body, openSectorModal)
+    appendPhysicsStatus(body)
 
     const archRow = document.createElement('button'); archRow.type = 'button'; archRow.className = 'row'
     archRow.innerHTML = `<small>DISCOVERIES · ROUTES · MELODIES · SIGNALS · POSTCARDS (KEY J)</small><span class="row-title">Personal Exploration Archive</span><span class="row-badge">${archSum.discoveries}/${archSum.totalDiscoveries}</span>`
@@ -2725,15 +2815,26 @@ function frame(ms) {
     const liveSpeed = Math.max(flight.speed, kinematics.velocity.length())
     if (!photoMode && liveSpeed > sessionPeakSpeed) sessionPeakSpeed = liveSpeed
 
+    // Step active region's Rapier World on fixed 1/60s accumulator (inactive regions cost 0ms CPU)
+    physics.step(dt, activeRegion, {
+        pilotPos: pilot.position,
+        pilotQuat: pilot.quaternion,
+        pilotVel: kinematics.velocity,
+        pilotRight: kinematics.right,
+        paused: simPaused,
+        nowMs: ms
+    })
+
     if (isMeridian) {
         // Showpiece Landmarks 1-8 Updates (Meridian Frontier)
-        monolith.update(dt, time, pilot, liveSpeed, kinematics.right)
+        monolith.update(dt, time, pilot, liveSpeed, kinematics.right, kinematics.velocity)
         harp.update(dt, pilot.position, kinematics.right, ms)
         prism.update(dt, time, pilot.position)
         forge.update(dt, rawDt, time, camera)
         arena.update(dt, time, pilot.position, kinematics.forward, liveSpeed, {
             driftActive: flight.driftActive,
-            paused: simPaused
+            paused: simPaused,
+            pilotVel: kinematics.velocity
         })
         thresholdArch.update(dt, time)
         inkThresholdArch.update(dt, time)
@@ -2751,6 +2852,17 @@ function frame(ms) {
             if (!hit) for (const L of monolith.letters) if (L.group.position.distanceTo(b.mesh.position) < 5.8) {
                 monolith.fractureLetter(L, tmpDesired.copy(b.vel).normalize(), 38, false)
                 hit = true; break
+            }
+            if (!hit && physics.isRapier()) {
+                for (let j = 0; j < SHARD_COUNT; j++) {
+                    const s = shards[j]
+                    if (s.rb && s.pos.distanceTo(b.mesh.position) < s.radius + 2.2) {
+                        impulseAsteroid(s, tmpDesired.copy(b.vel).normalize(), 42)
+                        spawnSparks(b.mesh.position, 0xd8c6a6, 12, 12, 42, 0.35)
+                        audio.asteroidThud?.(0.65, 0)
+                        hit = true; break
+                    }
+                }
             }
             if (hit) { b.active = false; b.mesh.visible = false }
         }
@@ -2780,6 +2892,15 @@ function frame(ms) {
                 achievements.unlock('missile_hit')
                 spawnExplosion(m.mesh.position.clone(), { color: 0xffb35c, radius: 22, count: 32, impulse: 68, intensity: 1.2 })
                 exploded = true; break
+            }
+            if (!exploded && physics.isRapier()) {
+                for (let j = 0; j < SHARD_COUNT; j++) {
+                    const s = shards[j]
+                    if (s.rb && s.pos.distanceTo(m.mesh.position) < s.radius + 3.2) {
+                        spawnExplosion(m.mesh.position.clone(), { color: 0xffb35c, radius: 22, count: 28, impulse: 64, intensity: 1.1 })
+                        exploded = true; break
+                    }
+                }
             }
             if (exploded) {
                 if (m.age > 3.6) spawnExplosion(m.mesh.position.clone(), { color: 0xffb35c, radius: 14, count: 16, impulse: 28, intensity: 0.7 })
@@ -2811,14 +2932,33 @@ function frame(ms) {
             }
         }
 
-        // Distant Planet, Sparse Shards & Warp Streaks
+        // Distant Planet, Sparse Obsidian Asteroids (Rapier billiard chains + Singularity capture) & Warp Streaks
         distantGiant.rotation.y += dt * 0.004
         motes.rotation.y += dt * 0.002
 
+        const useRapierMeridian = physics.isRapier()
         for (let i = 0; i < SHARD_COUNT; i++) {
             const s = shards[i]
-            s.rot.x += s.spin.x * dt; s.rot.y += s.spin.y * dt
-            dummy.position.copy(s.pos); dummy.rotation.copy(s.rot); dummy.scale.copy(s.scale); dummy.updateMatrix()
+            if (useRapierMeridian && s.rb) {
+                if (s.disturbed || !s.rb.isSleeping()) {
+                    const tr = s.rb.translation()
+                    const qr = s.rb.rotation()
+                    s.pos.set(tr.x, tr.y, tr.z)
+                    s.quat.set(qr.x, qr.y, qr.z, qr.w)
+                    dummy.position.copy(s.pos)
+                    dummy.quaternion.copy(s.quat)
+                } else {
+                    s.rot.x += s.spin.x * dt; s.rot.y += s.spin.y * dt
+                    dummy.position.copy(s.pos)
+                    dummy.rotation.copy(s.rot)
+                }
+            } else {
+                s.rot.x += s.spin.x * dt; s.rot.y += s.spin.y * dt
+                dummy.position.copy(s.pos)
+                dummy.rotation.copy(s.rot)
+            }
+            dummy.scale.copy(s.scale)
+            dummy.updateMatrix()
             shardMesh.setMatrixAt(i, dummy.matrix)
         }
         shardMesh.instanceMatrix.needsUpdate = true
@@ -2980,6 +3120,8 @@ function frame(ms) {
     renderer.render(scene, camera)
     // Tier 1 Flight Postcard synchronous same-tick capture (must run immediately after renderer.render)
     capture.onPostRender()
+    // Lazy-load Rapier WASM chunk asynchronously strictly after frame 1 renders
+    if (!physics.bootScheduled) physics.scheduleBoot()
     requestAnimationFrame(frame)
 }
 
@@ -2996,13 +3138,35 @@ if (new URLSearchParams(location.search).get('debug') === '1') {
             kinematics.velocity.copy(kinematics.forward).multiplyScalar(speed)
             chaseCam.initialized = false
             contrails.reset(pilot)
+            physics.syncShipImmediate(activeRegion, pilot.position, pilot.quaternion)
         },
         shatterMonolith() {
             monolith.letters.forEach((L, i) => {
                 monolith.fractureLetter(L, new T.Vector3((i - 2) * 0.45, (i % 2 ? 0.5 : -0.35), -1).normalize(), 46, true)
             })
         },
+        ramLetter(idx = 0, vx = 1, vy = 0, vz = 0, power = 55) {
+            const L = monolith.letters[idx]
+            if (!L) return false
+            monolith.fractureLetter(L, new T.Vector3(vx, vy, vz), power, true)
+            return true
+        },
+        getLetterState: idx => monolith.getLetterState(idx),
         reassembleMonolith: () => monolith.startReassembly({ auto: false }),
+        getPendulumState: idx => porcelain.getPendulumState(idx),
+        getInkDropState: idx => inkSea.getInkDropState(idx),
+        getAsteroidState: idx => physics.debug?.getAsteroidState(idx) || null,
+        placeAsteroidForBilliard: (a = 0, b = 1) => Boolean(physics.debug?.placeAsteroidForBilliard(a, b)),
+        placeAsteroidNearSingularity: (idx = 2) => Boolean(physics.debug?.placeAsteroidNearSingularity(idx)),
+        getCoreState: idx => arena.getCoreState(idx),
+        batCoreTowardDrone(coreIdx = 0, droneIdx = 0) {
+            const c = arena.cores[coreIdx]
+            const d = arena.drones.find((dr, i) => dr.alive && i >= droneIdx) || arena.drones.find(dr => dr.alive)
+            if (!c || !d || !c.alive || !c.rb) return false
+            // Lead target slightly along its current motion and bat core cleanly into it
+            const dir = d.pos.clone().sub(c.pos).normalize().multiplyScalar(145)
+            return arena.batCore(c, dir, time, { announce: false })
+        },
         pluckHarp: idx => harp.pluckString(harp.strings[idx], { pilotPos: pilot.position, rightVec: kinematics.right }),
         replayMelody: () => toggleMelodyReplay(),
         getMelodyShareUrl: () => melody.getShareUrl(),
@@ -3079,47 +3243,54 @@ if (new URLSearchParams(location.search).get('debug') === '1') {
         setCinemaMode: (on, opts) => capture.setCinemaMode(on, opts),
         openCaptureModal: () => openCaptureModal(),
         getDrawCalls: () => renderer.info?.render?.drawCalls ?? renderer.info?.render?.calls ?? 0,
-        getState: () => ({
-            region: activeRegion,
-            speed: chaseCam.isPhotoMode() ? 0 : Math.round(Math.max(kinematics.speed, kinematics.velocity.length())),
-            pos: pilot.position.toArray().map(v => +v.toFixed(1)),
-            cameraMode: chaseCam.mode,
-            cameraShake: +chaseCam.shake.toFixed(3),
-            cameraFov: +camera.fov.toFixed(2),
-            reducedMotion: prefs.reducedMotion,
-            hullId: achievements.currentHull().id,
-            trimId: achievements.currentSkin().id,
-            porcelainTrimUnlocked: achievements.hasSpecial('porcelain_awaken'),
-            inkTrimUnlocked: achievements.hasSpecial('ink_awaken'),
-            smashed: monolith.getSmashedCount(),
-            reassembling: monolith.isReassembling(),
-            melody: melody.getStatus(),
-            overdrive: prism.isOverdrive(),
-            overdriveRem: +prism.getOverdriveRemaining().toFixed(1),
-            overdriveU: +overdriveU.value.toFixed(2),
-            flowLevel,
-            combatScore,
-            sensitivity: prefs.sensitivityId,
-            capture: capture.getStatus(),
-            daily: dailyRoute.getStatus(),
-            ghost: {
-                active: ghostRacer.active,
-                elapsed: +ghostRacer.elapsed.toFixed(2),
-                pos: ghostRacer.group ? ghostRacer.group.position.toArray().map(v => +v.toFixed(1)) : null,
-                finishSec: ghostRacer.ghost ? ghostRacer.ghost.finishSec : null,
-                trimId: ghostRacer.ghost ? ghostRacer.ghost.trimId : null,
-                hullId: ghostRacer.ghost ? ghostRacer.ghost.hullId : null,
-                lastCodeLen: ghostRecorder.lastCode ? ghostRecorder.lastCode.length : 0,
-                lastShareUrl: lastSharedGhostUrl
-            },
-            arrival: activeArrival ? { kind: activeArrival.kind, text: activeArrival.text, actionLabel: activeArrival.actionLabel } : null,
-            forge: forge.getState(),
-            arena: arena.getState(),
-            porcelain: porcelain.getState(),
-            ink: inkSea.getState(),
-            archive: archive.getSummary(),
-            presence: sharedSky.getStatus()
-        })
+        getState: () => {
+            const physTel = physics.getTelemetry()
+            return {
+                region: activeRegion,
+                physicsBackend: physTel.backend,
+                physicsStepMs: physTel.stepAvgMs,
+                physicsBodies: physTel.bodies,
+                physicsMaxBodies: physTel.maxDynamicBodies,
+                speed: chaseCam.isPhotoMode() ? 0 : Math.round(Math.max(kinematics.speed, kinematics.velocity.length())),
+                pos: pilot.position.toArray().map(v => +v.toFixed(1)),
+                cameraMode: chaseCam.mode,
+                cameraShake: +chaseCam.shake.toFixed(3),
+                cameraFov: +camera.fov.toFixed(2),
+                reducedMotion: prefs.reducedMotion,
+                hullId: achievements.currentHull().id,
+                trimId: achievements.currentSkin().id,
+                porcelainTrimUnlocked: achievements.hasSpecial('porcelain_awaken'),
+                inkTrimUnlocked: achievements.hasSpecial('ink_awaken'),
+                smashed: monolith.getSmashedCount(),
+                reassembling: monolith.isReassembling(),
+                melody: melody.getStatus(),
+                overdrive: prism.isOverdrive(),
+                overdriveRem: +prism.getOverdriveRemaining().toFixed(1),
+                overdriveU: +overdriveU.value.toFixed(2),
+                flowLevel,
+                combatScore,
+                sensitivity: prefs.sensitivityId,
+                capture: capture.getStatus(),
+                daily: dailyRoute.getStatus(),
+                ghost: {
+                    active: ghostRacer.active,
+                    elapsed: +ghostRacer.elapsed.toFixed(2),
+                    pos: ghostRacer.group ? ghostRacer.group.position.toArray().map(v => +v.toFixed(1)) : null,
+                    finishSec: ghostRacer.ghost ? ghostRacer.ghost.finishSec : null,
+                    trimId: ghostRacer.ghost ? ghostRacer.ghost.trimId : null,
+                    hullId: ghostRacer.ghost ? ghostRacer.ghost.hullId : null,
+                    lastCodeLen: ghostRecorder.lastCode ? ghostRecorder.lastCode.length : 0,
+                    lastShareUrl: lastSharedGhostUrl
+                },
+                arrival: activeArrival ? { kind: activeArrival.kind, text: activeArrival.text, actionLabel: activeArrival.actionLabel } : null,
+                forge: forge.getState(),
+                arena: arena.getState(),
+                porcelain: porcelain.getState(),
+                ink: inkSea.getState(),
+                archive: archive.getSummary(),
+                presence: sharedSky.getStatus()
+            }
+        }
     }
 }
 

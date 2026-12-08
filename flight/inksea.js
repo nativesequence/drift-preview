@@ -179,6 +179,7 @@ export function createInkThresholdArch(T, parent, { pos, lookAt, brassMat }) {
 // ===========================================================================
 export function createInkSea(T, parent, {
     isMobile = false,
+    physics = null,
     audio,
     haptics,
     onSparks,
@@ -537,23 +538,36 @@ export function createInkSea(T, parent, {
     const dropGeo = mergeGeometries(T, dropParts)
 
     const DROP_DEFS = [
-        { pos: new T.Vector3(-56, 38, -180), sc: 1.0, phase: 0.2, freq: 0.65 },
-        { pos: new T.Vector3(64, 44, -205), sc: 1.15, phase: 1.7, freq: 0.58 },
-        { pos: new T.Vector3(170, 52, -390), sc: 1.35, phase: 2.8, freq: 0.52 },
-        { pos: new T.Vector3(-155, 56, -460), sc: 1.25, phase: 3.9, freq: 0.61 },
-        { pos: new T.Vector3(285, 64, -560), sc: 1.5, phase: 0.9, freq: 0.48 },
-        { pos: new T.Vector3(-245, 68, -685), sc: 1.45, phase: 4.5, freq: 0.55 },
-        { pos: new T.Vector3(24, 78, -620), sc: 1.65, phase: 2.1, freq: 0.46 },
-        { pos: new T.Vector3(-290, 48, -260), sc: 1.3, phase: 5.1, freq: 0.57 },
-        { pos: new T.Vector3(305, 50, -250), sc: 1.25, phase: 1.3, freq: 0.54 },
-        { pos: new T.Vector3(-68, 46, 56), sc: 1.05, phase: 3.3, freq: 0.64 },
-        { pos: new T.Vector3(74, 44, 62), sc: 1.0, phase: 4.8, freq: 0.62 }
-    ]
+        { idx: 0, pos: new T.Vector3(-56, 38, -180), sc: 1.0, phase: 0.2, freq: 0.65 },
+        { idx: 1, pos: new T.Vector3(64, 44, -205), sc: 1.15, phase: 1.7, freq: 0.58 },
+        { idx: 2, pos: new T.Vector3(170, 52, -390), sc: 1.35, phase: 2.8, freq: 0.52 },
+        { idx: 3, pos: new T.Vector3(-155, 56, -460), sc: 1.25, phase: 3.9, freq: 0.61 },
+        { idx: 4, pos: new T.Vector3(285, 64, -560), sc: 1.5, phase: 0.9, freq: 0.48 },
+        { idx: 5, pos: new T.Vector3(-245, 68, -685), sc: 1.45, phase: 4.5, freq: 0.55 },
+        { idx: 6, pos: new T.Vector3(24, 78, -620), sc: 1.65, phase: 2.1, freq: 0.46 },
+        { idx: 7, pos: new T.Vector3(-290, 48, -260), sc: 1.3, phase: 5.1, freq: 0.57 },
+        { idx: 8, pos: new T.Vector3(305, 50, -250), sc: 1.25, phase: 1.3, freq: 0.54 },
+        { idx: 9, pos: new T.Vector3(-68, 46, 56), sc: 1.05, phase: 3.3, freq: 0.64 },
+        { idx: 10, pos: new T.Vector3(74, 44, 62), sc: 1.0, phase: 4.8, freq: 0.62 }
+    ].map(d => ({
+        ...d,
+        livePos: d.pos.clone(),
+        tiltRad: 0,
+        bobOffset: 0,
+        wakeCooldown: 0,
+        rb: null
+    }))
     const dropBodyMesh = new T.InstancedMesh(dropGeo, inkStoneMat, DROP_DEFS.length)
     const dropRingGeo = new T.TorusGeometry(10.2, 0.32, 8, 36)
     dropRingGeo.rotateX(Math.PI / 2)
     const dropRingMesh = new T.InstancedMesh(dropRingGeo, chalkTrimMat, DROP_DEFS.length)
     parent.add(dropBodyMesh, dropRingMesh)
+
+    const worldUp = new T.Vector3(0, 1, 0)
+    const tmpDropUp = new T.Vector3()
+    const tmpDropQuat = new T.Quaternion()
+    const tmpDropSpin = new T.Quaternion()
+    let inkSimTime = 0
 
     // -----------------------------------------------------------------------
     // 6. The Three Calligraphic Seals (Signature Discovery, 3 InstancedMesh draws)
@@ -890,19 +904,50 @@ export function createInkSea(T, parent, {
         }
         if (sprayDirty) sprayMesh.instanceMatrix.needsUpdate = true
 
-        // Bob floating Ink-Drop Monoliths and counter-spin silver equatorial rings
+        inkSimTime = time
+        // Buoyant wake-tilting floating Ink-Drop Monoliths (Rapier when active, sine bob fallback)
+        const useRapier = Boolean(physics && physics.isRapier())
         for (let i = 0; i < DROP_DEFS.length; i++) {
             const d = DROP_DEFS[i]
-            const bob = Math.sin(time * d.freq + d.phase) * 3.4
-            dummy.position.set(d.pos.x, d.pos.y + bob, d.pos.z)
-            dummy.rotation.set(0, time * 0.14 * (i % 2 ? 1 : -1), 0)
-            dummy.scale.setScalar(d.sc)
-            dummy.updateMatrix()
-            dropBodyMesh.setMatrixAt(i, dummy.matrix)
+            if (d.wakeCooldown > 0) d.wakeCooldown = Math.max(0, d.wakeCooldown - dt)
 
-            dummy.rotation.set(Math.sin(time * 0.4 + d.phase) * 0.22, time * 0.32, Math.cos(time * 0.35 + d.phase) * 0.18)
-            dummy.updateMatrix()
-            dropRingMesh.setMatrixAt(i, dummy.matrix)
+            if (useRapier && d.rb) {
+                const tr = d.rb.translation()
+                const qr = d.rb.rotation()
+                d.livePos.set(tr.x, tr.y, tr.z)
+                d.bobOffset = tr.y - d.pos.y
+                tmpDropQuat.set(qr.x, qr.y, qr.z, qr.w)
+                tmpDropUp.copy(worldUp).applyQuaternion(tmpDropQuat)
+                d.tiltRad = Math.acos(T.MathUtils.clamp(tmpDropUp.y, -1, 1))
+
+                tmpDropSpin.setFromAxisAngle(worldUp, time * 0.14 * (i % 2 ? 1 : -1))
+                dummy.position.copy(d.livePos)
+                dummy.quaternion.copy(tmpDropQuat).multiply(tmpDropSpin)
+                dummy.scale.setScalar(d.sc)
+                dummy.updateMatrix()
+                dropBodyMesh.setMatrixAt(i, dummy.matrix)
+
+                dummy.quaternion.copy(tmpDropQuat)
+                dummy.rotation.x += Math.sin(time * 0.4 + d.phase) * 0.22
+                dummy.rotation.y += time * 0.32
+                dummy.rotation.z += Math.cos(time * 0.35 + d.phase) * 0.18
+                dummy.updateMatrix()
+                dropRingMesh.setMatrixAt(i, dummy.matrix)
+            } else {
+                const bob = Math.sin(time * d.freq + d.phase) * 3.4
+                d.livePos.set(d.pos.x, d.pos.y + bob, d.pos.z)
+                d.bobOffset = bob
+                d.tiltRad = 0
+                dummy.position.copy(d.livePos)
+                dummy.rotation.set(0, time * 0.14 * (i % 2 ? 1 : -1), 0)
+                dummy.scale.setScalar(d.sc)
+                dummy.updateMatrix()
+                dropBodyMesh.setMatrixAt(i, dummy.matrix)
+
+                dummy.rotation.set(Math.sin(time * 0.4 + d.phase) * 0.22, time * 0.32, Math.cos(time * 0.35 + d.phase) * 0.18)
+                dummy.updateMatrix()
+                dropRingMesh.setMatrixAt(i, dummy.matrix)
+            }
         }
         dropBodyMesh.instanceMatrix.needsUpdate = true
         dropRingMesh.instanceMatrix.needsUpdate = true
@@ -944,6 +989,19 @@ export function createInkSea(T, parent, {
         }
     }
 
+    function getInkDropState(idx = 0) {
+        const d = DROP_DEFS[idx]
+        if (!d) return null
+        return {
+            idx: d.idx,
+            pos: d.livePos.toArray().map(v => +v.toFixed(2)),
+            bobOffset: +d.bobOffset.toFixed(3),
+            tiltRad: +d.tiltRad.toFixed(4),
+            tiltDeg: +(d.tiltRad * 180 / Math.PI).toFixed(2),
+            hasRapierBody: Boolean(d.rb)
+        }
+    }
+
     function getWaypoints() {
         return [
             ...SEAL_DEFS.map(s => ({
@@ -970,18 +1028,22 @@ export function createInkSea(T, parent, {
     return {
         uInkAwaken,
         SEAL_DEFS,
+        DROP_DEFS,
         RETURN_POS,
         SPAWN_POS: new T.Vector3(0, 15, -40),
+        getSimTime: () => inkSimTime,
         awakenSeal,
         clearSpray,
         update,
+        getInkDropState,
         getWaypoints,
         getState: () => ({
             awakenedCount: SEAL_DEFS.filter(s => s.awakened).length,
             totalSeals: SEAL_DEFS.length,
             fullyAwakened,
             awakenValue: +awakenCurrent.toFixed(2),
-            skimCharge: +skimCharge.toFixed(2)
+            skimCharge: +skimCharge.toFixed(2),
+            maxDropTiltDeg: +Math.max(...DROP_DEFS.map(d => d.tiltRad * 180 / Math.PI)).toFixed(2)
         })
     }
 }

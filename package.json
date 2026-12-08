@@ -3,13 +3,14 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Things Unimagined \u00b7 Orbital Atlas and DRIFT MONOLITH (Exhibition 002): WebGPU/TSL space flight & Meridian Frontier",
+  "description": "Things Unimagined · Orbital Atlas and DRIFT MONOLITH (Exhibition 002): WebGPU/TSL space flight & Meridian Frontier",
   "scripts": {
     "build": "node scripts/build.mjs",
     "build:museum": "node scripts/build.mjs --museum ../things-unimagined/public",
     "dev": "node server/relay.mjs"
   },
   "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
     "three": "0.187.0"
   },
   "devDependencies": {

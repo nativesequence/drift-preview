@@ -84,6 +84,7 @@ export function createMonolithSystem(T, scene, {
     isMobile,
     DRIFT_POS,
     overdriveU,
+    physics = null,
     audio,
     haptics,
     onFlow,
@@ -110,6 +111,7 @@ export function createMonolithSystem(T, scene, {
         roughness: 0.2
     })
 
+    const LETTER_SCALE = 1.65
     const letters = []
     ;['D', 'R', 'I', 'F', 'T'].forEach((ch, idx) => {
         const ceramicParts = []
@@ -154,7 +156,7 @@ export function createMonolithSystem(T, scene, {
         const coreMesh = new T.Mesh(mergeGeometries(T, coreParts), coreMat)
         group.add(porcelainMesh, brassMesh, coreMesh)
 
-        group.scale.setScalar(1.65)
+        group.scale.setScalar(LETTER_SCALE)
         const home = new T.Vector3((idx - 2) * 9.0, DRIFT_POS.y, DRIFT_POS.z)
         group.position.copy(home)
         scene.add(group)
@@ -171,13 +173,19 @@ export function createMonolithSystem(T, scene, {
             startQuat: new T.Quaternion(),
             uFracture,
             fracture: 0,
-            smashed: false
+            smashed: false,
+            ramCooldown: 0,
+            dominoCooldown: 0,
+            rb: null
         })
     })
 
     // Instanced ceramic + champagne-brass architectural debris shards (2 draw calls total)
     const MAX_CERAMIC = isMobile ? 64 : 112
     const MAX_BRASS = isMobile ? 36 : 64
+    // Pooled Rapier shard rigid bodies (strictly bounded within mobile <= 64 / desktop <= 110 total world cap)
+    const PHYS_CERAMIC = isMobile ? 11 : 34
+    const PHYS_BRASS = isMobile ? 6 : 18
     const ceramicGeo = new T.BoxGeometry(1.15, 0.72, 0.36)
     const brassGeo = new T.BoxGeometry(1.55, 0.24, 0.24)
     const ceramicMesh = new T.InstancedMesh(ceramicGeo, porcelainMat, MAX_CERAMIC)
@@ -189,31 +197,35 @@ export function createMonolithSystem(T, scene, {
     zeroDummy.scale.set(0, 0, 0)
     zeroDummy.updateMatrix()
 
-    const makeShardPool = (mesh, count) => {
+    const makeShardPool = (mesh, count, isBrass) => {
         const slots = []
         for (let i = 0; i < count; i++) {
             mesh.setMatrixAt(i, zeroDummy.matrix)
             slots.push({
                 active: false,
+                isBrass,
+                slotIdx: i,
                 letterIdx: 0,
                 pos: new T.Vector3(),
                 vel: new T.Vector3(),
                 rot: new T.Euler(),
+                quat: new T.Quaternion(),
                 angVel: new T.Vector3(),
                 scale: new T.Vector3(1, 1, 1),
                 startPos: new T.Vector3(),
                 homeOffset: new T.Vector3(),
                 phase: 0,
-                age: 0
+                age: 0,
+                rb: null
             })
         }
         mesh.instanceMatrix.needsUpdate = true
         scene.add(mesh)
-        return { mesh, slots, cursor: 0 }
+        return { mesh, slots, cursor: 0, isBrass }
     }
 
-    const ceramicPool = makeShardPool(ceramicMesh, MAX_CERAMIC)
-    const brassPool = makeShardPool(brassMesh, MAX_BRASS)
+    const ceramicPool = makeShardPool(ceramicMesh, MAX_CERAMIC, false)
+    const brassPool = makeShardPool(brassMesh, MAX_BRASS, true)
 
     // Glowing Gravitational Reassembly Resonance Arcs (1 InstancedMesh draw call)
     const ARC_COUNT = 30
@@ -245,48 +257,109 @@ export function createMonolithSystem(T, scene, {
     let scatterAge = 0
     let passageCooldown = 0
     let lastAutoHint = 0
+    let rapierRef = null
 
-    function spawnDebrisFromPool(pool, letter, impactDir, count, speedScale) {
+    function parkShardBody(s) {
+        if (!s.rb) return
+        s.rb.setEnabled(false)
+        s.rb.setLinvel({ x: 0, y: 0, z: 0 }, false)
+        s.rb.setAngvel({ x: 0, y: 0, z: 0 }, false)
+        s.rb.setTranslation({ x: 0, y: -9000 - (s.isBrass ? 500 : 0) - s.slotIdx * 4, z: 0 }, false)
+    }
+
+    function spawnDebrisFromPool(pool, letter, impactDir, count, speedScale, originOverride = null) {
+        const useRapier = Boolean(physics && physics.isRapier() && rapierRef)
+        const physCap = pool.isBrass ? PHYS_BRASS : PHYS_CERAMIC
         for (let i = 0; i < count; i++) {
-            const s = pool.slots[pool.cursor]
-            pool.cursor = (pool.cursor + 1) % pool.slots.length
+            // Favor physical Rapier slots first when active so ricochets are vivid and immediate
+            const poolLen = useRapier ? Math.min(pool.slots.length, Math.max(physCap, count)) : pool.slots.length
+            const s = pool.slots[pool.cursor % poolLen]
+            pool.cursor = (pool.cursor + 1) % poolLen
             s.active = true
             s.letterIdx = letter.idx
             s.age = 0
             s.phase = Math.random() * Math.PI * 2
             s.homeOffset.set((Math.random() - 0.5) * 4.4, (Math.random() - 0.5) * 6.2, (Math.random() - 0.5) * 2.0)
-            s.pos.copy(letter.group.position).add(s.homeOffset)
+            if (originOverride) {
+                const zSign = (i % 2 === 0 ? 1 : -1)
+                s.pos.set(
+                    originOverride.x + (Math.random() - 0.5) * 2.2,
+                    originOverride.y + (Math.random() - 0.5) * 3.4,
+                    originOverride.z + zSign * (2.6 + Math.random() * 2.2)
+                )
+            } else {
+                // Spawn around ±Z front/back faces so shards ricochet freely without blocking letter domino trajectory
+                const zSign = (i % 2 === 0 ? 1 : -1)
+                s.pos.set(
+                    letter.group.position.x + (Math.random() - 0.5) * 3.6,
+                    letter.group.position.y + (Math.random() - 0.5) * 6.2,
+                    letter.group.position.z + zSign * (3.2 + Math.random() * 2.4)
+                )
+            }
             s.vel.set(
-                (Math.random() - 0.5) * 28 + impactDir.x * speedScale * (0.55 + Math.random() * 0.7),
-                (Math.random() - 0.5) * 28 + impactDir.y * speedScale * (0.55 + Math.random() * 0.7),
-                (Math.random() - 0.5) * 28 + impactDir.z * speedScale * (0.55 + Math.random() * 0.7)
+                (Math.random() - 0.5) * 26 + impactDir.x * speedScale * (0.55 + Math.random() * 0.7),
+                (Math.random() - 0.5) * 26 + impactDir.y * speedScale * (0.55 + Math.random() * 0.7),
+                (Math.random() - 0.5) * 26 + impactDir.z * speedScale * (0.55 + Math.random() * 0.7)
             )
             s.rot.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI)
+            s.quat.setFromEuler(s.rot)
             s.angVel.set((Math.random() - 0.5) * 5.2, (Math.random() - 0.5) * 5.2, (Math.random() - 0.5) * 5.2)
             const sc = 0.55 + Math.random() * 0.95
             s.scale.set(sc, sc * (0.7 + Math.random() * 0.6), sc)
+
+            if (useRapier && s.rb && !reassembling) {
+                s.rb.setBodyType(rapierRef.RigidBodyType.Dynamic, false)
+                s.rb.setEnabled(true)
+                s.rb.setTranslation({ x: s.pos.x, y: s.pos.y, z: s.pos.z }, true)
+                s.rb.setRotation({ x: s.quat.x, y: s.quat.y, z: s.quat.z, w: s.quat.w }, true)
+                s.rb.setLinvel({ x: s.vel.x, y: s.vel.y, z: s.vel.z }, true)
+                s.rb.setAngvel({ x: s.angVel.x, y: s.angVel.y, z: s.angVel.z }, true)
+            }
         }
     }
 
     function fractureLetter(letter, impactDir, power = 42, isRam = false) {
-        if (reassembling) return
+        if (reassembling || !letter) return
         tmpDir.copy(impactDir)
         if (tmpDir.lengthSq() < 1e-4) tmpDir.set(0, 0, -1)
         else tmpDir.normalize()
 
-        letter.vel.addScaledVector(tmpDir, power)
-        letter.angVel.set(
-            (Math.random() - 0.5) * 4.4,
-            (Math.random() - 0.5) * 4.4,
-            (Math.random() - 0.5) * 4.4
-        )
+        if (isRam) letter.ramCooldown = 0.45
+
+        const useRapier = Boolean(physics && physics.isRapier() && letter.rb && rapierRef)
+        if (useRapier) {
+            if (letter.rb.bodyType() !== rapierRef.RigidBodyType.Dynamic) {
+                letter.rb.setBodyType(rapierRef.RigidBodyType.Dynamic, true)
+            }
+            letter.rb.wakeUp()
+            const lv = letter.rb.linvel()
+            const nvx = lv.x + tmpDir.x * power
+            const nvy = lv.y + tmpDir.y * power
+            const nvz = lv.z + tmpDir.z * power
+            letter.rb.setLinvel({ x: nvx, y: nvy, z: nvz }, true)
+            const av = letter.rb.angvel()
+            letter.rb.setAngvel({
+                x: av.x + (Math.random() - 0.5) * 3.8,
+                y: av.y + (Math.random() - 0.5) * 3.8,
+                z: av.z + (Math.random() - 0.5) * 3.8
+            }, true)
+            letter.vel.set(nvx, nvy, nvz)
+        } else {
+            letter.vel.addScaledVector(tmpDir, power)
+            letter.angVel.set(
+                (Math.random() - 0.5) * 4.4,
+                (Math.random() - 0.5) * 4.4,
+                (Math.random() - 0.5) * 4.4
+            )
+        }
+
         letter.fracture = 1.0
         const newlySmashed = !letter.smashed
         letter.smashed = true
         scatterAge = Math.max(scatterAge, 0.01)
 
-        spawnDebrisFromPool(ceramicPool, letter, tmpDir, isRam ? 14 : 9, Math.min(54, power * 0.85))
-        spawnDebrisFromPool(brassPool, letter, tmpDir, isRam ? 8 : 5, Math.min(60, power * 0.95))
+        spawnDebrisFromPool(ceramicPool, letter, tmpDir, isRam ? 12 : 8, Math.min(54, power * 0.82))
+        spawnDebrisFromPool(brassPool, letter, tmpDir, isRam ? 7 : 4, Math.min(60, power * 0.92))
         onSparks(letter.group.position, 0xffe4a8, isRam ? 22 : 14, 18, 66, 0.55)
         audio.smash()
         haptics.monolithShatter()
@@ -294,6 +367,52 @@ export function createMonolithSystem(T, scene, {
         if (newlySmashed) {
             onFlow(1, 120)
             onUnlock('smash_name')
+        }
+    }
+
+    // Invoked by DriftPhysicsBridge when two DRIFT letters physically collide (domino cascade)
+    function onDominoImpact(letterA, letterB, point, relSpeed, pan = 0, allowAudio = true) {
+        if (reassembling) return
+        const intensity = Math.min(1.15, Math.max(0.28, relSpeed / 36))
+        let anyNew = false
+        for (const L of [letterA, letterB]) {
+            if (!L) continue
+            if (!L.smashed) {
+                L.smashed = true
+                anyNew = true
+            }
+            L.fracture = Math.max(L.fracture, Math.min(1.0, 0.55 + intensity * 0.45))
+        }
+        scatterAge = Math.max(scatterAge, 0.01)
+
+        if (allowAudio) {
+            tmpA.set(point.x, point.y, point.z)
+            onSparks(tmpA, 0xffe4a8, Math.round(10 + intensity * 12), 14, 52, 0.45)
+            audio.ceramicClink?.(intensity, pan)
+            audio.brassChime?.(intensity * 0.78, pan)
+            if (relSpeed > 12 && letterB) {
+                tmpDir.copy(letterB.group.position).sub(letterA.group.position).normalize()
+                spawnDebrisFromPool(ceramicPool, letterB, tmpDir, 5, Math.min(44, relSpeed * 0.9), point)
+                spawnDebrisFromPool(brassPool, letterB, tmpDir, 3, Math.min(48, relSpeed), point)
+            }
+        }
+        if (anyNew) {
+            onFlow(1, 120)
+            onUnlock('smash_name')
+        }
+    }
+
+    // Invoked by DriftPhysicsBridge when kinematic ship hull directly strikes a letter
+    function onShipHitLetter(letter, shipVel, point, relSpeed, pan = 0, allowAudio = true) {
+        if (reassembling || !letter || letter.ramCooldown > 0) return
+        tmpDir.set(shipVel.x, shipVel.y, shipVel.z)
+        const spd = tmpDir.length()
+        if (spd < 4) {
+            tmpDir.set(letter.group.position.x - point.x, letter.group.position.y - point.y, letter.group.position.z - point.z)
+        }
+        fractureLetter(letter, tmpDir, Math.max(36, Math.min(82, Math.max(spd, relSpeed) * 0.95)), true)
+        if (allowAudio) {
+            audio.ceramicClink?.(Math.min(1.1, relSpeed / 35), pan)
         }
     }
 
@@ -321,16 +440,23 @@ export function createMonolithSystem(T, scene, {
         reassembling = true
         reassembleT = 0
         scatterAge = 0
+        const useRapier = Boolean(physics && physics.isRapier() && rapierRef)
         for (const L of letters) {
             L.startPos.copy(L.group.position)
             L.startQuat.copy(L.group.quaternion)
             L.vel.set(0, 0, 0)
             L.angVel.set(0, 0, 0)
             L.fracture = 1.0
+            if (useRapier && L.rb) {
+                L.rb.setBodyType(rapierRef.RigidBodyType.KinematicPositionBased, false)
+                L.rb.setLinvel({ x: 0, y: 0, z: 0 }, false)
+                L.rb.setAngvel({ x: 0, y: 0, z: 0 }, false)
+            }
         }
         for (const pool of [ceramicPool, brassPool]) {
             for (const s of pool.slots) {
                 if (s.active) s.startPos.copy(s.pos)
+                if (useRapier && s.rb) parkShardBody(s)
             }
         }
         audio.reassembleSwell(REASSEMBLE_DUR)
@@ -341,6 +467,7 @@ export function createMonolithSystem(T, scene, {
 
     function updateDebrisPool(pool, dt, pEase, swirlAmt) {
         let dirty = false
+        const useRapier = Boolean(physics && physics.isRapier() && !reassembling)
         for (let i = 0; i < pool.slots.length; i++) {
             const s = pool.slots[i]
             if (!s.active) continue
@@ -364,6 +491,16 @@ export function createMonolithSystem(T, scene, {
                 dummy.scale.copy(s.scale).multiplyScalar(shrink)
                 dummy.updateMatrix()
                 pool.mesh.setMatrixAt(i, dummy.matrix)
+            } else if (useRapier && s.rb && s.rb.isEnabled()) {
+                const tr = s.rb.translation()
+                const qr = s.rb.rotation()
+                s.pos.set(tr.x, tr.y, tr.z)
+                s.quat.set(qr.x, qr.y, qr.z, qr.w)
+                dummy.position.copy(s.pos)
+                dummy.quaternion.copy(s.quat)
+                dummy.scale.copy(s.scale)
+                dummy.updateMatrix()
+                pool.mesh.setMatrixAt(i, dummy.matrix)
             } else {
                 s.pos.addScaledVector(s.vel, dt)
                 s.vel.multiplyScalar(Math.exp(-0.38 * dt))
@@ -384,15 +521,21 @@ export function createMonolithSystem(T, scene, {
     function clearPool(pool) {
         for (let i = 0; i < pool.slots.length; i++) {
             pool.slots[i].active = false
+            parkShardBody(pool.slots[i])
             pool.mesh.setMatrixAt(i, zeroDummy.matrix)
         }
         pool.mesh.instanceMatrix.needsUpdate = true
     }
 
-    function update(dt, time, pilot, flightSpeed, rightVec) {
+    function update(dt, time, pilot, flightSpeed, rightVec, pilotVel = null) {
         passageCooldown = Math.max(0, passageCooldown - dt)
         let smashedCount = 0
-        for (const L of letters) if (L.smashed) smashedCount++
+        for (const L of letters) {
+            if (L.ramCooldown > 0) L.ramCooldown = Math.max(0, L.ramCooldown - dt)
+            if (L.smashed) smashedCount++
+        }
+
+        const useRapier = Boolean(physics && physics.isRapier() && rapierRef)
 
         if (reassembling) {
             reassembleT = Math.min(1, reassembleT + dt / REASSEMBLE_DUR)
@@ -408,6 +551,15 @@ export function createMonolithSystem(T, scene, {
                 L.group.position.y += Math.sin(ang) * radius * 0.75
                 L.group.quaternion.slerpQuaternions(L.startQuat, identityQuat, pEase)
                 L.uFracture.value = 0.35 + swirl * 0.95
+                if (useRapier && L.rb) {
+                    L.rb.setNextKinematicTranslation({ x: L.group.position.x, y: L.group.position.y, z: L.group.position.z })
+                    L.rb.setNextKinematicRotation({
+                        x: L.group.quaternion.x,
+                        y: L.group.quaternion.y,
+                        z: L.group.quaternion.z,
+                        w: L.group.quaternion.w
+                    })
+                }
             }
 
             updateDebrisPool(ceramicPool, dt, pEase, swirl)
@@ -474,6 +626,14 @@ export function createMonolithSystem(T, scene, {
                     L.smashed = false
                     L.fracture = 0
                     L.uFracture.value = 0
+                    if (useRapier && L.rb) {
+                        L.rb.setBodyType(rapierRef.RigidBodyType.Dynamic, false)
+                        L.rb.setTranslation({ x: L.home.x, y: L.home.y, z: L.home.z }, false)
+                        L.rb.setRotation({ x: 0, y: 0, z: 0, w: 1 }, false)
+                        L.rb.setLinvel({ x: 0, y: 0, z: 0 }, false)
+                        L.rb.setAngvel({ x: 0, y: 0, z: 0 }, false)
+                        L.rb.sleep()
+                    }
                 }
                 clearPool(ceramicPool)
                 clearPool(brassPool)
@@ -490,16 +650,37 @@ export function createMonolithSystem(T, scene, {
             else scatterAge = 0
 
             for (const L of letters) {
-                if (L.group.position.distanceTo(pilot.position) < 6.8) {
+                if (L.ramCooldown <= 0 && L.group.position.distanceTo(pilot.position) < 6.8) {
                     tmpDir.copy(L.group.position).sub(pilot.position)
-                    fractureLetter(L, tmpDir, Math.max(34, flightSpeed * 1.05), true)
+                    if (pilotVel && pilotVel.lengthSq() > 100) {
+                        // Blend flight velocity with impact vector so side-rams drive true domino chains
+                        tmpA.copy(pilotVel).normalize()
+                        tmpDir.normalize().multiplyScalar(0.35).addScaledVector(tmpA, 0.65)
+                    }
+                    fractureLetter(L, tmpDir, Math.max(36, flightSpeed * 1.05), true)
                 }
-                L.group.position.addScaledVector(L.vel, dt)
-                L.vel.multiplyScalar(Math.exp(-0.52 * dt))
-                L.group.rotation.x += L.angVel.x * dt
-                L.group.rotation.y += L.angVel.y * dt
-                L.group.rotation.z += L.angVel.z * dt
-                L.angVel.multiplyScalar(Math.exp(-0.42 * dt))
+
+                if (useRapier && L.rb) {
+                    const tr = L.rb.translation()
+                    const qr = L.rb.rotation()
+                    const lv = L.rb.linvel()
+                    const av = L.rb.angvel()
+                    L.group.position.set(tr.x, tr.y, tr.z)
+                    L.group.quaternion.set(qr.x, qr.y, qr.z, qr.w)
+                    L.vel.set(lv.x, lv.y, lv.z)
+                    L.angVel.set(av.x, av.y, av.z)
+                    if (!L.smashed && (lv.x * lv.x + lv.y * lv.y + lv.z * lv.z > 2.25)) {
+                        L.smashed = true
+                        scatterAge = Math.max(scatterAge, 0.01)
+                    }
+                } else {
+                    L.group.position.addScaledVector(L.vel, dt)
+                    L.vel.multiplyScalar(Math.exp(-0.52 * dt))
+                    L.group.rotation.x += L.angVel.x * dt
+                    L.group.rotation.y += L.angVel.y * dt
+                    L.group.rotation.z += L.angVel.z * dt
+                    L.angVel.multiplyScalar(Math.exp(-0.42 * dt))
+                }
                 const targetFrac = L.smashed ? 0.85 + Math.sin(time * 3.5 + L.idx) * 0.15 : 0.0
                 L.fracture = T.MathUtils.damp(L.fracture, targetFrac, 3.2, dt)
                 L.uFracture.value = L.fracture
@@ -536,12 +717,41 @@ export function createMonolithSystem(T, scene, {
         }
     }
 
+    function getLetterState(idx = 0) {
+        const L = letters[idx]
+        if (!L) return null
+        return {
+            ch: L.ch,
+            smashed: L.smashed,
+            pos: L.group.position.toArray().map(v => +v.toFixed(2)),
+            vel: L.vel.toArray().map(v => +v.toFixed(2)),
+            angVel: L.angVel.toArray().map(v => +v.toFixed(2)),
+            speed: +L.vel.length().toFixed(2),
+            angSpeed: +L.angVel.length().toFixed(2),
+            hasRapierBody: Boolean(L.rb)
+        }
+    }
+
     return {
         letters,
+        _phys: {
+            letters,
+            LETTER_STROKES,
+            LETTER_SCALE,
+            ceramicPool,
+            brassPool,
+            PHYS_CERAMIC,
+            PHYS_BRASS,
+            isReassembling: () => reassembling,
+            setRapier: R => { rapierRef = R }
+        },
         fractureLetter,
+        onDominoImpact,
+        onShipHitLetter,
         applyExplosionImpulse,
         startReassembly,
         update,
+        getLetterState,
         isReassembling: () => reassembling,
         getSmashedCount: () => letters.filter(L => L.smashed).length
     }

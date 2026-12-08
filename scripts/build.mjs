@@ -51,4 +51,5 @@ if (!rolldown) {
 
 execFileSync('node', [rolldown, path.join(ROOT, 'flight/main.js'), '--format', 'esm', '--file', path.join(outDir, 'orbit.js'), '--minify'], { stdio: 'inherit', cwd: ROOT })
 execFileSync('node', [rolldown, path.join(ROOT, 'flight/meridian.js'), '--format', 'esm', '--file', path.join(meridianDir, 'meridian.js'), '--minify'], { stdio: 'inherit', cwd: ROOT })
-console.log(museum ? `Built the Orbital Atlas -> ${outDir} and DRIFT MONOLITH -> ${meridianDir}` : `Built DRIFT (orbit.js + meridian.js) -> ${outDir}`)
+execFileSync('node', [rolldown, path.join(ROOT, 'flight/physics-rapier.js'), '--format', 'esm', '--file', path.join(meridianDir, 'rapier-physics.js'), '--minify'], { stdio: 'inherit', cwd: ROOT })
+console.log(museum ? `Built the Orbital Atlas -> ${outDir} and DRIFT MONOLITH (+ lazy rapier-physics.js) -> ${meridianDir}` : `Built DRIFT (orbit.js + meridian.js + rapier-physics.js) -> ${outDir}`)

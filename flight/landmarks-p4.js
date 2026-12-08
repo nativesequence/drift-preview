@@ -588,6 +588,7 @@ const CORE_COUNT = 6
 export function createArenaSystem(T, parent, {
     ARENA_POS,
     obsidianMat,
+    physics = null,
     audio,
     haptics,
     onFlow,
@@ -795,8 +796,67 @@ export function createArenaSystem(T, parent, {
             pos: home.clone(),
             home,
             alive: true,
-            respawnAt: 0
+            respawnAt: 0,
+            batted: false,
+            battedUntil: 0,
+            batCooldown: 0,
+            rb: null
         })
+    }
+    let billiardDetonations = 0
+    let lastSimTime = 0
+
+    function batCore(core, velVec, time = lastSimTime, { announce = false } = {}) {
+        if (!core || !core.alive || !core.rb || !physics?.isRapier()) return false
+        core.rb.setEnabled(true)
+        core.rb.wakeUp()
+        core.rb.setLinvel({ x: velVec.x, y: velVec.y, z: velVec.z }, true)
+        core.rb.setAngvel({
+            x: (Math.random() - 0.5) * 6,
+            y: (Math.random() - 0.5) * 6,
+            z: (Math.random() - 0.5) * 6
+        }, true)
+        core.batted = true
+        core.battedUntil = time + 5.2
+        core.batCooldown = 0.5
+        onSparks(core.pos, 0xff9b4a, 16, 16, 54, 0.42)
+        audio.kineticPulse(false)
+        haptics.nearMiss()
+        if (announce) onToast('PLASMA CORE BATTED · PINBALL LIVE')
+        return true
+    }
+
+    function onShipHitCore(core, shipVel, point, relSpeed, pan, allowAudio, time = lastSimTime) {
+        if (!core || !core.alive || core.batCooldown > 0) return
+        const spd = Math.sqrt(shipVel.x * shipVel.x + shipVel.y * shipVel.y + shipVel.z * shipVel.z)
+        const boostSpd = Math.min(185, Math.max(58, spd * 1.45 + 48))
+        if (spd > 2) {
+            batCore(core, {
+                x: (shipVel.x / spd) * boostSpd,
+                y: (shipVel.y / spd) * boostSpd,
+                z: (shipVel.z / spd) * boostSpd
+            }, time)
+        } else {
+            const dx = core.pos.x - point.x
+            const dy = core.pos.y - point.y
+            const dz = core.pos.z - point.z
+            const len = Math.sqrt(dx * dx + dy * dy + dz * dz) + 0.001
+            batCore(core, { x: (dx / len) * 65, y: (dy / len) * 65, z: (dz / len) * 65 }, time)
+        }
+    }
+
+    function applyExplosionWave(origin, radius, impulse, time = lastSimTime) {
+        if (!physics?.isRapier()) return
+        for (let i = 0; i < cores.length; i++) {
+            const c = cores[i]
+            if (!c.alive || !c.rb || !c.rb.isEnabled()) continue
+            const dist = c.pos.distanceTo(origin)
+            if (dist >= 34 && dist < radius * 4.5) {
+                const factor = (1 - dist / (radius * 4.5)) * Math.max(48, impulse * 1.25)
+                tmpTo.copy(c.pos).sub(origin).normalize().multiplyScalar(factor)
+                batCore(c, tmpTo, time)
+            }
+        }
     }
 
     // Pooled Chain-Reaction Shockwave Torus Ring (0 idle draws!)
@@ -889,23 +949,36 @@ export function createArenaSystem(T, parent, {
         return true
     }
 
-    function detonateCore(core, { isChain = false, byMissile = false, time = 0 } = {}) {
+    function detonateCore(core, { isChain = false, byMissile = false, byBilliard = false, time = 0 } = {}) {
         if (!core || !core.alive) return false
         core.alive = false
+        core.batted = false
         core.respawnAt = time + 14
+        if (core.rb) {
+            core.rb.setEnabled(false)
+            core.rb.setLinvel({ x: 0, y: 0, z: 0 }, false)
+            core.rb.setAngvel({ x: 0, y: 0, z: 0 }, false)
+        }
         coreCageMesh.setMatrixAt(core.slot, zeroDummy.matrix)
         coreGlowMesh.setMatrixAt(core.slot, zeroDummy.matrix)
         coreCageMesh.instanceMatrix.needsUpdate = true
         coreGlowMesh.instanceMatrix.needsUpdate = true
 
-        onFlow(1, isChain ? 160 : 110)
+        if (byBilliard) {
+            billiardDetonations++
+            onFlow(2, 280)
+            onDiscovery('spec_kinetic_ring')
+            onToast('BILLIARD DETONATION · FLOW +2')
+        } else {
+            onFlow(1, isChain ? 160 : 110)
+        }
         onUnlock('first_boom')
         if (isChain) onUnlock('chain_boom')
         if (byMissile) onUnlock('missile_hit')
         haptics.monolithShatter()
 
         const origin = core.pos.clone()
-        onExplosion(origin, { color: 0xff6b3d, radius: 26, count: 32, impulse: 64, intensity: 1.18 })
+        onExplosion(origin, { color: byBilliard ? 0xffd56b : 0xff6b3d, radius: 26, count: 32, impulse: 64, intensity: 1.18 })
 
         // Pooled Arena chain shockwave torus ring
         shockRing.position.copy(origin)
@@ -924,7 +997,7 @@ export function createArenaSystem(T, parent, {
                 flipped++
             }
         }
-        if (flipped > 0 && !isChain) {
+        if (flipped > 0 && !isChain && !byBilliard) {
             onToast(`CHAIN OVERDRIVE · ${flipped} KINETIC RINGS CHARGED GOLD`)
         }
 
@@ -948,7 +1021,8 @@ export function createArenaSystem(T, parent, {
     const tmpSide = new T.Vector3()
     const tmpUp = new T.Vector3(0, 1, 0)
 
-    function update(dt, time, pilotPos, pilotForward, liveSpeed, { driftActive = false, paused = false } = {}) {
+    function update(dt, time, pilotPos, pilotForward, liveSpeed, { driftActive = false, paused = false, pilotVel = null } = {}) {
+        lastSimTime = time
         if (pendingRespawnAt > 0 && time >= pendingRespawnAt) {
             spawnWave(wave + 1)
         }
@@ -1108,28 +1182,84 @@ export function createArenaSystem(T, parent, {
         droneEyeMesh.instanceMatrix.needsUpdate = true
         droneHaloMesh.instanceMatrix.needsUpdate = true
 
-        // 3. Update Volatile Plasma Cores
+        // 3. Update Volatile Plasma Cores (Physical Pinball in Rapier, classic fallback otherwise)
+        const useRapier = Boolean(physics && physics.isRapier())
         for (let i = 0; i < cores.length; i++) {
             const c = cores[i]
+            if (c.batCooldown > 0) c.batCooldown = Math.max(0, c.batCooldown - dt)
             if (!c.alive) {
                 if (time >= c.respawnAt) {
                     c.alive = true
+                    c.batted = false
                     c.pos.copy(c.home)
+                    if (useRapier && c.rb) {
+                        c.rb.setTranslation({ x: c.home.x, y: c.home.y, z: c.home.z }, false)
+                        c.rb.setLinvel({ x: 0, y: 0, z: 0 }, false)
+                        c.rb.setAngvel({ x: 0, y: 0, z: 0 }, false)
+                        c.rb.setEnabled(true)
+                        c.rb.sleep()
+                    }
                 } else {
                     continue
                 }
             }
-            dummy.position.copy(c.pos)
-            dummy.rotation.set(time * 0.65 + i, time * 1.1 + i, 0)
-            dummy.scale.setScalar(1)
-            dummy.updateMatrix()
-            coreCageMesh.setMatrixAt(c.slot, dummy.matrix)
-            dummy.scale.setScalar(1 + Math.sin(time * 5 + i) * 0.08)
-            dummy.updateMatrix()
-            coreGlowMesh.setMatrixAt(c.slot, dummy.matrix)
 
-            if (!paused && c.pos.distanceTo(pilotPos) < 7.2) {
-                detonateCore(c, { isChain: false, byMissile: false, time })
+            if (c.batted && time > c.battedUntil) c.batted = false
+
+            if (useRapier && c.rb && c.rb.isEnabled()) {
+                const tr = c.rb.translation()
+                const qr = c.rb.rotation()
+                const lv = c.rb.linvel()
+                c.pos.set(tr.x, tr.y, tr.z)
+                const coreSpeed = Math.sqrt(lv.x * lv.x + lv.y * lv.y + lv.z * lv.z)
+
+                // Glancing Drift or high-speed tap bats the core like zero-G pinball
+                if (!paused && c.batCooldown <= 0 && c.pos.distanceTo(pilotPos) < (driftActive ? 11.2 : 8.8)) {
+                    const velSrc = pilotVel && pilotVel.lengthSq() > 4 ? pilotVel : pilotForward
+                    tmpTo.copy(velSrc).normalize().multiplyScalar(Math.min(185, Math.max(60, liveSpeed * 1.45 + 48)))
+                    batCore(c, tmpTo, time)
+                }
+
+                // Automatic contact detonation when a batted/moving Volatile Core strikes a Sentinel drone or Sovereign!
+                if (c.batted || coreSpeed > 14) {
+                    let hitDrone = null
+                    for (const d of drones) {
+                        if (!d.alive) continue
+                        const hitDist = d.isSovereign ? 10.2 : 8.2
+                        if (c.pos.distanceTo(d.pos) < hitDist) {
+                            hitDrone = d
+                            break
+                        }
+                    }
+                    if (hitDrone) {
+                        fireVisualPulse(c.pos, hitDrone.pos, 0xffd56b)
+                        detonateCore(c, { isChain: false, byMissile: false, byBilliard: true, time })
+                        if (hitDrone.alive) damageDrone(hitDrone, { byKinetic: true, time })
+                        continue
+                    }
+                }
+
+                dummy.position.copy(c.pos)
+                dummy.quaternion.set(qr.x, qr.y, qr.z, qr.w)
+                dummy.scale.setScalar(1)
+                dummy.updateMatrix()
+                coreCageMesh.setMatrixAt(c.slot, dummy.matrix)
+                dummy.scale.setScalar(1 + Math.sin(time * 5 + i) * 0.08 + (c.batted ? 0.14 : 0))
+                dummy.updateMatrix()
+                coreGlowMesh.setMatrixAt(c.slot, dummy.matrix)
+            } else {
+                dummy.position.copy(c.pos)
+                dummy.rotation.set(time * 0.65 + i, time * 1.1 + i, 0)
+                dummy.scale.setScalar(1)
+                dummy.updateMatrix()
+                coreCageMesh.setMatrixAt(c.slot, dummy.matrix)
+                dummy.scale.setScalar(1 + Math.sin(time * 5 + i) * 0.08)
+                dummy.updateMatrix()
+                coreGlowMesh.setMatrixAt(c.slot, dummy.matrix)
+
+                if (!paused && c.pos.distanceTo(pilotPos) < 7.2) {
+                    detonateCore(c, { isChain: false, byMissile: false, time })
+                }
             }
         }
         coreCageMesh.instanceMatrix.needsUpdate = true
@@ -1179,15 +1309,33 @@ export function createArenaSystem(T, parent, {
         }
     }
 
+    function getCoreState(idx = 0) {
+        const c = cores[idx]
+        if (!c) return null
+        const lv = c.rb ? c.rb.linvel() : { x: 0, y: 0, z: 0 }
+        return {
+            id: c.id,
+            alive: c.alive,
+            batted: c.batted,
+            pos: c.pos.toArray().map(v => +v.toFixed(2)),
+            speed: +Math.sqrt(lv.x * lv.x + lv.y * lv.y + lv.z * lv.z).toFixed(2),
+            hasRapierBody: Boolean(c.rb)
+        }
+    }
+
     return {
         group,
         drones,
         cores,
         ringDefs,
+        onShipHitCore,
+        batCore,
+        applyExplosionWave,
         update,
         testBoltHit,
         testMissileHit,
         getLockCandidates,
+        getCoreState,
         spawnWave,
         detonateCore: (idx, time = 0) => detonateCore(cores[idx], { isChain: false, byMissile: false, time }),
         getState: () => ({
@@ -1197,7 +1345,8 @@ export function createArenaSystem(T, parent, {
             aliveDrones: drones.filter(d => d.alive).length,
             hasSovereign: drones.some(d => d.alive && d.isSovereign),
             goldRings: ringDefs.filter(r => r.overdriveTimer > 0).length,
-            ringDisarms
+            ringDisarms,
+            billiardDetonations
         })
     }
 }
