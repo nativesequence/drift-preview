@@ -9,6 +9,9 @@ Production branches (Phase 7 live on `main`):
 
 ## 1. Current State Summary
 
+- **Museum doorways (2026-12-24)**: both `web/museum/*/index.html` heads load `/museum/doorway.js` and
+  `/museum/doorway.css`, the museum's page transitions, whose source is in `things-unimagined/public/museum/`. Keep the two
+  lines, or the next `build:museum` removes the transitions from `/orbit/` and `/exhibitions/drift/`.
 - **Phase 0 (Time-Boxed Audit & Baseline)**: **Complete & Live on `main`.**
 - **Phase 1 (Tactile Flight, Cohesion & Museum Sync)**: **Complete & Live on `main`** (`drift-preview` `4daae97`, `things-unimagined` `5fe4b6b`).
 - **Phase 2 (Showpiece Landmarks, Emergent Physics & Camera Craft)**: **Complete & Live on `main`** (`drift-preview` `75cdd12`, `things-unimagined` `5d9a85b`).
