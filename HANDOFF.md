@@ -9,12 +9,13 @@ Production branches (Phase 7 live on `main`):
 
 ## 1. Current State Summary
 
-- **The 004 station (2026-12-24)**: THE LIVING ENCYCLOPEDIA was remade as a space with no outside, so its station's green
-  wireframe lattice is replaced by `flight/curved-space.js`: three nested tori of the 3-sphere, ruled by Hopf fibres, turned
-  in four dimensions and seen in perspective, so the inner torus becomes the outer one. TSL only, one draw call, no
-  per-frame allocation, slower under reduced motion. The geometry is computed; the marks on its lines are imagined and carry
-  no live data, and the Atlas text says so. Seen on WebGPU (1440x900, 85 draw calls) and WebGL2 (390x844, 84), software
-  rendering, no console errors. Not yet seen on a real GPU. Trim id `living-lattice` keeps its id and name, since pilots own it.
+- **The 004 station (2026-12-24)**: THE LIVING ENCYCLOPEDIA was remade as clear water that bends sunlight into writing, so its
+  station's green wireframe lattice is replaced by `flight/water-writes.js`: a sheet of water in front of a round stone, and light
+  that gathers into the word for "word" in four languages, one after another. TSL only, three draw calls, no per-frame
+  allocation, slower under reduced motion. The artwork computes a surface that throws the writing; this model only moves a drawn
+  word with waves, carries no live data, and the Atlas text calls it imagined. The station sways instead of turning over
+  (`flight/main.js`), or the words would face away. Seen with software rendering at 1100x700 and 390x844, no console
+  errors, up to 55 draw calls in view. Not yet seen on a real GPU. Trim id `living-lattice` keeps its id and name, since pilots own it.
 - **Museum doorways (2026-12-24)**: both `web/museum/*/index.html` heads load `/museum/doorway.js` and
   `/museum/doorway.css`, the museum's page transitions, whose source is in `things-unimagined/public/museum/`. Keep the two
   lines, or the next `build:museum` removes the transitions from `/orbit/` and `/exhibitions/drift/`.

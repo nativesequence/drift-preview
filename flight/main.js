@@ -25,7 +25,7 @@ import {
 import { createShip, disposeShip, createContrails } from './ship.js'
 import { DESTINATIONS, ORBIT_SLIPSTREAM_RINGS } from './atlas.js'
 import { DriftAudio } from './audio.js'
-import { createCurvedSpace } from './curved-space.js'
+import { createWaterWrites } from './water-writes.js'
 import { SharedSky } from './presence.js'
 import { installEmbedAPI } from './embed.js'
 import { FlightKinematics } from './kinematics.js'
@@ -341,13 +341,14 @@ const nodes = DESTINATIONS.map(dest => {
             outerRing.scale.setScalar(1 + Math.sin(t * 2.6) * 0.06)
         }
     } else if (dest.id === 'living-encyclopedia') {
-        // Exhibition 004 THE LIVING ENCYCLOPEDIA: a turning model of the curved space the work is set in (imagined; no live data)
-        const space = createCurvedSpace(isMobile ? { rows: 28, steps: 48 } : {})
+        // Exhibition 004 THE LIVING ENCYCLOPEDIA: a sheet of water whose light gathers into words on stone (imagined; no live data)
+        const water = createWaterWrites(isMobile ? { rings: 9, segments: 40 } : {})
+        core.rotation.order = 'ZXY' // so the turning station can be undone first and the words stay upright
         const orbit = new T.Mesh(new T.TorusGeometry(3.9, 0.055, 8, 64), beaconMat)
         orbit.rotation.x = Math.PI / 2.6
-        core.add(space.mesh, orbit)
+        core.add(water.group, orbit)
         liveAnim = dt => {
-            space.tick(prefs.reducedMotion ? dt * 0.25 : dt)
+            water.tick(prefs.reducedMotion ? dt * 0.25 : dt)
             orbit.rotation.z += dt * 0.45
         }
     } else if (dest.id === 'the-second-hand') {
@@ -1549,6 +1550,11 @@ function frame(ms) {
         if (n.id === 'mote') {
             n.core.rotation.y = Math.sin(time * 0.55) * 0.42
             n.core.rotation.x = Math.sin(time * 0.7) * 0.12
+        } else if (n.id === 'living-encyclopedia') {
+            // Its words are only light on one side of a stone, so it sways instead of turning over.
+            n.core.rotation.z = -n.station.rotation.z
+            n.core.rotation.y = Math.sin(time * 0.31) * 0.5
+            n.core.rotation.x = 0.16 + Math.sin(time * 0.23) * 0.2
         } else {
             n.core.rotation.y += dt * 0.42
             n.core.rotation.x += dt * 0.18

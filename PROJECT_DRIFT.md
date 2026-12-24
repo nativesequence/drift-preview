@@ -199,7 +199,7 @@ Each landmark must transition from a standalone trigger into a physical, reactiv
 
 Make **Orbital Atlas (`/orbit/`)** the living connective tissue of `thingsunimagined.com`:
 - Add **Exhibition 000 - MOTE** (`/exhibitions/mote/`) with a bespoke porcelain-and-gold orbital visor station, and sync wall text, JSON-LD, noscript links, and `public/orbit/index.md` for all active exhibitions (`000`-`005`).
-- Give every station a **live ambient signature** reflecting its artwork (acoustic standing-wave rings on *Meniscus*, a turning model of a curved space on *Living Encyclopedia*, orbiting wet-pigment orbs on *The Second Hand*, cosmic visor halo on *MOTE*).
+- Give every station a **live ambient signature** reflecting its artwork (acoustic standing-wave rings on *Meniscus*, a sheet of water whose light gathers into words on *Living Encyclopedia*, orbiting wet-pigment orbs on *The Second Hand*, cosmic visor halo on *MOTE*).
 - Add **Slipstream Boost Rings** linking major stations and **Museum Passport Unlocks**: docking at museum exhibitions organically unlocks bespoke exhibition-inspired trims, contrails, and engine harmonics carried seamlessly across `/orbit/`, `/exhibitions/drift/`, and `#home-orbit`.
 
 ---
