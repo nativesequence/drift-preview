@@ -25,6 +25,7 @@ import {
 import { createShip, disposeShip, createContrails } from './ship.js'
 import { DESTINATIONS, ORBIT_SLIPSTREAM_RINGS } from './atlas.js'
 import { DriftAudio } from './audio.js'
+import { createCurvedSpace } from './curved-space.js'
 import { SharedSky } from './presence.js'
 import { installEmbedAPI } from './embed.js'
 import { FlightKinematics } from './kinematics.js'
@@ -340,23 +341,13 @@ const nodes = DESTINATIONS.map(dest => {
             outerRing.scale.setScalar(1 + Math.sin(t * 2.6) * 0.06)
         }
     } else if (dest.id === 'living-encyclopedia') {
-        // Exhibition 004 THE LIVING ENCYCLOPEDIA: TSL live-edit pulse wave travelling across the geodesic lattice
-        const latticeMat = new T.MeshBasicNodeMaterial({ wireframe: true, transparent: true })
-        const latticeNode = Fn(() => {
-            const wave = sin(positionLocal.y.mul(2.1).sub(tslTime.mul(3.2)).add(positionLocal.x.mul(1.4))).mul(0.5).add(0.5)
-            const spike = pow(max(float(0.0001), wave), float(3.0))
-            const col = mix(vec3(0.28, 0.72, 0.56), vec3(0.94, 0.95, 0.82), spike)
-            return vec4(col.mul(float(0.85).add(spike.mul(0.75))), float(0.62).add(spike.mul(0.38)))
-        })()
-        latticeMat.colorNode = latticeNode.rgb
-        latticeMat.opacityNode = latticeNode.a
-        const lattice = new T.Mesh(new T.IcosahedronGeometry(2.55, 1), latticeMat)
-        const seedOrb = new T.Mesh(new T.SphereGeometry(0.88, 20, 16), new T.MeshBasicMaterial({ color: 0xf1eee7, transparent: true, opacity: 0.85 }))
+        // Exhibition 004 THE LIVING ENCYCLOPEDIA: a turning model of the curved space the work is set in (imagined; no live data)
+        const space = createCurvedSpace(isMobile ? { rows: 28, steps: 48 } : {})
         const orbit = new T.Mesh(new T.TorusGeometry(3.9, 0.055, 8, 64), beaconMat)
         orbit.rotation.x = Math.PI / 2.6
-        core.add(lattice, seedOrb, orbit)
-        liveAnim = (dt, t) => {
-            seedOrb.scale.setScalar(1 + Math.sin(t * 3.4) * 0.11)
+        core.add(space.mesh, orbit)
+        liveAnim = dt => {
+            space.tick(prefs.reducedMotion ? dt * 0.25 : dt)
             orbit.rotation.z += dt * 0.45
         }
     } else if (dest.id === 'the-second-hand') {

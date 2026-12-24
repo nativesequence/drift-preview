@@ -70,7 +70,7 @@ export const DESTINATIONS = [
         color: 0x7fe0b5,
         accent: '#7fe0b5',
         chord: [123.47, 185.0, 277.18], // B2, F#3, C#4
-        description: 'Live Wikipedia edits, in every language, become a living medium that grows only toward the articles people are editing now. Every edit traces back to its real diff; nothing is simulated. Not an official Wikimedia Foundation project.',
+        description: 'The titles of live Wikipedia edits, in every language, written into a space that has no outside: fly straight ahead and you arrive where you set out. Every edit is real and traces back to its diff; the space is computed. This station is an imagined model of it and carries no live data. Not an official Wikimedia Foundation project.',
         tags: ['EXHIBITION 004', 'LIVE DATA', 'WIKIPEDIA']
     },
     {
