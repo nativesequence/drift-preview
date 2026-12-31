@@ -97,6 +97,36 @@ function drawApertureMark(ctx, x, y, size) {
     ctx.restore()
 }
 
+// Draw immediately after renderer.render, before the GPU drawing buffer is
+// discarded. A lower anchor keeps the ship in landscape crops on tall phones.
+export function drawFlightFrame(ctx, source, anchorY = 0.5) {
+    const { width, height } = ctx.canvas
+    const scale = Math.max(width / source.width, height / source.height)
+    const w = width / scale
+    const h = height / scale
+    ctx.drawImage(source, (source.width - w) / 2, (source.height - h) * anchorY,
+        w, h, 0, 0, width, height)
+}
+
+// A busy device may emit audio chunks before the video encoder has delivered
+// its first frame. Check the container before offering it for download.
+function hasVideoTrack(blob) {
+    return new Promise(resolve => {
+        const preview = document.createElement('video')
+        const url = URL.createObjectURL(blob)
+        const finish = () => {
+            clearTimeout(timeout)
+            preview.onloadedmetadata = preview.onerror = null
+            URL.revokeObjectURL(url)
+            resolve(preview.videoWidth > 0 && preview.videoHeight > 0)
+        }
+        const timeout = setTimeout(finish, 5000)
+        preview.preload = 'metadata'
+        preview.onloadedmetadata = preview.onerror = finish
+        preview.src = url
+    })
+}
+
 export class CaptureController {
     constructor({
         canvas,
@@ -135,14 +165,13 @@ export class CaptureController {
             detectRecorderMime() !== null
         )
         this.clipMime = this.clipSupported ? detectRecorderMime() : null
-        this.recording = false
-        this._recorder = null
-        this._chunks = []
-        this._recStartMs = 0
-        this._recTimer = null
-        this._recTick = null
-        this._recStream = null
-        this.clipDurationSec = 8
+        this._clip = null
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) this.stopClip()
+        })
+        window.addEventListener('pagehide', () => {
+            if (this._clip) this._cleanupClip(this._clip)
+        })
 
         // Cinema mode exit tap tracking
         this._cinemaHintTimer = null
@@ -287,6 +316,10 @@ export class CaptureController {
 
     // MUST be called synchronously right after renderer.render(scene, camera) inside rAF
     onPostRender() {
+        if (!this._clip && !this._pendingShot) return
+        const chase = this.chaseCam?.mode === 'chase' || this.chaseCam?.mode === 'tight'
+        const anchorY = chase ? 0.625 : 0.5
+        if (this._clip) this._drawClipFrame(this._clip, anchorY)
         const req = this._pendingShot
         if (!req) return
         this._pendingShot = null
@@ -306,20 +339,7 @@ export class CaptureController {
             ctx.fillStyle = '#0b0b0a'
             ctx.fillRect(0, 0, outW, outH)
 
-            // Center-crop the live WebGPU / WebGL2 frame synchronously while drawing buffer is valid
-            const srcW = this.canvas.width || this.canvas.clientWidth || outW
-            const srcH = this.canvas.height || this.canvas.clientHeight || outH
-            const srcRatio = srcW / Math.max(1, srcH)
-            const dstRatio = outW / outH
-            let sx = 0, sy = 0, sw = srcW, sh = srcH
-            if (srcRatio > dstRatio) {
-                sw = srcH * dstRatio
-                sx = (srcW - sw) * 0.5
-            } else {
-                sh = srcW / dstRatio
-                sy = (srcH - sh) * 0.5
-            }
-            ctx.drawImage(this.canvas, sx, sy, sw, sh, 0, 0, outW, outH)
+            drawFlightFrame(ctx, this.canvas, anchorY)
 
             // Subtle museum atmospheric framing gradients
             const topGrad = ctx.createLinearGradient(0, 0, 0, outH * 0.22)
@@ -506,94 +526,132 @@ export class CaptureController {
         }
     }
 
-    // Tier 2: Start 8-second short video clip capture with optional DriftAudio mix
+    // Tier 2. A dedicated canvas locks the encoded dimensions across window
+    // resizes and orientation changes without resizing the live renderer.
+    get recording() {
+        return Boolean(this._clip)
+    }
+
     startClip(durationSec = 8) {
         if (this.recording) return false
         if (!this.clipSupported) {
             this.onToast('VIDEO EXPORT UNAVAILABLE · USE CINEMA MODE')
             return false
         }
+        const clip = {
+            aspect: this.aspect,
+            duration: Math.max(3, Math.min(12, Number(durationSec) || 8)),
+            chunks: [],
+            started: false,
+            stopping: false,
+            nextFrame: 0
+        }
+        this._clip = clip
         try {
-            const videoStream = this.canvas.captureStream(30)
-            const tracks = [...videoStream.getVideoTracks()]
-            const audioStream = this.audio && typeof this.audio.getCaptureStream === 'function'
-                ? this.audio.getCaptureStream()
-                : null
-            if (audioStream) {
-                for (const t of audioStream.getAudioTracks()) tracks.push(t)
-            }
-            const combined = new MediaStream(tracks)
-            const opts = this.clipMime ? { mimeType: this.clipMime, videoBitsPerSecond: 4_500_000 } : { videoBitsPerSecond: 4_500_000 }
-            const recorder = new MediaRecorder(combined, opts)
+            const out = document.createElement('canvas')
+            out.width = clip.aspect === '9:16' ? 720 : 1280
+            out.height = clip.aspect === '9:16' ? 1280 : 720
+            clip.ctx = out.getContext('2d', { alpha: false })
+            if (!clip.ctx) throw new Error('No capture context')
+            clip.stream = out.captureStream(30)
+            clip.track = clip.stream.getVideoTracks()[0]
+            if (!clip.track) throw new Error('No video track')
+            // The synth owns its output. Stop only our private clones.
+            const mix = this.audio?.getCaptureStream?.()
+            for (const track of mix?.getAudioTracks() || []) clip.stream.addTrack(track.clone())
 
-            this._chunks = []
-            this._recorder = recorder
-            this._recStream = videoStream
-            this.clipDurationSec = Math.max(3, Math.min(12, durationSec))
-            this._recStartMs = performance.now()
-            this.recording = true
-
-            recorder.ondataavailable = e => {
-                if (e.data && e.data.size > 0) this._chunks.push(e.data)
+            const opts = { videoBitsPerSecond: 4_500_000 }
+            if (this.clipMime) opts.mimeType = this.clipMime
+            const rec = clip.recorder = new MediaRecorder(clip.stream, opts)
+            rec.ondataavailable = e => {
+                if (e.data?.size) clip.chunks.push(e.data)
             }
-            recorder.onstop = () => this._finishClip()
-            recorder.onerror = () => {
-                this._cleanupClip()
-                this.onToast('CLIP EXPORT FAILED · USE CINEMA MODE')
-            }
-
-            recorder.start(250)
+            rec.onstop = () => this._finishClip(clip)
+            rec.onerror = () => this._failClip(clip)
             this.recEl.hidden = false
-            this.recTextEl.textContent = `REC 0.0s / ${this.clipDurationSec}s`
-            this._recTick = setInterval(() => {
-                const sec = Math.min(this.clipDurationSec, (performance.now() - this._recStartMs) / 1000)
-                if (this.recTextEl) this.recTextEl.textContent = `REC ${sec.toFixed(1)}s / ${this.clipDurationSec}s`
-            }, 100)
-            this._recTimer = setTimeout(() => this.stopClip(), this.clipDurationSec * 1000)
-
-            this.onToast(`RECORDING ${this.clipDurationSec}S CLIP`)
+            this.recTextEl.textContent = `REC · ${clip.aspect}`
+            // Do not start the recorder or duration clock on a blank frame.
+            clip.timer = setTimeout(() => this._failClip(clip), 12000)
+            this.onToast(`RECORDING ${clip.duration}S · ${clip.aspect}`)
             this.onStateChange(this.getStatus())
             return true
         } catch {
-            this._cleanupClip()
-            this.onToast('VIDEO EXPORT UNAVAILABLE · USE CINEMA MODE')
+            this._failClip(clip)
             return false
         }
     }
 
-    stopClip() {
-        if (!this.recording || !this._recorder) return
-        clearTimeout(this._recTimer)
-        clearInterval(this._recTick)
+    _drawClipFrame(clip, anchorY) {
+        const now = performance.now()
+        if (clip.stopping || now < clip.nextFrame || !this.canvas.width || !this.canvas.height) return
         try {
-            if (this._recorder.state !== 'inactive') this._recorder.stop()
+            drawFlightFrame(clip.ctx, this.canvas, anchorY)
+            clip.nextFrame = (now - clip.nextFrame > 1000 / 30 ? now : clip.nextFrame) + 1000 / 30
+            if (!clip.started) {
+                clip.recorder.start(250)
+                clip.started = true
+                clip.startMs = now
+                clearTimeout(clip.timer)
+                clip.timer = setTimeout(() => this.stopClip(), clip.duration * 1000)
+            }
+            clip.track.requestFrame?.()
+            const elapsed = ((now - clip.startMs) / 1000).toFixed(1)
+            if (elapsed !== clip.displayed) {
+                this.recTextEl.textContent = `REC ${elapsed}s / ${clip.duration}s · ${clip.aspect}`
+                clip.displayed = elapsed
+            }
         } catch {
-            this._cleanupClip()
+            this._failClip(clip)
         }
     }
 
-    _cleanupClip() {
-        clearTimeout(this._recTimer)
-        clearInterval(this._recTick)
-        this.recording = false
-        this._recorder = null
-        if (this._recStream) {
-            try { this._recStream.getTracks().forEach(t => t.stop()) } catch {}
-            this._recStream = null
+    stopClip() {
+        const clip = this._clip
+        if (!clip || clip.stopping) return
+        if (!clip.started) return this._cleanupClip(clip)
+        clip.stopping = true
+        clearTimeout(clip.timer)
+        clip.timer = setTimeout(() => this._failClip(clip), 5000)
+        try {
+            if (clip.recorder.state !== 'inactive') clip.recorder.stop()
+        } catch {
+            this._failClip(clip)
         }
-        if (this.recEl) this.recEl.hidden = true
+    }
+
+    _failClip(clip) {
+        if (this._clip !== clip) return
+        this._cleanupClip(clip)
+        this.onToast('CLIP EXPORT FAILED · USE CINEMA MODE')
+    }
+
+    _cleanupClip(clip) {
+        clearTimeout(clip.timer)
+        const rec = clip.recorder
+        if (rec) {
+            rec.ondataavailable = rec.onstop = rec.onerror = null
+            try { if (rec.state !== 'inactive') rec.stop() } catch {}
+        }
+        for (const track of clip.stream?.getTracks() || []) track.stop()
+        if (clip.ctx) clip.ctx.canvas.width = 0
+        this._clip = null
+        this.recEl.hidden = true
         this.onStateChange(this.getStatus())
     }
 
-    async _finishClip() {
-        const chunks = this._chunks.slice()
-        const mime = this._recorder?.mimeType || this.clipMime || 'video/webm'
-        this._cleanupClip()
-        if (!chunks.length) return
-
+    async _finishClip(clip) {
+        if (this._clip !== clip) return
+        if (!clip.chunks.length) return this._failClip(clip)
+        const mime = clip.recorder.mimeType || clip.chunks[0].type || this.clipMime || 'video/webm'
         const ext = mime.includes('mp4') ? 'mp4' : 'webm'
-        const blob = new Blob(chunks, { type: mime })
-        const filename = `${this.surface === 'drift' ? 'drift-monolith' : 'orbital-atlas'}-clip-${new Date().toISOString().slice(0, 10)}.${ext}`
+        const blob = new Blob(clip.chunks, { type: mime })
+        clearTimeout(clip.timer)
+        clip.stopping = true
+        if (!await hasVideoTrack(blob)) return this._failClip(clip)
+        if (this._clip !== clip) return
+        this._cleanupClip(clip)
+        const slug = this.surface === 'drift' ? 'drift-monolith' : 'orbital-atlas'
+        const filename = `${slug}-clip-${clip.aspect.replace(':', 'x')}-${new Date().toISOString().slice(0, 10)}.${ext}`
 
         let shared = false
         if (typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof File !== 'undefined') {
@@ -617,7 +675,7 @@ export class CaptureController {
             a.click()
             a.remove()
             setTimeout(() => URL.revokeObjectURL(url), 5000)
-            this.onToast(`8S CLIP SAVED · ${ext.toUpperCase()}`)
+            this.onToast(`CLIP SAVED · ${clip.aspect} ${ext.toUpperCase()}`)
         }
     }
 
@@ -639,7 +697,7 @@ export class CaptureController {
 // Shareable Museum Passport Collector Sheet (16:9 1600x900 & 9:16 900x1600 PNG)
 // Renders an editorial Things Unimagined collector pass on an offscreen 2D canvas
 // with The Aperture typography, exact Aperture emblem, active Vessel Hull blueprint,
-// equipped Trim swatch, 6 Museum Passport Stamps (000-005), Three Realms Awakened
+// equipped Trim swatch, 7 Museum Passport Stamps (000-006), Three Realms Awakened
 // crest (Cosmos / Bone / Ink), and verified local flight records.
 // ===========================================================================
 
@@ -962,7 +1020,7 @@ export async function exportPassportSheet({
         ctx.textAlign = 'left'
         ctx.fillStyle = stamped ? accent : '#96958c'
         ctx.font = `600 11px ${mono}`
-        ctx.fillText(`EXHIBITION ${st.edition}`, x + 16, y + 14)
+        ctx.fillText(w < 205 ? st.edition : `EXHIBITION ${st.edition}`, x + 16, y + 14)
 
         ctx.textAlign = 'right'
         ctx.fillStyle = stamped ? '#c7da58' : '#96958c'
@@ -978,13 +1036,13 @@ export async function exportPassportSheet({
             nameSize -= 1
             ctx.font = `400 ${nameSize}px ${displayFont}`
         }
-        ctx.fillText(st.name, x + 16, y + 36)
+        ctx.fillText(st.name, x + 16, y + 36, w - 32)
 
         // Bottom accent bar or trim subtitle
         ctx.fillStyle = stamped ? 'rgba(241, 238, 231, 0.72)' : 'rgba(150, 149, 140, 0.55)'
         ctx.font = `500 10.5px ${mono}`
         const sub = stSkin ? `TRIM · ${stSkin.name.toUpperCase()}` : 'MERIDIAN FRONTIER'
-        ctx.fillText(sub, x + 16, y + h - 22)
+        ctx.fillText(sub, x + 16, y + h - 22, w - 32)
         ctx.restore()
     }
 
@@ -1120,7 +1178,7 @@ export async function exportPassportSheet({
         // ===================================================================
         // 16:9 LANDSCAPE EDITORIAL FOLIO LAYOUT (1600 x 900)
         // Left column: Vessel Architecture & Trim Blueprint + Records
-        // Right column: 6 Museum Passport Stamps (3x2) + Three Realms + Melody Staff
+        // Right column: 7 Museum Passport Stamps (4x2) + Three Realms + Melody Staff
         // ===================================================================
         const contentTop = ruleY + 24
         const leftW = 430
@@ -1172,7 +1230,7 @@ export async function exportPassportSheet({
         // Left-Bottom Verified Records (2x2)
         drawRecordsStrip(inner, contentTop + vesselH + 18, leftW, 146, 2)
 
-        // Right-Top: 6 Museum Passport Stamps (3 columns x 2 rows)
+        // Right-Top: 7 Museum Passport Stamps (4 columns x 2 rows)
         ctx.textBaseline = 'top'
         ctx.textAlign = 'left'
         ctx.fillStyle = '#c7da58'
@@ -1181,11 +1239,11 @@ export async function exportPassportSheet({
 
         const stampTop = contentTop + 24
         const stampGap = 14
-        const stampW = (rightW - stampGap * 2) / 3
+        const stampW = (rightW - stampGap * 3) / 4
         const stampH = 104
         PASSPORT_STATIONS.forEach((st, idx) => {
-            const col = idx % 3
-            const row = Math.floor(idx / 3)
+            const col = idx % 4
+            const row = Math.floor(idx / 4)
             drawStampCard(st, rightX + col * (stampW + stampGap), stampTop + row * (stampH + stampGap), stampW, stampH)
         })
 
@@ -1260,7 +1318,7 @@ export async function exportPassportSheet({
         ctx.fillText(`TRIM: ${skin.name.toUpperCase()} (${unlockedSkins}/${SKINS.length})`, infoX + 26, contentTop + 162)
         ctx.restore()
 
-        // 6 Museum Passport Stamps (2 columns x 3 rows)
+        // 7 Museum Passport Stamps (3 columns x 3 rows)
         const stampLabelY = contentTop + vesselH + 28
         ctx.textBaseline = 'top'
         ctx.textAlign = 'left'
@@ -1270,11 +1328,11 @@ export async function exportPassportSheet({
 
         const stampTop = stampLabelY + 24
         const stampGap = 14
-        const stampW = (innerW - stampGap) / 2
+        const stampW = (innerW - stampGap * 2) / 3
         const stampH = 104
         PASSPORT_STATIONS.forEach((st, idx) => {
-            const col = idx % 2
-            const row = Math.floor(idx / 2)
+            const col = idx % 3
+            const row = Math.floor(idx / 3)
             drawStampCard(st, inner + col * (stampW + stampGap), stampTop + row * (stampH + stampGap), stampW, stampH)
         })
 

@@ -14,9 +14,12 @@ export class FlightPreferences {
         this.hapticsEnabled = true
         this.sensitivityId = 'standard'
         this._lastVibMs = 0
-        this._reducedMotion = false
+        this._systemReduced = false
+        this._motionOverride = null
         this._reducedMotionListeners = []
         try {
+            const motion = localStorage.getItem('tu-drift-motion')
+            if (motion === '1' || motion === '0') this._motionOverride = motion === '1'
             const savedHap = localStorage.getItem(HAPTICS_KEY)
             if (savedHap === '0' || savedHap === 'false') this.hapticsEnabled = false
             const savedSens = localStorage.getItem(SENS_KEY)
@@ -25,12 +28,10 @@ export class FlightPreferences {
         try {
             if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
                 const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
-                this._reducedMotion = Boolean(mq.matches)
+                this._systemReduced = Boolean(mq.matches)
                 const onChange = e => {
-                    this._reducedMotion = Boolean(e.matches)
-                    for (const fn of this._reducedMotionListeners) {
-                        try { fn(this._reducedMotion) } catch {}
-                    }
+                    this._systemReduced = Boolean(e.matches)
+                    if (this._motionOverride === null) this.notifyMotion()
                 }
                 if (typeof mq.addEventListener === 'function') mq.addEventListener('change', onChange)
                 else if (typeof mq.addListener === 'function') mq.addListener(onChange)
@@ -39,7 +40,28 @@ export class FlightPreferences {
     }
 
     get reducedMotion() {
-        return this._reducedMotion
+        return this._motionOverride ?? this._systemReduced
+    }
+
+    get motionMode() {
+        return this._motionOverride === null ? 'system' : this._motionOverride ? 'reduced' : 'full'
+    }
+
+    setMotion(mode, save = true) {
+        this._motionOverride = mode === 'system' ? null : mode === 'reduced'
+        if (save) {
+            try {
+                if (this._motionOverride === null) localStorage.removeItem('tu-drift-motion')
+                else localStorage.setItem('tu-drift-motion', this._motionOverride ? '1' : '0')
+            } catch {}
+        }
+        this.notifyMotion()
+    }
+
+    notifyMotion() {
+        for (const fn of this._reducedMotionListeners) {
+            try { fn(this.reducedMotion) } catch {}
+        }
     }
 
     onReducedMotionChange(fn) {

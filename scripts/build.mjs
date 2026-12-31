@@ -6,8 +6,8 @@
 //       and exhibitions/drift/{index.html,meridian.js} from web/museum/ into that folder.
 //   node scripts/build.mjs [--dist]
 //       The old standalone GitHub Pages layout (repo root, or dist/): web/* beside orbit.js and meridian.js.
-//       The flight code now links to museum paths (/orbit/, /exhibitions/...), so transits from this
-//       layout do not resolve on github.io.
+//       DRIFT transits stay relative and other exhibition links on this
+//       layout lead to the museum.
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -28,14 +28,20 @@ fs.mkdirSync(meridianDir, { recursive: true })
 
 if (museum) {
     fs.copyFileSync(path.join(ROOT, 'web/museum/orbit/index.html'), path.join(outDir, 'index.html'))
-    fs.copyFileSync(path.join(ROOT, 'web/museum/orbit/orbit.css'), path.join(outDir, 'orbit.css'))
     fs.copyFileSync(path.join(ROOT, 'web/museum/drift/index.html'), path.join(meridianDir, 'index.html'))
 } else {
     // Copy static shell files from web/ -> outDir
-    for (const name of ['index.html', 'surface.html', 'orbit.css', 'aperture.svg', 'LICENSE.md']) {
+    for (const name of ['index.html', 'surface.html', 'aperture.svg', 'LICENSE.md']) {
         const src = path.join(ROOT, 'web', name)
         if (fs.existsSync(src)) fs.copyFileSync(src, path.join(outDir, name))
     }
+}
+
+const styles = [museum ? 'museum/orbit/orbit.css' : 'orbit.css', 'flight.css']
+fs.writeFileSync(path.join(outDir, 'orbit.css'), styles.map(file =>
+    fs.readFileSync(path.join(ROOT, 'web', file), 'utf8')).join('\n'))
+if (process.argv.includes('--dist') && !museum) {
+    fs.cpSync(path.join(ROOT, 'fonts'), path.join(outDir, 'fonts'), { recursive: true })
 }
 
 // Resolve rolldown CLI from local node_modules or fallback to upstream/node_modules

@@ -1,6 +1,6 @@
 // First Radical Tier-2 Visual Region Commission: THE PORCELAIN EXPANSE
 // Warm Bone (#F1EEE7) / Ink (#11110F) / Stone (#96958C) / Signal (#C7DA58) architectural gallery world.
-// Designed for WebGPU + WebGL2 TSL parity with <= 12 world draw calls (~34 total including player vessel)
+// Designed for WebGPU + WebGL2 TSL parity with < 55 active draw calls including the vessel
 // and zero idle draw calls while in Meridian Frontier (porcelainWorldGroup.visible = false).
 import {
     Fn,
@@ -11,6 +11,7 @@ import {
     dot,
     exp,
     float,
+    length,
     max,
     mix,
     normalWorld,
@@ -21,9 +22,11 @@ import {
     smoothstep,
     time as tslTime,
     uniform,
+    vec2,
     vec3,
     vec4
 } from 'three/tsl'
+import { mineralWash, resonanceWave } from './realm-materials.js'
 
 function mergeGeometries(T, geos) {
     const parts = []
@@ -155,8 +158,6 @@ export function createThresholdArch(T, parent, { pos, lookAt, brassMat }) {
 
 // ===========================================================================
 // THE PORCELAIN EXPANSE - Complete Tier-2 Commission World
-// Total world draw calls: 12 (TSL Sky + 4 Megastructure InstancedMeshes +
-// 2 Pendulum InstancedMeshes + 3 Resonance Arch InstancedMeshes + 2 Return Portal)
 // ===========================================================================
 export function createPorcelainExpanse(T, parent, {
     isMobile = false,
@@ -168,6 +169,8 @@ export function createPorcelainExpanse(T, parent, {
     onArchAwaken,
     onExpanseAwakened
 }) {
+    const wash = mineralWash(T)
+    const wave = resonanceWave(T)
     const uPorcelainAwaken = uniform(0.0)
     let awakenTarget = 0.0
     let awakenCurrent = 0.0
@@ -185,78 +188,60 @@ export function createPorcelainExpanse(T, parent, {
     const skyGroup = new T.Group()
     parent.add(skyGroup)
 
-    const skyMat = new T.MeshBasicNodeMaterial({ side: T.BackSide, depthWrite: false })
+    const skyMat = new T.MeshBasicNodeMaterial({ side: T.BackSide, depthWrite: false, fog: false })
     skyMat.colorNode = Fn(() => {
         const d = positionLocal.normalize()
         const t = tslTime.mul(0.014)
-        const h = clamp(d.y.mul(0.5).add(0.5), float(0.0), float(1.0))
-
-        // Bone #F1EEE7 horizon, soft alabaster #DED8CA mid-sky, pale stone-champagne zenith
-        const lowerFloor = vec3(0.845, 0.822, 0.772)
-        const boneHorizon = vec3(0.952, 0.941, 0.912)
-        const alabasterMid = vec3(0.878, 0.855, 0.802)
-        const champagneZenith = vec3(0.795, 0.774, 0.728)
-
-        const horizonBand = exp(abs(d.y.sub(0.02)).mul(-4.2))
-        const baseSky = mix(mix(lowerFloor, alabasterMid, smoothstep(float(0.28), float(0.62), h)), champagneZenith, smoothstep(float(0.62), float(0.98), h))
-        const withHorizon = mix(baseSky, boneHorizon, horizonBand.mul(0.88))
-
-        // Soft drifting mineral dust strata across the sunlit dome
-        const strataA = sin(d.y.mul(22.0).add(sin(d.x.mul(3.5).add(t)).mul(1.2))).mul(0.5).add(0.5)
-        const strataB = cos(d.z.mul(5.2).sub(d.x.mul(4.1)).add(t.mul(1.6))).mul(0.5).add(0.5)
-        const strataGlow = strataA.mul(strataB).mul(exp(abs(d.y.sub(0.18)).mul(-3.2)))
-
-        // Warm architectural studio sun glow
-        const sunDir = vec3(0.54, 0.62, 0.56).normalize()
-        const sunHalo = pow(max(float(0.0001), dot(d, sunDir)), float(14.0))
-
-        // Awakened gold-and-Signal (#C7DA58) atmospheric filigree ribbons
+        // A low winter sun illuminates the floating gallery from the right.
+        // Leeward faces pick up the cooler color of the cloud floor.
+        const sun = vec3(0.46, 0.28, -1).normalize()
+        const delta = length(d.sub(sun))
+        const uv = vec2(d.x.add(d.z.mul(0.64)), d.y.add(d.z.mul(0.2)))
+        const dust = wash(uv.mul(vec2(1.4, 2.8)).add(t))
+        const cirrus = wash(uv.mul(vec2(2.5, 6.1)).sub(t.mul(0.45)).add(dust.mul(0.24)))
+        const mist = smoothstep(float(0.24), float(1.25), dust.add(cirrus).sub(0.18))
+        const low = mix(vec3(0.05, 0.097, 0.151), vec3(0.33, 0.415, 0.46), mist)
+        const high = mix(vec3(0.085, 0.18, 0.245), vec3(0.62, 0.56, 0.47), mist)
+        const zenith = mix(low, high, smoothstep(float(-0.22), float(0.32), d.y))
+        const pearl = vec3(1.73, 1.29, 0.76)
+        const sky = mix(zenith, pearl, exp(abs(d.y.sub(0.055)).mul(-5.8)))
+        const sunHalo = exp(delta.mul(-5)).mul(2)
+        const disc = float(1).sub(smoothstep(float(0.062), float(0.064), delta))
         const ribbon = exp(abs(d.y.sub(0.28).add(sin(d.x.mul(4.0).add(t.mul(2.5))).mul(0.08))).mul(-16.0))
-        const awakenTint = mix(vec3(0.94, 0.84, 0.52), vec3(0.78, 0.855, 0.345), strataB)
-
-        return withHorizon
-            .add(vec3(0.04, 0.036, 0.026).mul(strataGlow))
-            .add(vec3(0.09, 0.075, 0.042).mul(sunHalo))
-            .add(awakenTint.mul(ribbon.mul(uPorcelainAwaken).mul(0.32)))
+        return sky.add(pearl.mul(sunHalo.add(disc.mul(3))))
+            .add(pearl.mul(ribbon).mul(uPorcelainAwaken))
     })()
     skyGroup.add(new T.Mesh(new T.SphereGeometry(14000, 40, 28), skyMat))
 
     // -----------------------------------------------------------------------
     // Shared TSL Matte Bone-Porcelain Ceramic Material (Stone veining + Fresnel + Awaken Filigree)
     // -----------------------------------------------------------------------
-    const ceramicMat = new T.MeshStandardNodeMaterial({
-        roughness: 0.42,
-        metalness: 0.08
-    })
+    function aerialPerspective(base, wp) {
+        const m = smoothstep(float(-150), float(80), wp.y)
+        const fog = mix(vec3(0.21, 0.294, 0.352), vec3(1.1, 0.92, 0.68), m)
+        return mix(base, fog, smoothstep(float(66), float(535), length(wp.sub(cameraPosition))).mul(0.94))
+    }
+    const ceramicMat = new T.MeshBasicNodeMaterial({ fog: false })
     ceramicMat.colorNode = Fn(() => {
         const wp = positionWorld
+        const n = normalWorld.normalize()
         const vd = cameraPosition.sub(wp).normalize()
-        const ndotv = max(float(0.0001), dot(normalWorld.normalize(), vd))
-        const fresnel = pow(max(float(0.0001), float(1.0).sub(ndotv)), float(2.6))
-
-        // Delicate world-space Stone (#96958C) porcelain micro-veining
-        const v1 = sin(wp.x.mul(0.045).add(wp.y.mul(0.018)).add(sin(wp.z.mul(0.038)).mul(1.8))).mul(0.5).add(0.5)
-        const v2 = cos(wp.z.mul(0.062).sub(wp.y.mul(0.024))).mul(0.5).add(0.5)
-        const vein = pow(max(float(0.0001), float(1.0).sub(abs(v1.sub(0.5)).mul(2.0))), float(7.0))
-
-        const bone = vec3(0.945, 0.933, 0.904)
-        const warmCream = vec3(0.905, 0.888, 0.848)
-        const stoneVein = vec3(0.64, 0.63, 0.585)
-        const base = mix(warmCream, bone, v2.mul(0.55).add(0.35))
-        const veined = mix(base, stoneVein, vein.mul(0.24))
-
-        // Soft warm Fresnel porcelain sheen
-        return mix(veined, vec3(0.99, 0.98, 0.95), fresnel.mul(0.32))
-    })()
-    ceramicMat.emissiveNode = Fn(() => {
-        const wp = positionWorld
-        // Architectural filigree veins along vertical flutes & horizontal seams wake up with uPorcelainAwaken
-        const fluteWave = sin(wp.y.mul(0.11).sub(tslTime.mul(1.35)).add(wp.x.mul(0.03))).mul(0.5).add(0.5)
-        const fineLine = pow(max(float(0.0001), float(1.0).sub(abs(sin(wp.y.mul(0.16).add(wp.z.mul(0.02)))).mul(1.0))), float(10.0))
-        const sigCol = vec3(0.78, 0.855, 0.345) // Signal #C7DA58
-        const goldCol = vec3(0.96, 0.8, 0.44)   // Champagne Gold
-        const filigree = mix(goldCol, sigCol, fluteWave)
-        return filigree.mul(fineLine).mul(uPorcelainAwaken).mul(1.28)
+        const sun = vec3(0.6, 0.56, -0.52).normalize()
+        const incidence = dot(n, sun)
+        const grazing = pow(max(float(0.0001), float(1).sub(abs(dot(n, vd)))), float(3.6))
+        const striation = wash(wp.xz.add(wp.y.mul(0.6)).mul(0.01))
+        const etched = abs(sin(wp.y.mul(0.094).add(wp.z.mul(0.054)).add(wp.x.mul(0.032)).add(striation.mul(1.8))))
+        const vein = exp(etched.mul(-20))
+        const sunlit = vec3(1.97, 1.56, 1.01)
+        const penumbra = mix(vec3(0.031, 0.062, 0.089), vec3(0.49, 0.485, 0.45), n.y.mul(0.48).add(0.48))
+        const alabaster = mix(penumbra, sunlit, smoothstep(float(-0.08), float(0.74), incidence))
+        // A sequence of diagonal gallery shadows lends the long flutes scale.
+        const bay = sin(wp.y.mul(0.057).sub(wp.x.mul(0.048)).add(wp.z.mul(0.016)))
+        const shade = mix(float(0.58), float(1), smoothstep(float(-0.77), float(-0.51), bay))
+        const glaze = alabaster.mul(shade).mul(striation.mul(0.23).add(0.88)).mul(float(1).sub(vein.mul(0.22)))
+        const note = wave.sample(wp).add(vein.mul(uPorcelainAwaken))
+        const marble = glaze.add(grazing.mul(0.24)).add(vec3(1.75, 0.83, 0.15).mul(note))
+        return aerialPerspective(marble, wp)
     })()
 
     const inkObsidianMat = new T.MeshStandardMaterial({
@@ -264,18 +249,22 @@ export function createPorcelainExpanse(T, parent, {
         metalness: 0.45,
         roughness: 0.38
     })
-    const champagneBrassMat = new T.MeshStandardMaterial({
-        color: 0xe6b873,
-        emissive: 0x5c3e18,
-        emissiveIntensity: 0.36,
-        metalness: 0.84,
-        roughness: 0.22
-    })
+    const champagneBrassMat = new T.MeshBasicNodeMaterial({ fog: false })
+    champagneBrassMat.colorNode = Fn(() => {
+        const n = normalWorld.normalize()
+        const view = cameraPosition.sub(positionWorld).normalize()
+        const ref = n.mul(dot(n, view).mul(2)).sub(view)
+        const amber = mix(vec3(0.125, 0.053, 0.021), vec3(0.643, 0.386, 0.151),
+            smoothstep(float(-0.6), float(0.38), ref.x.sub(ref.y)))
+        const gleam = exp(abs(ref.y.add(0.24)).mul(-13))
+        const gilding = amber.add(vec3(1.93, 1.34, 0.72).mul(gleam.add(wave.sample(positionWorld))))
+        return aerialPerspective(gilding, positionWorld)
+    })()
 
     const dummy = new T.Object3D()
 
     // -----------------------------------------------------------------------
-    // 2. Colossal Fluted Ivory Monolith Colonnades (1 InstancedMesh draw call)
+    // 2. Colossal Fluted Ivory Monolith Colonnades (2 draws)
     // -----------------------------------------------------------------------
     const colParts = []
     colParts.push(new T.CylinderGeometry(5.8, 7.2, 160, 12))
@@ -285,17 +274,25 @@ export function createPorcelainExpanse(T, parent, {
     const capMid = new T.CylinderGeometry(8.4, 8.4, 4, 12)
     capMid.translate(0, 22, 0)
     colParts.push(capMid)
-    for (let f = 0; f < 4; f++) {
-        const a = (f / 4) * Math.PI * 2
-        const rib = new T.BoxGeometry(1.4, 154, 1.9)
-        rib.translate(Math.cos(a) * 6.5, 0, Math.sin(a) * 6.5)
+    const flutes = isMobile ? 12 : 20
+    for (let f = 0; f < flutes; f++) {
+        const a = (f / flutes) * Math.PI * 2
+        const rib = new T.BoxGeometry(1.45, 154, 0.8)
+        rib.translate(6.5, 0, 0)
         rib.rotateY(-a)
         colParts.push(rib)
     }
+    colParts.push(new T.CylinderGeometry(7.8, 0.6, 36, 16).translate(0, -98, 0))
+    const ferrules = []
+    for (const y of [-80, -75, -72, 18, 22, 26, 75, 80]) {
+        ferrules.push(new T.CylinderGeometry(8.2, 8.2, y === -80 ? 4 : 1, 20).translate(0, y, 0))
+    }
+    ferrules.push(new T.OctahedronGeometry(3.6).scale(1, 3.6, 1).translate(0, -115, 0))
     const colonnadeGeo = mergeGeometries(T, colParts)
 
     const COLONNADE_COUNT = isMobile ? 22 : 30
     const colonnadeMesh = new T.InstancedMesh(colonnadeGeo, ceramicMat, COLONNADE_COUNT)
+    const brassColumns = new T.InstancedMesh(mergeGeometries(T, ferrules), champagneBrassMat, COLONNADE_COUNT)
     const colonnadeCoords = [
         // Grand foreground sanctuary avenue flanking arrival sightline (clear central axis toward Arch I)
         [-88, -20, -140, 1.35, 1.55], [88, -16, -140, 1.35, 1.55],
@@ -333,12 +330,13 @@ export function createPorcelainExpanse(T, parent, {
         }
         dummy.updateMatrix()
         colonnadeMesh.setMatrixAt(i, dummy.matrix)
+        brassColumns.setMatrixAt(i, dummy.matrix)
     }
     colonnadeMesh.instanceMatrix.needsUpdate = true
-    parent.add(colonnadeMesh)
+    parent.add(colonnadeMesh, brassColumns)
 
     // -----------------------------------------------------------------------
-    // 3. Sweeping Cantilevered Ceramic Arches & Vault Ribs (1 InstancedMesh draw call)
+    // 3. Sweeping Cantilevered Ceramic Arches & Vault Ribs (2 draws)
     // -----------------------------------------------------------------------
     const vaultParts = []
     vaultParts.push(new T.TorusGeometry(68, 4.6, 10, 42, Math.PI))
@@ -348,9 +346,18 @@ export function createPorcelainExpanse(T, parent, {
     const cantR = new T.BoxGeometry(28, 7.5, 11)
     cantR.translate(68, -4, 0)
     vaultParts.push(cantR)
-    const spineBeam = new T.BoxGeometry(92, 3.2, 5.2)
-    spineBeam.translate(0, 68.5, 0)
-    vaultParts.push(spineBeam)
+    // Grooved archivolts with hanging brass weights at each spring point.
+    const tracery = [new T.TorusGeometry(60.4, 0.72, 6, 48, Math.PI)]
+    for (const side of [-1, 1]) {
+        vaultParts.push(new T.TorusGeometry(68, 1.55, 8, 40, Math.PI).translate(0, 0, 6.4 * side))
+        tracery.push(new T.BoxGeometry(29, 1.2, 12).translate(68 * side, -7.2, 0))
+        tracery.push(new T.OctahedronGeometry(4.2).scale(1, 3.1, 1).translate(68 * side, -19, 0))
+    }
+    for (let i = 0; i <= 32; i += 4) {
+        const plate = new T.BoxGeometry(12, 1.2, 13)
+        plate.translate(66, 0, 0)
+        tracery.push(plate.rotateZ(i * Math.PI / 32))
+    }
     const vaultGeo = mergeGeometries(T, vaultParts)
 
     const VAULT_DEFS = [
@@ -368,18 +375,20 @@ export function createPorcelainExpanse(T, parent, {
         { pos: new T.Vector3(0, 4, 210), rot: [0, Math.PI, 0], sc: 1.4 }
     ]
     const vaultMesh = new T.InstancedMesh(vaultGeo, ceramicMat, VAULT_DEFS.length)
+    const vaultGold = new T.InstancedMesh(mergeGeometries(T, tracery), champagneBrassMat, VAULT_DEFS.length)
     VAULT_DEFS.forEach((v, i) => {
         dummy.position.copy(v.pos)
         dummy.rotation.set(v.rot[0], v.rot[1], v.rot[2])
         dummy.scale.setScalar(v.sc)
         dummy.updateMatrix()
         vaultMesh.setMatrixAt(i, dummy.matrix)
+        vaultGold.setMatrixAt(i, dummy.matrix)
     })
     vaultMesh.instanceMatrix.needsUpdate = true
-    parent.add(vaultMesh)
+    parent.add(vaultMesh, vaultGold)
 
     // -----------------------------------------------------------------------
-    // 4. Tilted Monumental Porcelain Rings (1 InstancedMesh draw call)
+    // 4. Tilted Monumental Porcelain Rings (2 draws)
     // -----------------------------------------------------------------------
     const RING_DEFS = [
         { pos: new T.Vector3(0, 28, -360), rot: [0.68, 0.24, 0.18], sc: 1.85, spin: 0.012 },
@@ -391,7 +400,13 @@ export function createPorcelainExpanse(T, parent, {
         { pos: new T.Vector3(0, -120, -280), rot: [Math.PI / 2.08, 0.06, 0.04], sc: 2.4, spin: 0.007 }
     ]
     const giantRingMesh = new T.InstancedMesh(new T.TorusGeometry(62, 2.6, 10, 56), ceramicMat, RING_DEFS.length)
-    parent.add(giantRingMesh)
+    const armillary = [new T.TorusGeometry(56.8, 0.33, 6, 76), new T.TorusGeometry(68.5, 0.5, 6, 76)]
+    for (let i = 0; i < 72; i += 2) {
+        armillary.push(new T.BoxGeometry(i % 6 ? 3 : 11.6, i % 6 ? 0.4 : 1.3, 1.5)
+            .translate(65, 0, 0).rotateZ(i * Math.PI / 36))
+    }
+    const ringGold = new T.InstancedMesh(mergeGeometries(T, armillary), champagneBrassMat, RING_DEFS.length)
+    parent.add(giantRingMesh, ringGold)
 
     // -----------------------------------------------------------------------
     // 5. Suspended Matte-Obsidian & Champagne-Brass Plumb Pendulums (2 InstancedMesh draws)
@@ -444,7 +459,7 @@ export function createPorcelainExpanse(T, parent, {
     const tmpPendDir = new T.Vector3()
 
     // -----------------------------------------------------------------------
-    // 6. The Three Resonance Arches (Signature Discovery, 3 InstancedMesh draws)
+    // 6. The Three Resonance Arches (Signature Discovery, 5 InstancedMesh draws)
     // -----------------------------------------------------------------------
     const ARCH_DEFS = [
         {
@@ -518,7 +533,8 @@ export function createPorcelainExpanse(T, parent, {
     })
     const resHaloMesh = new T.InstancedMesh(new T.TorusGeometry(17.2, 0.45, 8, 48), resHaloMat, ARCH_DEFS.length)
 
-    const haloDormantCol = new T.Color(0xb8ae96)
+    const updateCrown = createCrown(T, parent, ARCH_DEFS, champagneBrassMat, ceramicMat, isMobile)
+    const haloDormantCol = new T.Color(0x6e3918)
     const haloAwakeCol = new T.Color(0xc7da58)
     ARCH_DEFS.forEach((a, i) => {
         dummy.position.copy(a.pos)
@@ -604,6 +620,7 @@ export function createPorcelainExpanse(T, parent, {
         const arch = ARCH_DEFS[idx]
         if (!arch || arch.awakened) return false
         arch.awakened = true
+        wave.emit(arch.pos)
         const awakenedCount = ARCH_DEFS.filter(a => a.awakened).length
         awakenTarget = awakenedCount / ARCH_DEFS.length
 
@@ -633,6 +650,8 @@ export function createPorcelainExpanse(T, parent, {
         // Smoothly animate uPorcelainAwaken filigree glow
         awakenCurrent += (awakenTarget - awakenCurrent) * Math.min(1, dt * 1.4)
         uPorcelainAwaken.value = awakenCurrent
+        wave.advance(dt)
+        updateCrown(dt, time, pilot.position)
 
         // Gentle imperceptible spin on colossal tilted porcelain rings
         for (let i = 0; i < RING_DEFS.length; i++) {
@@ -642,8 +661,10 @@ export function createPorcelainExpanse(T, parent, {
             dummy.scale.setScalar(r.sc)
             dummy.updateMatrix()
             giantRingMesh.setMatrixAt(i, dummy.matrix)
+            ringGold.setMatrixAt(i, dummy.matrix)
         }
         giantRingMesh.instanceMatrix.needsUpdate = true
+        ringGold.instanceMatrix.needsUpdate = true
 
         // Jointed giant plumb pendulums (Rapier JointData.spherical when ready, sine fallback otherwise)
         const useRapier = Boolean(physics && physics.isRapier())
@@ -699,6 +720,7 @@ export function createPorcelainExpanse(T, parent, {
                 const dist = pilot.position.distanceTo(a.pos)
                 if (dist < 24) {
                     if (!a.awakened) awakenArch(i)
+                    else if (a.thermalCooldown <= 0) wave.emit(a.pos)
                     if (a.thermalCooldown <= 0) {
                         a.thermalCooldown = 3.2
                         // Ascending harmonic thermal draft: buoyant upward lift + smooth glide impulse
@@ -745,28 +767,27 @@ export function createPorcelainExpanse(T, parent, {
         }
     }
 
-    function getWaypoints() {
-        return [
-            ...ARCH_DEFS.map(a => ({
-                id: a.id,
-                edition: a.edition,
-                name: a.name,
-                subtitle: a.awakened ? 'Awakened · Harmonic Thermal Draft' : a.subtitle,
-                p: a.pos,
-                accent: a.awakened ? '#c7da58' : '#96958c',
-                awakened: a.awakened
-            })),
-            {
-                id: 'return-meridian',
-                edition: 'PORTAL · RETURN',
-                name: 'Meridian Return Aperture',
-                subtitle: 'Cross back into dark-space Meridian Frontier',
-                p: RETURN_POS,
-                accent: '#d9a166',
-                awakened: false
-            }
-        ]
-    }
+    const waypoints = [
+        ...ARCH_DEFS.map(a => ({
+            id: a.id,
+            edition: a.edition,
+            name: a.name,
+            get subtitle() { return a.awakened ? 'Awakened · Harmonic Thermal Draft' : a.subtitle },
+            p: a.pos,
+            get accent() { return a.awakened ? '#c7da58' : '#96958c' },
+            get awakened() { return a.awakened }
+        })),
+        {
+            id: 'return-meridian',
+            edition: 'PORTAL · RETURN',
+            name: 'Meridian Return Aperture',
+            subtitle: 'Cross back into dark-space Meridian Frontier',
+            p: RETURN_POS,
+            accent: '#d9a166',
+            awakened: false
+        }
+    ]
+    function getWaypoints() { return waypoints }
 
     function setDustVisible(visible) {
         dustMesh.visible = Boolean(visible)
@@ -814,5 +835,55 @@ export function createPorcelainExpanse(T, parent, {
             awakenValue: +awakenCurrent.toFixed(2),
             maxPendulumSwingDeg: +Math.max(...PENDULUM_DEFS.map(p => p.swingRad * 180 / Math.PI)).toFixed(2)
         })
+    }
+}
+
+// Shaped like an organ register. Proximity raises the pipes and a note
+// fans them open around the flight corridor. Both halves share one pivot.
+function createCrown(T, parent, arches, brass, ceramic, mobile) {
+    const rows = mobile ? 11 : 17
+    const count = arches.length * rows * 2
+    const shaft = new T.CylinderGeometry(0.64, 0.76, 1, 8).translate(0, 0.5, 0)
+    const tip = new T.CylinderGeometry(0.8, 0.8, 1.28, 8)
+    const pipes = new T.InstancedMesh(shaft, ceramic, count)
+    const caps = new T.InstancedMesh(tip, brass, count)
+    pipes.frustumCulled = caps.frustumCulled = false
+    parent.add(pipes, caps)
+    const pivot = new T.Object3D()
+    const arm = new T.Object3D()
+    pivot.add(arm)
+    const lift = new Float32Array(arches.length)
+    return (dt, time, position) => {
+        let index = 0
+        for (let i = 0; i < arches.length; i++) {
+            const arch = arches[i]
+            const near = Math.max(0, 1 - position.distanceTo(arch.pos) / 135)
+            const target = arch.awakened ? 1 : near * near * 0.68
+            lift[i] += (target - lift[i]) * (1 - Math.exp(-dt * 2.6))
+            pivot.position.copy(arch.pos)
+            pivot.lookAt(arch.lookAt)
+            pivot.updateMatrixWorld()
+            for (const side of [-1, 1]) {
+                for (let j = 0; j < rows; j++) {
+                    const f = j / (rows - 1)
+                    const angle = side * (0.14 + f * (1.08 + lift[i] * 0.86))
+                    const dx = Math.sin(angle), dy = Math.cos(angle)
+                    const x = dx * 24, y = 14 + dy * 24
+                    const pitch = Math.cos(f * Math.PI * 2.8) * 3.5
+                    const vibration = Math.sin(f * 7.4 - time * 2.8) * 6
+                    const h = 6 + (1 - f) * 9 + pitch + lift[i] * (9 + vibration)
+                    arm.position.set(x, y, 0)
+                    arm.rotation.z = -angle
+                    arm.scale.set(1, h, 1)
+                    arm.updateMatrixWorld()
+                    pipes.setMatrixAt(index, arm.matrixWorld)
+                    arm.position.set(x + dx * h, y + dy * h, 0)
+                    arm.scale.set(1, 1, 1)
+                    arm.updateMatrixWorld()
+                    caps.setMatrixAt(index++, arm.matrixWorld)
+                }
+            }
+        }
+        pipes.instanceMatrix.needsUpdate = caps.instanceMatrix.needsUpdate = true
     }
 }

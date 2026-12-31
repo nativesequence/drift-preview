@@ -3,7 +3,7 @@
 // High-contrast sumi-e calligraphic monochrome expanse: TSL living liquid-ink ocean with vertex swells
 // and live ship-proximity wake, rice-paper & charcoal ink-wash sky dome, instanced brushed-obsidian
 // stelae & curved torii arches, sea-skimming spray plumes & Brushstroke Surge, and 3 Calligraphic Seals.
-// Total world draw calls: 13 (~38-42 total including player vessel; strictly < 55 on desktop & mobile)
+// Instanced details and a single wake ribbon keep the complete view under 55 draws.
 // and zero idle draw calls when outside The Ink Sea (inkWorldGroup.visible = false).
 import {
     Fn,
@@ -25,10 +25,12 @@ import {
     smoothstep,
     time as tslTime,
     uniform,
+    uv,
     vec2,
     vec3,
     vec4
 } from 'three/tsl'
+import { mineralWash, resonanceWave } from './realm-materials.js'
 
 function mergeGeometries(T, geos) {
     const parts = []
@@ -172,10 +174,6 @@ export function createInkThresholdArch(T, parent, { pos, lookAt, brassMat }) {
 
 // ===========================================================================
 // THE INK SEA - Second Radical Tier-2 Visual Region Commission
-// Total world draw calls: 13
-//   1 Sky Dome + 1 Living Liquid-Ink Ocean + 1 Stelae + 1 Torii Arches +
-//   2 Floating Ink-Drops (body + rings) + 3 Calligraphic Seals +
-//   1 Sea-Skim Spray Plume Pool + 1 Silver Ink Mist + 2 Return Aperture
 // ===========================================================================
 export function createInkSea(T, parent, {
     isMobile = false,
@@ -187,6 +185,8 @@ export function createInkSea(T, parent, {
     onSealAwaken,
     onInkSeaAwakened
 }) {
+    const wash = mineralWash(T)
+    const wave = resonanceWave(T)
     const uInkAwaken = uniform(0.0)
     const uShipPos = uniform(new T.Vector3(0, 17, -40))
     const uShipDir = uniform(new T.Vector3(0, 0, -1))
@@ -218,45 +218,27 @@ export function createInkSea(T, parent, {
         const t = tslTime.mul(0.016)
         const h = clamp(d.y, float(-0.15), float(1.0))
 
-        // Pale rice-paper silver horizon (#D7D5CE) sweeping into expressive charcoal ink-wash zenith
-        const riceHorizon = vec3(0.843, 0.835, 0.808)
-        const silverMist = vec3(0.71, 0.705, 0.688)
-        const charcoalMid = vec3(0.27, 0.276, 0.286)
-        const sumiZenith = vec3(0.088, 0.092, 0.098)
+        // Wet wash at the horizon, dry charcoal above. Sampling a folded
+        // direction field avoids a hard seam through the back of the dome.
+        const uv = vec2(d.x.add(d.z.mul(0.41)), d.y.sub(d.z.mul(0.12)))
+        const brush = wash(uv.mul(vec2(0.8, 2.6)).add(t))
+        const wisps = wash(uv.mul(vec2(2.2, 11.5)).sub(t.mul(0.65)).add(brush.mul(0.19)))
+        const pigment = brush.mul(0.72).add(wisps.mul(0.28))
+        const rice = vec3(0.96, 0.86, 0.72)
+        const storm = mix(vec3(0.052, 0.075, 0.104), vec3(0.36, 0.412, 0.426), pigment)
+        const sky = mix(rice, storm, smoothstep(float(0.025), float(0.56), h.add(pigment.sub(0.52).mul(0.45))))
+        const paper = sky.mul(wisps.mul(0.32).add(0.86))
 
-        // Layered drifting sumi-e ink-wash cloud strokes across upper dome
-        const w1 = sin(d.x.mul(4.2).add(d.z.mul(2.8)).add(t)).mul(0.5).add(0.5)
-        const w2 = cos(d.z.mul(6.8).sub(d.x.mul(5.1)).add(w1.mul(2.1)).sub(t.mul(0.8))).mul(0.5).add(0.5)
-        const washBrush = smoothstep(float(0.24), float(0.82), w1.mul(0.58).add(w2.mul(0.42)))
-
-        const baseGrad = mix(
-            mix(riceHorizon, silverMist, smoothstep(float(0.0), float(0.2), h)),
-            mix(charcoalMid, sumiZenith, washBrush.mul(0.65).add(smoothstep(float(0.42), float(0.95), h).mul(0.35))),
-            smoothstep(float(0.14), float(0.72), h)
-        )
-
-        // Crisp misty rice-paper horizon band right above sea level
-        const horizonGlow = exp(abs(d.y.sub(0.025)).mul(-7.5))
-        const withMist = mix(baseGrad, riceHorizon, horizonGlow.mul(0.88))
-
-        // Distant faint sumi mountain-ink silhouettes along the horizon line
-        const ridge = sin(d.x.mul(14.0).add(d.z.mul(9.0))).mul(0.022).add(cos(d.x.mul(27.0).sub(d.z.mul(19.0))).mul(0.011)).add(0.036)
-        const mtnMask = smoothstep(float(0.0), float(0.012), d.y).mul(float(1.0).sub(smoothstep(ridge.sub(0.018), ridge.add(0.008), d.y)))
-        const withMountains = mix(withMist, vec3(0.36, 0.365, 0.37), mtnMask.mul(0.42))
-
-        // Stark pale chalk moon / aperture sun disc suspended in the charcoal mist
-        const moonDir = vec3(-0.34, 0.36, -0.87).normalize()
-        const mDot = max(float(0.0001), dot(d, moonDir))
-        const moonHalo = pow(mDot, float(22.0)).mul(0.34)
-        const moonDisc = smoothstep(float(0.9965), float(0.9985), mDot).mul(0.75)
-
-        // Awakened luminous silver-white & Signal (#C7DA58) calligraphic sky brushstrokes
-        const brushRibbon = exp(abs(d.y.sub(0.26).add(sin(d.x.mul(5.2).add(t.mul(2.2))).mul(0.075))).mul(-18.0))
-        const awakenTint = mix(vec3(0.95, 0.94, 0.91), vec3(0.78, 0.855, 0.345), w2)
-
-        return withMountains
-            .add(vec3(0.92, 0.91, 0.88).mul(moonHalo.add(moonDisc)))
-            .add(awakenTint.mul(brushRibbon.mul(uInkAwaken).mul(0.42)))
+        // A copper sun and the missing bite of its eclipse rejoin with each seal.
+        const sun = vec3(-0.116, 0.342, -1.0).normalize()
+        const delta = length(d.sub(sun))
+        const disc = float(1).sub(smoothstep(float(0.085), float(0.087), delta))
+        const halo = exp(abs(delta.sub(0.086)).mul(-22))
+        const moon = vec3(uInkAwaken.mul(0.145).sub(0.035), 0.378, -1.0).normalize()
+        const crescent = smoothstep(float(0.074), float(0.077), length(d.sub(moon)))
+        const copper = mix(vec3(1.62, 0.205, 0.047), vec3(2.75, 1.59, 0.48), uInkAwaken)
+        const glow = paper.add(copper.mul(halo).mul(0.19))
+        return mix(glow, copper.mul(wisps.add(0.64)), disc.mul(crescent))
     })()
     skyGroup.add(new T.Mesh(new T.SphereGeometry(14000, 40, 28), skyMat))
 
@@ -307,8 +289,10 @@ export function createInkSea(T, parent, {
         const swellH = sin(pA).mul(1.75).add(cos(pB).mul(1.45)).add(sin(pC).mul(0.95))
 
         // Fine calligraphic surface ripples
-        const fineX = cos(wx.mul(0.075).add(wz.mul(0.045)).add(t.mul(1.3))).mul(0.055)
-        const fineZ = sin(wz.mul(0.082).sub(wx.mul(0.038)).sub(t.mul(1.1))).mul(0.055)
+        const curl = wash(vec2(wx, wz).mul(vec2(0.006, 0.017)).add(t.mul(0.025))).sub(0.48)
+        const grain = wash(vec2(wx, wz).mul(vec2(0.024, 0.16)).sub(t.mul(0.052)).add(curl.mul(0.21))).sub(0.48)
+        const fineX = cos(wx.mul(0.075).add(wz.mul(0.045)).add(t.mul(1.3))).mul(0.029).add(curl.mul(0.26))
+        const fineZ = sin(wz.mul(0.082).sub(wx.mul(0.038)).sub(t.mul(1.1))).mul(0.035).add(grain.mul(0.55))
 
         const dhdx = cos(pA).mul(0.0245).add(cos(pC).mul(0.0105)).add(fineX)
         const dhdz = sin(pB).mul(-0.0275).sub(cos(pC).mul(0.0142)).add(fineZ)
@@ -320,7 +304,7 @@ export function createInkSea(T, parent, {
         const lowMask = float(1.0).sub(smoothstep(float(5.0), float(34.0), uShipHeight))
         const spdMask = clamp(uShipSpeed.div(85.0), float(0.25), float(1.45))
 
-        // Project onto ship heading axis for trailing sumi brush wake behind the vessel
+        // Surface velocity drives the wake even when the pilot turns in a drift.
         const fwdXZ = vec2(uShipDir.x, uShipDir.z)
         const fwdLen = max(float(0.001), length(fwdXZ))
         const fDir = fwdXZ.div(fwdLen)
@@ -328,11 +312,12 @@ export function createInkSea(T, parent, {
         const along = dot(relXZ, fDir) // negative = behind ship
         const perp = abs(relXZ.x.mul(fDir.y).sub(relXZ.y.mul(fDir.x)))
 
-        const trailBehind = smoothstep(float(10.0), float(-10.0), along).mul(exp(max(float(0.0), along.negate()).mul(-0.0095)))
-        const trailWidth = float(4.8).add(max(float(0.0), along.negate()).mul(0.105))
-        const trailStroke = exp(perp.div(trailWidth).mul(perp.div(trailWidth)).mul(-2.1)).mul(trailBehind)
-        const wakeRings = pow(max(float(0.0001), sin(dist.mul(0.48).sub(t.mul(8.8))).mul(0.5).add(0.5)), float(6.0)).mul(exp(dist.mul(-0.03)))
-        const wakeMask = clamp(trailStroke.mul(1.18).add(wakeRings.mul(0.95)), float(0.0), float(1.0)).mul(lowMask).mul(spdMask)
+        const behind = max(float(0), along.negate())
+        const retreat = exp(behind.mul(-0.033)).mul(float(1).sub(smoothstep(float(-8), float(1), along)))
+        const edge = perp.sub(behind.mul(0.39)).sub(2.5).add(grain.mul(2)).add(curl.mul(3.2))
+        const trailStroke = exp(abs(edge).mul(-0.78)).mul(retreat)
+        const wakeRings = exp(abs(edge.sub(2.8)).mul(-2.5)).mul(retreat)
+        const wakeMask = clamp(trailStroke.add(wakeRings).mul(lowMask).mul(spdMask), float(0), float(1))
 
         // Analytical surface normal perturbed by ripples
         const wakePerturb = sin(dist.mul(0.45).sub(t.mul(8.8))).mul(exp(dist.mul(-0.03))).mul(0.24).mul(lowMask)
@@ -341,24 +326,30 @@ export function createInkSea(T, parent, {
         const ndotv = max(float(0.0001), dot(nrm, viewDir))
         const fresnel = pow(max(float(0.0001), float(1.0).sub(ndotv)), float(5.4))
 
-        // Crisp specular glint from pale chalk moon across wet sumi wave facets
-        const lightDir = vec3(-0.34, 0.38, -0.86).normalize()
+        // Mirror the copper sun's direction across the wet facets.
+        const lightDir = vec3(-0.116, 0.342, -1.0).normalize()
         const halfVec = lightDir.add(viewDir).normalize()
         const spec = pow(max(float(0.0001), dot(nrm, halfVec)), float(82.0))
         const slopeHighlight = smoothstep(float(0.06), float(0.19), abs(dhdx).add(abs(dhdz)))
 
         // Deep glossy obsidian liquid-ink base (#08090C) with restrained silver wet-sheen reflections
-        const lacquerInk = vec3(0.018, 0.02, 0.026)
+        const lacquerInk = vec3(0.004, 0.009, 0.018)
         const inkTrough = vec3(0.055, 0.058, 0.068)
-        const wetReflect = vec3(0.42, 0.425, 0.435)
+        const wetReflect = vec3(0.46, 0.57, 0.64)
         let col = mix(lacquerInk, inkTrough, slopeHighlight.mul(0.72))
         col = mix(col, wetReflect, fresnel.mul(0.5))
-        col = col.add(vec3(0.96, 0.95, 0.92).mul(spec.mul(1.1)))
+        const glint = mix(vec3(1.8, 0.55, 0.16), vec3(2.6, 2.14, 1.4), spec)
+        col = col.add(glint.mul(spec.mul(1.45)))
+        // Break the reflected sky into dark flecks where the surface tilts.
+        const mirrored = nrm.mul(ndotv.mul(2)).sub(viewDir)
+        const silhouettes = wash(mirrored.xz.mul(3.1).add(curl.mul(0.25)))
+        const bank = smoothstep(float(0.02), float(0.22), silhouettes.sub(mirrored.y))
+        col = col.mul(float(1).sub(bank.mul(fresnel).mul(0.68)))
 
         // Sharp chalk-white sumi foam crest ridges along swell peaks
         const crestWave = smoothstep(float(2.45), float(3.8), swellH)
         const brushGrain = sin(wx.mul(0.18).add(wz.mul(0.14)).add(t.mul(0.9))).mul(0.5).add(0.5)
-        const foam = crestWave.mul(smoothstep(float(0.42), float(0.84), brushGrain))
+        const foam = crestWave.mul(smoothstep(float(0.68), float(1.15), brushGrain.mul(0.4).add(grain).add(curl).add(0.33)))
         col = mix(col, vec3(0.92, 0.91, 0.88), foam.mul(0.78))
 
         // Live calligraphic ship wake in crisp chalk-white + Signal (#C7DA58) inner edge spark
@@ -370,17 +361,21 @@ export function createInkSea(T, parent, {
         const veinWave = abs(sin(wx.mul(0.028).add(sin(wz.mul(0.022).add(t.mul(0.45))).mul(2.1)).sub(t.mul(0.65))))
         const veinLine = pow(max(float(0.0001), float(1.0).sub(veinWave)), float(13.0))
         const veinCol = mix(vec3(0.94, 0.93, 0.9), sigCol, brushGrain.mul(0.75))
-        col = col.add(veinCol.mul(veinLine).mul(uInkAwaken).mul(0.92))
+        const breaking = smoothstep(float(-0.16), float(0.33), grain.add(curl))
+        col = col.add(veinCol.mul(veinLine).mul(uInkAwaken).mul(breaking).mul(0.52))
+        col = col.add(vec3(1.9, 0.85, 0.33).mul(wave.sample(wp)).mul(breaking.add(0.26)))
 
         // Seamless distance mist fade into misty rice-paper horizon (#D7D5CE) beyond mid-range
         const camDist = length(cameraPosition.sub(wp))
-        const fogFac = smoothstep(float(520.0), float(1620.0), camDist)
-        return mix(col, vec3(0.843, 0.835, 0.808), fogFac)
+        const fogFac = smoothstep(float(145.0), float(820.0), camDist)
+        return mix(col, vec3(0.83, 0.76, 0.67), fogFac)
     })()
 
     const oceanMesh = new T.Mesh(oceanGeo, oceanMat)
     oceanMesh.position.set(0, 0, -340)
     parent.add(oceanMesh)
+    addCliffs(T, parent, isMobile, wash)
+    const stroke = createWake(T, parent, isMobile, oceanMat.positionNode, wash)
 
     // -----------------------------------------------------------------------
     // Shared TSL Brushed-Obsidian Stelae Material (dry-brush grain + silver rim + uInkAwaken veins)
@@ -396,9 +391,9 @@ export function createInkSea(T, parent, {
         const fresnel = pow(max(float(0.0001), float(1.0).sub(ndotv)), float(2.8))
 
         // Vertical sumi-e dry-brush striations along monolithic faces
-        const stroke = sin(wp.x.mul(0.18).add(wp.z.mul(0.14)).add(sin(wp.y.mul(0.035)).mul(1.6))).mul(0.5).add(0.5)
-        const deepInk = vec3(0.055, 0.058, 0.062)
-        const charcoal = vec3(0.14, 0.144, 0.15)
+        const stroke = wash(vec2(wp.x.add(wp.z).mul(0.12), wp.y.mul(0.007)))
+        const deepInk = vec3(0.007, 0.012, 0.02)
+        const charcoal = vec3(0.105, 0.146, 0.19)
         const base = mix(deepInk, charcoal, stroke.mul(0.52))
         // Crisp silver-chalk silhouette rim so obsidian architecture cuts dramatically against dark & pale sky
         return mix(base, vec3(0.82, 0.815, 0.785), fresnel.mul(0.52))
@@ -409,7 +404,11 @@ export function createInkSea(T, parent, {
         const brushVein = pow(max(float(0.0001), float(1.0).sub(abs(sin(wp.y.mul(0.13).add(wp.z.mul(0.022)))))), float(10.0))
         const chalk = vec3(0.95, 0.94, 0.91)
         const sig = vec3(0.78, 0.855, 0.345)
-        return mix(chalk, sig, flow).mul(brushVein).mul(uInkAwaken).mul(1.35)
+        const note = vec3(2.1, 0.65, 0.2).mul(wave.sample(wp))
+        const mist = smoothstep(float(95), float(700), length(cameraPosition.sub(wp)))
+        const low = float(1).sub(smoothstep(float(0), float(55), wp.y))
+        const fog = vec3(0.54, 0.53, 0.49).mul(mist).mul(low.mul(0.35).add(0.49))
+        return mix(chalk, sig, flow).mul(brushVein).mul(uInkAwaken).add(note).add(fog)
     })()
 
     const chalkTrimMat = new T.MeshStandardMaterial({
@@ -461,7 +460,7 @@ export function createInkSea(T, parent, {
         if (preset) {
             dummy.position.set(preset[0], preset[1], preset[2])
             dummy.rotation.set(0, (i * 0.52) % Math.PI, (i % 4 === 0 ? 0.035 : -0.025))
-            dummy.scale.set(preset[3], preset[4], preset[3])
+            dummy.scale.set(preset[3], preset[4] * (0.48 + 0.32 * Math.sin(i * 2.1)), preset[3])
         } else {
             const ang = rand() * Math.PI * 2
             const r = 460 + rand() * 520
@@ -482,20 +481,25 @@ export function createInkSea(T, parent, {
     parent.add(stelaMesh)
 
     // -----------------------------------------------------------------------
-    // 4. Sweeping Curved Ink-Stroke Torii Arches (1 InstancedMesh draw call)
+    // 4. Sweeping Curved Ink-Stroke Torii Arches (2 draws)
     // -----------------------------------------------------------------------
     const toriiParts = []
     for (const side of [-1, 1]) {
         const col = new T.CylinderGeometry(3.2, 4.4, 96, 10)
         col.translate(side * 46, 42, 0)
         toriiParts.push(col)
-        const ear = new T.BoxGeometry(22, 4.6, 8.2)
-        ear.rotateZ(side * 0.28)
-        ear.translate(side * 58, 92, 0)
-        toriiParts.push(ear)
     }
-    const topArc = new T.BoxGeometry(108, 6.2, 9.6)
-    topArc.translate(0, 88, 0)
+    const topArc = new T.BoxGeometry(132, 5.7, 10, 32)
+    const rim = new T.BoxGeometry(140, 1.05, 12, 32)
+    // Swept lintel with rising tips.
+    for (const beam of [topArc, rim]) {
+        const attr = beam.attributes.position
+        for (let i = 0; i < attr.count; i++) {
+            const t = attr.getX(i) / 68
+            attr.setY(i, attr.getY(i) + 86 + 10.5 * t ** 4 + (beam === rim ? 3.4 : 0))
+        }
+        beam.computeVertexNormals()
+    }
     toriiParts.push(topArc)
     const tieBeam = new T.BoxGeometry(96, 3.8, 6.4)
     tieBeam.translate(0, 72, 0)
@@ -514,15 +518,34 @@ export function createInkSea(T, parent, {
         { pos: new T.Vector3(0, -4, 210), rotY: Math.PI, sc: 1.15 }
     ]
     const toriiMesh = new T.InstancedMesh(toriiGeo, inkStoneMat, TORII_DEFS.length)
+    const inlays = [rim]
+    for (const side of [-1, 1]) {
+        for (const h of [8, 11, 68, 76, 82]) {
+            const collar = new T.CylinderGeometry(4.7, 4.7, h === 8 || h === 76 ? 2.1 : 0.7, 16)
+            inlays.push(collar.translate(side * 46, h, 0))
+        }
+        for (let i = 0; i < 7; i++) {
+            const x = side * (25 + 2.6 * i)
+            const drop = 12 + i * i * 0.59
+            inlays.push(new T.CylinderGeometry(0.10, 0.10, drop, 4).translate(x, 71 - drop / 2, 0))
+            inlays.push(new T.OctahedronGeometry(1.05).scale(1, 3, 1).translate(x, 71 - drop, 0))
+        }
+    }
+    const gold = new T.MeshStandardMaterial({
+        color: 0xe8bb72, metalness: 0.72, roughness: 0.3,
+        emissive: 0x995226, emissiveIntensity: 0.48
+    })
+    const toriiGold = new T.InstancedMesh(mergeGeometries(T, inlays), gold, TORII_DEFS.length)
     TORII_DEFS.forEach((tr, i) => {
         dummy.position.copy(tr.pos)
         dummy.rotation.set(0, tr.rotY, 0)
         dummy.scale.setScalar(tr.sc)
         dummy.updateMatrix()
         toriiMesh.setMatrixAt(i, dummy.matrix)
+        toriiGold.setMatrixAt(i, dummy.matrix)
     })
     toriiMesh.instanceMatrix.needsUpdate = true
-    parent.add(toriiMesh)
+    parent.add(toriiMesh, toriiGold)
 
     // -----------------------------------------------------------------------
     // 5. Floating Ink-Drop Monoliths & Silver-Chalk Rings (2 InstancedMesh draws)
@@ -646,7 +669,7 @@ export function createInkSea(T, parent, {
     })
     const sealHaloMesh = new T.InstancedMesh(new T.TorusGeometry(17.5, 0.5, 8, 48), sealHaloMat, SEAL_DEFS.length)
 
-    const sealDormantCol = new T.Color(0xe6e4dc)
+    const sealDormantCol = new T.Color(0xff9e51)
     const sealAwakeCol = new T.Color(0xc7da58)
     SEAL_DEFS.forEach((s, i) => {
         dummy.position.copy(s.pos)
@@ -789,6 +812,7 @@ export function createInkSea(T, parent, {
         const seal = SEAL_DEFS[idx]
         if (!seal || seal.awakened) return false
         seal.awakened = true
+        wave.emit(seal.pos)
         const awakenedCount = SEAL_DEFS.filter(s => s.awakened).length
         awakenTarget = awakenedCount / SEAL_DEFS.length
 
@@ -812,6 +836,7 @@ export function createInkSea(T, parent, {
     }
 
     function clearSpray() {
+        stroke.clear()
         for (let i = 0; i < SPRAY_POOL; i++) {
             spraySlots[i].active = false
             sprayMesh.setMatrixAt(i, zeroMat)
@@ -848,12 +873,14 @@ export function createInkSea(T, parent, {
 
         // Update ocean shader ship-proximity wake uniforms
         uShipPos.value.copy(pilot.position)
-        uShipDir.value.copy(kinematics.forward)
+        uShipDir.value.copy(kinematics.velocity.lengthSq() > 0.01 ? kinematics.velocity : kinematics.forward)
         uShipSpeed.value = liveSpeed
         uShipHeight.value = altitude
 
         // Sea-skimming Brushstroke Surge & liquid-ink spray plumes (y < 22m at speed)
         const isSkimming = !paused && altitude < 22.0 && liveSpeed > 34
+        stroke.update(dt, pilot.position, isSkimming)
+        wave.advance(dt)
         if (isSkimming) {
             const prox = Math.max(0, Math.min(1, (22.0 - altitude) / 16.0))
             const spdNorm = Math.max(0.3, Math.min(1.4, liveSpeed / 110))
@@ -967,6 +994,7 @@ export function createInkSea(T, parent, {
                 const dist = pilot.position.distanceTo(s.pos)
                 if (dist < 25) {
                     if (!s.awakened) awakenSeal(i)
+                    else if (s.surgeCooldown <= 0) wave.emit(s.pos)
                     if (s.surgeCooldown <= 0) {
                         s.surgeCooldown = 3.2
                         kinematics.addExternalBoost(64, 155)
@@ -983,7 +1011,7 @@ export function createInkSea(T, parent, {
             awakenedCount: SEAL_DEFS.filter(s => s.awakened).length,
             totalSeals: SEAL_DEFS.length,
             fullyAwakened,
-            skimCharge,
+            skimIntensity: skimCharge,
             altitude,
             returnDist: pilot.position.distanceTo(RETURN_POS)
         }
@@ -1002,28 +1030,27 @@ export function createInkSea(T, parent, {
         }
     }
 
-    function getWaypoints() {
-        return [
-            ...SEAL_DEFS.map(s => ({
-                id: s.id,
-                edition: s.edition,
-                name: s.name,
-                subtitle: s.awakened ? 'Awakened · Brushstroke Surge Seal' : s.subtitle,
-                p: s.pos,
-                accent: s.awakened ? '#c7da58' : '#e8e6de',
-                awakened: s.awakened
-            })),
-            {
-                id: 'return-meridian',
-                edition: 'PORTAL · RETURN',
-                name: 'Meridian Return Aperture',
-                subtitle: 'Cross back into dark-space Meridian Frontier',
-                p: RETURN_POS,
-                accent: '#d9a166',
-                awakened: false
-            }
-        ]
-    }
+    const waypoints = [
+        ...SEAL_DEFS.map(s => ({
+            id: s.id,
+            edition: s.edition,
+            name: s.name,
+            get subtitle() { return s.awakened ? 'Awakened · Brushstroke Surge Seal' : s.subtitle },
+            p: s.pos,
+            get accent() { return s.awakened ? '#c7da58' : '#e8e6de' },
+            get awakened() { return s.awakened }
+        })),
+        {
+            id: 'return-meridian',
+            edition: 'PORTAL · RETURN',
+            name: 'Meridian Return Aperture',
+            subtitle: 'Cross back into dark-space Meridian Frontier',
+            p: RETURN_POS,
+            accent: '#d9a166',
+            awakened: false
+        }
+    ]
+    function getWaypoints() { return waypoints }
 
     function setMistVisible(visible) {
         mistMesh.visible = Boolean(visible)
@@ -1050,5 +1077,112 @@ export function createInkSea(T, parent, {
             skimCharge: +skimCharge.toFixed(2),
             maxDropTiltDeg: +Math.max(...DROP_DEFS.map(d => d.tiltRad * 180 / Math.PI)).toFixed(2)
         })
+    }
+}
+
+// Two ridgelines share one mesh. Both tessellation budgets sample the same
+// continuous profile. A second frequency adds the fractured peaks above it.
+function addCliffs(T, parent, isMobile, wash) {
+    const count = isMobile ? 256 : 512
+    const rows = isMobile ? 6 : 10
+    const ridges = [0, 1].map(layer => {
+        const geo = new T.PlaneGeometry(1, 1, count, rows)
+        const attr = geo.attributes.position
+        for (let x = 0; x <= count; x++) {
+            const a = x * Math.PI * 2 / count
+            const t = a + 2.62 * layer
+            const ridge = 0.48 + 0.22 * Math.cos(t * 9) + 0.14 * Math.sin(t * 21)
+                + 0.09 * Math.cos(t * 38) + 0.04 * Math.sin(t * 79) + 0.025 * Math.cos(t * 115)
+            for (let y = 0; y <= rows; y++) {
+                const f = y / rows
+                const r = 668 + layer * 435 + Math.sin(t * 13) * 38 + Math.cos(t * 36) * 22
+                    + f * f * 158 + Math.sin(a * 57 + f * 18) * 6
+                const height = Math.pow(Math.max(0.025, ridge), 1.55) * (layer ? 680 : 328)
+                const h = height * f - 18 * (1 - f)
+                attr.setXYZ(y * (count + 1) + x, r * Math.sin(a), h, r * Math.cos(a) - 340)
+            }
+        }
+        geo.computeVertexNormals()
+        return geo
+    })
+    const mat = new T.MeshBasicNodeMaterial({ side: T.DoubleSide, fog: false })
+    mat.colorNode = Fn(() => {
+        const wp = positionWorld
+        const pool = wash(wp.xz.mul(0.0034).add(wp.y.mul(0.00072)))
+        const washLine = wash(vec2(wp.x.add(wp.z).mul(0.021), wp.y.mul(0.003)))
+        const tint = normalWorld.x.mul(0.36).add(pool.mul(0.52)).add(washLine.mul(0.32))
+        const slate = mix(vec3(0.022, 0.034, 0.042), vec3(0.265, 0.3, 0.34), tint)
+        const aerial = smoothstep(float(460), float(1410), length(wp.sub(cameraPosition)))
+        const bank = exp(max(wp.y.add(pool.mul(96)).sub(34), float(0)).mul(-0.016))
+        return mix(slate, vec3(0.84, 0.77, 0.68), mix(bank, float(1), aerial))
+    })()
+    parent.add(new T.Mesh(mergeGeometries(T, ridges), mat))
+}
+
+// Twin eddies follow the actual path, including sideways drift. The strip
+// borrows the ocean's displacement graph so it rides the moving swells.
+function createWake(T, parent, isMobile, positionNode, wash) {
+    const n = isMobile ? 48 : 80
+    const geo = new T.PlaneGeometry(1, 1, 1, n - 1)
+    const pos = geo.attributes.position.setUsage(T.DynamicDrawUsage)
+    const tex = geo.attributes.uv.setUsage(T.DynamicDrawUsage)
+    const mat = new T.MeshBasicNodeMaterial({
+        transparent: true, side: T.DoubleSide, depthWrite: false, fog: false
+    })
+    mat.forceSinglePass = true
+    mat.positionNode = positionNode
+    mat.colorNode = vec3(1.1, 1.04, 0.81)
+    mat.opacityNode = Fn(() => {
+        const age = uv().y
+        const distance = abs(uv().x.sub(0.5)).mul(2)
+        const foam = wash(vec2(uv().x.mul(2.4), age.mul(1.8)))
+        const line = exp(abs(distance.sub(0.5).sub(foam.mul(0.38))).mul(-11))
+        return line.mul(smoothstep(float(0), float(0.05), age)).mul(float(1).sub(age)).mul(0.9)
+    })()
+    const strip = new T.Mesh(geo, mat)
+    strip.frustumCulled = false
+    strip.position.z = -340
+    strip.visible = false
+    parent.add(strip)
+    const points = Array.from({ length: n }, () => new T.Vector3())
+    const ages = new Float32Array(n)
+    let count = 0
+    const lifespan = 2.3
+    return {
+        clear() {
+            strip.visible = false
+            count = 0
+        },
+        update(dt, p, active) {
+            for (let i = 0; i < count; i++) ages[i] += dt
+            while (count && ages[count - 1] >= lifespan) count--
+            if (active && (!count || p.distanceToSquared(points[0]) >= 9)) {
+                // A new descent starts a fresh stroke, without bridging air travel.
+                if (count && (ages[0] > 0.25 || points[0].distanceToSquared(p) > 900)) count = 0
+                count = Math.min(n, count + 1)
+                for (let i = count - 1; i > 0; i--) {
+                    points[i].copy(points[i - 1])
+                    ages[i] = ages[i - 1]
+                }
+                points[0].copy(p)
+                ages[0] = 0
+            }
+            strip.visible = count >= 2
+            if (!strip.visible) return
+            for (let i = 0; i < count; i++) {
+                const a = points[Math.max(0, i - 1)], b = points[Math.min(count - 1, i + 1)]
+                const dx = b.x - a.x, dz = b.z - a.z
+                const age = ages[i] / lifespan
+                const w = (6.5 + age * 49) / Math.max(0.01, Math.hypot(dx, dz))
+                const q = points[i]
+                for (let j = 0; j < 2; j++) {
+                    const offset = j ? w : -w
+                    pos.setXYZ(2 * i + j, q.x + dz * offset, 0.32, q.z - dx * offset + 340)
+                    tex.setXY(2 * i + j, j, age)
+                }
+            }
+            geo.setDrawRange(0, 6 * (count - 1))
+            pos.needsUpdate = tex.needsUpdate = true
+        }
     }
 }

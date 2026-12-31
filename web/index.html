@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="icon" type="image/svg+xml" href="./aperture.svg">
   <title>Orbital Atlas · DRIFT · Things Unimagined</title>
-  <meta name="description" content="Orbital Atlas and DRIFT MONOLITH (Exhibition 002) by Things Unimagined: pilot across a WebGPU/WebGL2 cosmos connecting MOTE (000) through THE SECOND HAND (005) and descend into Meridian Frontier.">
+  <meta name="description" content="Orbital Atlas and DRIFT MONOLITH (Exhibition 002) by Things Unimagined: pilot across a WebGPU/WebGL2 cosmos connecting MOTE (000) through THE LISTENING (006) and descend into Meridian Frontier.">
   <link rel="stylesheet" href="./orbit.css">
 </head>
 <body>
@@ -30,15 +30,19 @@
         <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
       </button>
       <button id="gyroBtn" class="pill subtle" type="button" title="Toggle tilt-to-steer gyroscope">GYRO</button>
-      <button id="achBtn" class="pill accent" type="button" aria-haspopup="dialog" title="Museum Passport & Vessel Trims">✦ 0/6</button>
+      <button id="achBtn" class="pill accent" type="button" aria-haspopup="dialog" title="Museum Passport & Vessel Trims">✦ 0/7</button>
       <button id="nav" class="pill primary" type="button" aria-haspopup="dialog">ATLAS</button>
     </div>
   </header>
 
-  <aside class="target" aria-live="polite">
+  <aside class="target">
     <small id="targetEdition">EXHIBITION 002</small>
-    <strong id="targetName">DRIFT MONOLITH</strong>
+    <strong id="targetName" aria-live="polite">DRIFT MONOLITH</strong>
     <span id="range">130 m</span>
+    <div class="course-controls">
+      <button type="button" id="autoPilot" aria-pressed="false">Autopilot</button>
+      <button type="button" id="nextPoint" title="Next destination" aria-label="Next destination">→</button>
+    </div>
   </aside>
 
   <div class="telemetry-right">
@@ -86,7 +90,7 @@
     <p class="shroud-label">SECTOR TRANSIT · DRIFT MONOLITH</p>
   </div>
 
-  <dialog id="panel">
+  <dialog id="panel" aria-labelledby="panelTitle">
     <div class="panelhead">
       <div>
         <small id="panelEyebrow">ORBITAL ATLAS</small>

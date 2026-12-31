@@ -57,8 +57,10 @@ export class FlightKinematics {
     addExternalBoost(amount, instantFloor = 0) {
         this.externalBoost = Math.min(this.maxExternalBoost, Math.max(this.externalBoost + amount, amount))
         if (instantFloor > 0 && this.speed < instantFloor) {
-            this.speed = instantFloor
-            this.velocity.copy(this.forward).multiplyScalar(Math.max(this.velocity.length(), instantFloor))
+            // Measure before overwriting the velocity vector. A ring should
+            // never slow a fast-moving pilot who is still sliding sideways.
+            this.speed = Math.max(this.velocity.length(), instantFloor)
+            this.velocity.copy(this.forward).multiplyScalar(this.speed)
         }
     }
 

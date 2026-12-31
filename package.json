@@ -7,7 +7,9 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "build:museum": "node scripts/build.mjs --museum ../things-unimagined/public",
-    "dev": "node server/relay.mjs"
+    "build:portable": "npm run build && node scripts/portable.mjs",
+    "dev": "node server/relay.mjs",
+    "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

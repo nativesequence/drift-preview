@@ -34,10 +34,14 @@
     </div>
   </header>
 
-  <aside class="target" aria-live="polite">
+  <aside class="target">
     <small id="targetEdition">01 · ORIGIN</small>
-    <strong id="targetName">DRIFT MONOLITH</strong>
+    <strong id="targetName" aria-live="polite">DRIFT MONOLITH</strong>
     <span id="range">52 m</span>
+    <div class="course-controls">
+      <button type="button" id="autoPilot" aria-pressed="false">Autopilot</button>
+      <button type="button" id="nextPoint" title="Next destination" aria-label="Next destination">→</button>
+    </div>
   </aside>
 
   <div id="dailyHud" class="daily-hud" role="region" aria-label="Daily Route Telemetry" hidden>
@@ -80,6 +84,7 @@
   <div id="toast" role="status" aria-live="polite"></div>
   <div id="achBanner" role="status" aria-live="polite"></div>
   <div id="instructions"></div>
+  <button id="launch" class="cta" type="button">Launch flight</button>
   <div id="arrivalPrompt" class="stage-pill arrival-pill" role="region" aria-live="polite" hidden>
     <span id="arrivalText">PLAYABLE INVITATION</span>
     <button id="arrivalActionBtn" class="mini-btn" type="button">LAUNCH</button>
@@ -128,7 +133,7 @@
     <p class="shroud-label">MERIDIAN FRONTIER · ZERO-G INSERTION</p>
   </div>
 
-  <dialog id="panel">
+  <dialog id="panel" aria-labelledby="panelTitle">
     <div class="panelhead">
       <div>
         <small id="panelEyebrow">EXHIBITION 002 · DRIFT MONOLITH</small>

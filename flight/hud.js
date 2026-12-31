@@ -76,9 +76,9 @@ export class SpatialHud {
         const w = innerWidth
         const h = innerHeight
         const compact = w < 600
-        const padX = compact ? 26 : 44
-        const padTop = compact ? 112 : 96
-        const padBot = compact ? 104 : 96
+        const padX = compact ? 34 : 48
+        const padTop = Math.min(h * 0.38, compact ? 206 : 235)
+        const padBot = Math.min(h * 0.32, compact ? 156 : 128)
 
         // 1. Selected station / landmark waypoint + off-screen directional chevron
         if (waypointPos && waypointDist > 22) {
@@ -102,7 +102,8 @@ export class SpatialHud {
                 this._camUp.set(0, 1, 0).applyQuaternion(camera.quaternion)
                 let dx = this._toTarget.dot(this._camRight)
                 let dy = -this._toTarget.dot(this._camUp)
-                const len = Math.hypot(dx, dy) || 1
+                if (Math.abs(dx) + Math.abs(dy) < 1e-5) dy = 1
+                const len = Math.hypot(dx, dy)
                 dx /= len
                 dy /= len
 
@@ -133,8 +134,12 @@ export class SpatialHud {
                 this._proj.copy(lockTarget.pos).project(camera)
                 const sx = (this._proj.x * 0.5 + 0.5) * w
                 const sy = (-this._proj.y * 0.5 + 0.5) * h
-                if (this._proj.z > -1 && this._proj.z < 1 && sx > 24 && sx < w - 24 && sy > 54 && sy < h - 54) {
+                if (this._proj.z > -1 && this._proj.z < 1 && sx > 58 && sx < w - 58 && sy > padTop && sy < h - padBot) {
                     shown = true
+                    // One range readout when the lock and route converge.
+                    if (waypointPos && waypointDist > 22 && lockTarget.pos.distanceTo(waypointPos) < 24) {
+                        this.wpEl.style.display = 'none'
+                    }
                     const d = pilotPos ? Math.round(lockTarget.pos.distanceTo(pilotPos)) : 0
                     const key = `${lockTarget.kind}:${lockTarget.id ?? lockTarget.obj?.ch ?? Math.round(lockTarget.pos.x)}`
                     const kindLabel =

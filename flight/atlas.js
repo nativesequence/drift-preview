@@ -88,6 +88,20 @@ export const DESTINATIONS = [
         tags: ['EXHIBITION 005', 'MIND & INTELLIGENCE', 'WET PAINT']
     },
     {
+        id: 'the-listening',
+        edition: 'EXHIBITION 006',
+        name: 'THE LISTENING',
+        subtitle: 'Explore fifteen answers to the Fermi paradox.',
+        kind: 'exhibition',
+        url: '/exhibitions/the-listening/',
+        position: [41, 8, -194],
+        color: 0xafa8ff,
+        accent: '#afa8ff',
+        chord: [164.81, 246.94, 369.99],
+        description: 'Visit fifteen rooms in a scale model of the Milky Way. The galaxy and nearby stars come from measurements. The other civilisations are imagined.',
+        tags: ['EXHIBITION 006', 'MILKY WAY', 'FERMI PARADOX']
+    },
+    {
         id: 'scientific-atlas',
         edition: 'KNOWLEDGE LAYER',
         name: 'Scientific Atlas',

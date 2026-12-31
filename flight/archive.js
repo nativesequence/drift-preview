@@ -31,7 +31,8 @@ export const DISCOVERY_CATALOG = [
     { id: 'lm_prism', category: 'landmark', region: 'Meridian Frontier', title: '04 · Prism Observatory', desc: 'Visited the deep-north refractive observatory.' },
     { id: 'lm_forge', category: 'landmark', region: 'Meridian Frontier', title: '05 · Signal Forge Citadel', desc: 'Visited the orbital sculpture kiln.' },
     { id: 'lm_arena', category: 'landmark', region: 'Meridian Frontier', title: '06 · Sentinel Kinetic Arena', desc: 'Visited the kinetic precision stadium.' },
-    { id: 'lm_threshold', category: 'landmark', region: 'Meridian Frontier', title: '07 · Porcelain Threshold', desc: 'Visited the Ivory Aperture Threshold Arch.' }
+    { id: 'lm_threshold', category: 'landmark', region: 'Meridian Frontier', title: '07 · Porcelain Threshold', desc: 'Visited the Ivory Aperture Threshold Arch.' },
+    { id: 'lm_ink_threshold', category: 'landmark', region: 'Meridian Frontier', title: '08 · Ink Sea Threshold', desc: 'Visited the Obsidian Aperture Torii.' }
 ]
 
 const FORGE_LABELS = {
@@ -240,6 +241,15 @@ export class ExplorationArchive {
         this._state.forgedSignals = this._state.forgedSignals.slice(0, MAX_SIGNALS)
         this._save()
         return entry
+    }
+
+    confirmForgedSignal(id, count) {
+        if (!Number.isSafeInteger(count) || count < 1) return
+        const entry = this._state.forgedSignals.find(s => s.id === id)
+        if (!entry || entry.mode !== 'local') return
+        entry.mode = 'global'
+        entry.count = count
+        this._save()
     }
 
     async recordPostcard(result) {

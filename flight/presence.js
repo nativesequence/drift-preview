@@ -16,6 +16,26 @@ function sanitizeRoomSlug(raw) {
     return clean || 'public'
 }
 
+// Only used for internal flights. Preserve the pilot's room and offline choice,
+// never forwarding a custom socket URL, debug toggles or saved route payloads.
+export function flightTransit(target, here = location.href, portable = typeof document !== 'undefined' && document.documentElement.dataset.portable === '1') {
+    const from = new URL(here)
+    const destination = new URL(target, from)
+    if (destination.origin !== from.origin) return target
+    if (portable) {
+        if (destination.pathname.endsWith('/index.html')) destination.searchParams.set('view', 'orbit')
+        destination.pathname = from.pathname
+    }
+    if (from.searchParams.has('room')) destination.searchParams.set('room', sanitizeRoomSlug(from.searchParams.get('room')))
+    if (['off', 'none', '0'].includes(from.searchParams.get('relay'))) destination.searchParams.set('relay', 'off')
+    return destination.href
+}
+
+// Match the default Worker origin policy. Unregistered preview hosts fly locally.
+export function acceptsDefaultRelay(origin) {
+    return /^(https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?|https:\/\/(?:www\.)?thingsunimagined\.com|https:\/\/nativesequence\.github\.io|https:\/\/(?:[a-z0-9-]+\.)?things-unimagined\.pages\.dev)$/.test(origin)
+}
+
 function sanitizeHullIdx(raw) {
     const n = Number(raw)
     if (!Number.isInteger(n) || n < 0 || n > 2) return 0
@@ -45,11 +65,13 @@ export class SharedSky {
 
         const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams()
         this.room = sanitizeRoomSlug(room || params.get('room') || 'public')
-        const rawRelay = params.get('relay')
+        const offlineFile = typeof document !== 'undefined' && document.documentElement.dataset.portable === '1'
+        const rawRelay = offlineFile ? 'off' : params.get('relay')
         if (rawRelay === 'off' || rawRelay === 'none' || rawRelay === '0') {
             this.relayBase = null
         } else {
-            this.relayBase = rawRelay || DEFAULT_RELAY_URL || null
+            this.relayBase = rawRelay || (typeof location !== 'undefined' && acceptsDefaultRelay(location.origin)
+                ? DEFAULT_RELAY_URL : null)
         }
 
         this.clientId = 'pilot-' + Math.random().toString(36).slice(2, 8)
@@ -60,6 +82,7 @@ export class SharedSky {
         this._reconnectTimer = null
         this._connEpoch = 0
 
+        this.peerRotation = new T.Euler()
         this.peers = new Map() // id -> { group, ship, trimHex, hullIdx, targetPos, targetQuat, trailPts, trailLine, lastSeen }
 
         this.notifyCount()
@@ -140,8 +163,9 @@ export class SharedSky {
                         }
                         this.notifyCount()
                     } else if (msg.type === 'pose' && msg.id && msg.id !== this.clientId) {
+                        const joined = !this.peers.has(msg.id)
                         this.upsertPeer(msg)
-                        this.notifyCount()
+                        if (joined) this.notifyCount()
                     } else if (msg.type === 'leave' && msg.id) {
                         this.removePeer(msg.id)
                         this.notifyCount()
@@ -166,7 +190,7 @@ export class SharedSky {
                 if (wasLive && this.sector === 'meridian') {
                     this.onForgeSync({ count: this.verifiedForgeCount, verified: false, live: false })
                 }
-                this.notifyCount()
+                this.clearPeers()
                 this._reconnectTimer = setTimeout(() => this.connect(), 6000)
             }
             ws.onerror = () => {}
@@ -252,7 +276,8 @@ export class SharedSky {
                 targetPos: new T.Vector3(p.x, p.y, p.z),
                 targetQuat: new T.Quaternion(),
                 speed: p.s || 0,
-                trailPts: [],
+                trailPts: Array.from({ length: maxPts }, () => new T.Vector3(p.x, p.y, p.z)),
+                cursor: 0,
                 maxPts,
                 trailLine,
                 lastSeen: performance.now()
@@ -275,7 +300,7 @@ export class SharedSky {
             }
         }
         peer.targetPos.set(p.x, p.y, p.z)
-        peer.targetQuat.setFromEuler(new T.Euler(p.pitch || 0, p.yaw || 0, p.roll || 0, 'YXZ'))
+        peer.targetQuat.setFromEuler(this.peerRotation.set(p.pitch || 0, p.yaw || 0, p.roll || 0, 'YXZ'))
         peer.speed = p.s || 0
         peer.lastSeen = performance.now()
     }
@@ -326,12 +351,12 @@ export class SharedSky {
             peer.group.quaternion.slerp(peer.targetQuat, k)
             peer.ship.userData.thrust(peer.speed / 85, time)
 
-            peer.trailPts.push(peer.group.position.clone())
-            if (peer.trailPts.length > peer.maxPts) peer.trailPts.shift()
+            peer.trailPts[peer.cursor].copy(peer.group.position)
+            peer.cursor = (peer.cursor + 1) % peer.maxPts
             const attr = peer.trailLine.geometry.getAttribute('position')
             const arr = attr.array
             for (let i = 0; i < peer.maxPts; i++) {
-                const pt = peer.trailPts[Math.min(i, peer.trailPts.length - 1)] || peer.group.position
+                const pt = peer.trailPts[(peer.cursor + i) % peer.maxPts]
                 arr[i * 3] = pt.x
                 arr[i * 3 + 1] = pt.y
                 arr[i * 3 + 2] = pt.z

@@ -15,14 +15,10 @@ export class ChaseCamera {
         this.baseFov = config.baseFov ?? 56
         this.maxFovBoost = config.maxFovBoost ?? 18
         this.refWarpSpeed = config.refWarpSpeed ?? 88
-        this.chasePortrait = config.chasePortrait ?? 12.8
-        this.chaseLandscape = config.chaseLandscape ?? 8.6
-        this.heightActive = config.heightActive ?? 3.1
-        this.heightIdle = config.heightIdle ?? 3.85
         this.idleSideOffset = config.idleSideOffset ?? 0.72
-        this.lookY = config.lookY ?? 1.05
         this.lookAhead = config.lookAhead ?? -7.8
-        this.followRate = config.followRate ?? 5.4
+        this.followRate = config.followRate ?? 8.5
+        this._arm = new T.Vector3()
 
         this.mode = 'chase'
         this.initialized = false
@@ -30,16 +26,16 @@ export class ChaseCamera {
         this.swayX = 0
 
         // Photo Orbit & DRIFT Director inspection state
-        this.orbitYaw = 0.55
-        this.orbitPitch = 0.24
-        this.orbitDist = 11.5
+        this._orbit = new T.Vector3()
+        this._orbitGoal = new T.Vector3()
+        this._orbitVel = new T.Vector3()
+        this._orbitHold = 0
         this.directorMode = false
         this._directorTime = 0
         this.reducedMotion = Boolean(config.reducedMotion)
 
         this._offset = new T.Vector3()
         this._look = new T.Vector3()
-        this._photoPos = new T.Vector3()
         this._applyDomClasses()
     }
 
@@ -69,11 +65,14 @@ export class ChaseCamera {
     setMode(id) {
         const found = CAMERA_MODES.find(m => m.id === id)
         if (!found) return this.modeInfo
+        // Never interpolate through the hull on the way out of cockpit or photo.
+        if (this.mode === 'photo' || this.mode === 'cockpit') this.initialized = false
         this.mode = found.id
         if (this.mode === 'photo') {
-            this.orbitYaw = 0.62
-            this.orbitPitch = 0.22
-            this.orbitDist = innerWidth < innerHeight ? 14.5 : 11.2
+            this._orbitGoal.set(0.62, 0.22, this.camera.aspect < 1 ? 18.5 : 11.2)
+            this._orbit.copy(this._orbitGoal)
+            this._orbitVel.set(0, 0, 0)
+            this._orbitHold = 0
         }
         this._applyDomClasses()
         return found
@@ -87,13 +86,36 @@ export class ChaseCamera {
 
     orbitBy(dx, dy) {
         if (this.mode !== 'photo') return
-        this.orbitYaw -= dx
-        this.orbitPitch = this.T.MathUtils.clamp(this.orbitPitch + dy, -1.18, 1.18)
+        this._orbitGoal.x -= dx
+        this._orbitGoal.y = this.T.MathUtils.clamp(this._orbitGoal.y + dy, -1.18, 1.18)
+        this._orbitHold = 4
     }
 
     zoomBy(delta) {
         if (this.mode !== 'photo') return
-        this.orbitDist = this.T.MathUtils.clamp(this.orbitDist + delta, 6.2, 28)
+        this._orbitGoal.z = this.T.MathUtils.clamp(this._orbitGoal.z + delta, 6.2, 32)
+        this._orbitHold = 4
+    }
+
+    // Critically damp the angular axes and dolly radius, never the resulting
+    // world-space chord. Even a fast 180-degree orbit stays outside the hull.
+    _settleOrbit(dt) {
+        const goal = this._orbitGoal
+        const pos = this._orbit
+        const vel = this._orbitVel
+        if (this.reducedMotion) {
+            pos.copy(goal)
+            vel.set(0, 0, 0)
+            return
+        }
+        const rate = 30
+        const decay = Math.exp(-rate * dt)
+        for (let i = 0; i < 3; i++) {
+            const error = pos.getComponent(i) - goal.getComponent(i)
+            const change = (vel.getComponent(i) + rate * error) * dt
+            pos.setComponent(i, goal.getComponent(i) + (error + change) * decay)
+            vel.setComponent(i, (vel.getComponent(i) - rate * change) * decay)
+        }
     }
 
     _applyDomClasses() {
@@ -120,6 +142,7 @@ export class ChaseCamera {
         snapFlash = 0,
         transitBoostFov = 0,
         tidalPull = 0,
+        floorY = -Infinity,
         photoSteerX = 0,
         photoSteerY = 0
     } = {}) {
@@ -141,30 +164,31 @@ export class ChaseCamera {
 
         // Mode 4: Photo Orbit (pauses flight velocity in caller; orbits vessel smoothly for framing)
         if (this.mode === 'photo') {
-            this.orbitYaw -= photoSteerX * dt * 1.45
-            this.orbitPitch = T.MathUtils.clamp(this.orbitPitch + photoSteerY * dt * 1.1, -1.18, 1.18)
-            // Gentle slow studio drift when hands are off (calm or disabled under reduced motion)
-            if (!rm && Math.abs(photoSteerX) < 0.01 && Math.abs(photoSteerY) < 0.01) {
-                this.orbitYaw += dt * (this.directorMode ? 0.34 : 0.14)
+            this._orbitHold = Math.max(0, this._orbitHold - dt)
+            if (Math.abs(photoSteerX) > 0.01 || Math.abs(photoSteerY) > 0.01) {
+                this.orbitBy(photoSteerX * dt * 1.45, photoSteerY * dt * 1.1)
+            } else if (!rm && !this._orbitHold) {
+                this._orbitGoal.x += dt * (this.directorMode ? 0.34 : 0.14)
             }
+            this._settleOrbit(dt)
             const dirAmp = rm ? 0.25 : 1.0
             const directorPitchOff = this.directorMode ? Math.sin(this._directorTime * 0.55) * 0.14 * dirAmp : 0
             const directorDistScale = this.directorMode ? 1 + Math.sin(this._directorTime * 0.42) * 0.14 * dirAmp : 1
-            const effPitch = T.MathUtils.clamp(this.orbitPitch + directorPitchOff, -1.18, 1.18)
-            const effDist = this.orbitDist * directorDistScale
+            const effPitch = T.MathUtils.clamp(this._orbit.y + directorPitchOff, -1.18, 1.18)
+            const effDist = this._orbit.z * directorDistScale
             const targetFov = Math.max(40, this.baseFov - (this.directorMode ? 10 : 6))
             if (Math.abs(cam.fov - targetFov) > 0.04) {
                 cam.fov = T.MathUtils.damp(cam.fov, targetFov, 5.0, dt)
                 cam.updateProjectionMatrix()
             }
             const cosP = Math.cos(effPitch)
-            this._photoPos.set(
-                Math.sin(this.orbitYaw) * cosP * effDist,
+            cam.position.set(
+                Math.sin(this._orbit.x) * cosP * effDist,
                 Math.sin(effPitch) * effDist + 0.85,
-                Math.cos(this.orbitYaw) * cosP * effDist
+                Math.cos(this._orbit.x) * cosP * effDist
             ).applyQuaternion(pilot.quaternion).add(pilot.position)
-            cam.position.lerp(this._photoPos, 1 - Math.exp(-7.5 * dt))
             this._look.set(0, 0.35, -0.4).applyQuaternion(pilot.quaternion).add(pilot.position)
+            cam.position.y = Math.max(floorY, cam.position.y)
             cam.lookAt(this._look)
             return
         }
@@ -194,6 +218,7 @@ export class ChaseCamera {
                 this.shake = 0
             }
             this._look.set(0, 0.45, -42).applyQuaternion(pilot.quaternion).add(pilot.position)
+            cam.position.y = Math.max(floorY, cam.position.y)
             cam.lookAt(this._look)
             return
         }
@@ -220,25 +245,33 @@ export class ChaseCamera {
             : 0
         this.swayX = T.MathUtils.damp(this.swayX, desiredSway, isTight ? 6.2 : 4.5, dt)
 
-        const baseChase = innerWidth < innerHeight
-            ? (isTight ? this.chasePortrait * 0.68 : this.chasePortrait)
-            : (isTight ? this.chaseLandscape * 0.67 : this.chaseLandscape)
+        // Solve for a 6.1 m wingspan at the wingtip plane. The default hull
+        // occupies 27% of wide screens and up to 57% of a portrait viewport.
+        const aspect = cam.aspect
+        const width = T.MathUtils.clamp(0.432 / aspect, 0.27, 0.57)
+        const halfView = Math.tan(modeBaseFov * Math.PI / 360)
+        const armLength = 1.1 + 3.0 / (halfView * aspect * width)
+        const baseChase = T.MathUtils.clamp(armLength, 10, 32) * (isTight ? 0.71 : 1)
         const dirScale = rm ? 0.25 : 1.0
         const dirSweepX = this.directorMode ? Math.sin(this._directorTime * 0.52) * 3.2 * dirScale : 0
         const dirSweepY = this.directorMode ? Math.cos(this._directorTime * 0.38) * 0.95 * dirScale : 0
         const dirSweepZ = this.directorMode ? Math.sin(this._directorTime * 0.31) * 1.8 * dirScale : 0
         const chase = baseChase + (driftActive ? (isTight ? 0.72 : 1.15) : 0) - snapFlash * 0.85 * fovKickScale + tidalPull * 2.1 * fovKickScale + dirSweepZ
         const sideX = (active ? 0 : this.idleSideOffset) + this.swayX + dirSweepX
-        const heightY = (isTight ? this.heightActive * 0.66 : (active ? this.heightActive : this.heightIdle)) + dirSweepY
+        const slope = isTight ? 0.083 : T.MathUtils.clamp(0.12 + aspect * 0.032, 0.14, 0.175)
+        const heightY = chase * Math.tan(Math.atan(0.375 * halfView) + Math.atan(slope)) + dirSweepY
 
-        this._offset.set(sideX, heightY, chase).applyQuaternion(pilot.quaternion).add(pilot.position)
-        if (!this.initialized) {
-            cam.position.copy(this._offset)
+        // Dampen the chase arm relative to the ship. Following its absolute
+        // position instead would add up to 65 m of lag during a slingshot.
+        this._offset.set(sideX, heightY, chase).applyQuaternion(pilot.quaternion)
+        if (!this.initialized || this._arm.dot(this._offset) <= 0) {
+            this._arm.copy(this._offset)
             this.initialized = true
         } else {
-            const rate = isTight ? this.followRate * 1.65 : this.followRate
-            cam.position.lerp(this._offset, 1 - Math.exp(-rate * dt))
+            const rate = this.followRate * (isTight || rm ? 1.65 : 1)
+            this._arm.lerp(this._offset, 1 - Math.exp(-rate * dt))
         }
+        cam.position.copy(this._arm).add(pilot.position)
 
         if (this.shake > 0.01) {
             const sh = rm ? this.shake * 0.2 : this.shake
@@ -249,9 +282,9 @@ export class ChaseCamera {
             this.shake = 0
         }
 
-        const lookY = isTight ? this.lookY * 0.78 : this.lookY
         const lookAhead = isTight ? this.lookAhead * 1.35 : this.lookAhead
-        this._look.set(-this.swayX * 0.35, lookY, lookAhead).applyQuaternion(pilot.quaternion).add(pilot.position)
+        this._look.set(-this.swayX * 0.35, heightY - dirSweepY - (chase - lookAhead) * slope, lookAhead).applyQuaternion(pilot.quaternion).add(pilot.position)
+        cam.position.y = Math.max(floorY, cam.position.y)
         cam.lookAt(this._look)
     }
 }

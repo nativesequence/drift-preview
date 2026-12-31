@@ -103,7 +103,7 @@ function mergeGeometries(T, geos) {
 
 // ===========================================================================
 // LANDMARK 5 (SOUTHEAST): SIGNAL FORGE CITADEL - Generative Sculpture Hearth
-// Draw calls: 7 idle / 8 while rising generative sculpture blooms (12s)
+// Merged static masonry, two instanced moving parts and one pooled bloom
 // ===========================================================================
 const LOCAL_FORGE_KEY = 'tu-drift-local-echoes-v2'
 const EQUIPPED_SIG_KEY = 'tu-drift-forge-sig-v1'
@@ -122,11 +122,14 @@ export function createForgeSystem(T, parent, {
     onExplosion,
     onSparks,
     onToast,
-    onRecordSignal
+    onRecordSignal,
+    onConfirmSignal
 }) {
     let localEchoes = 0
     let globalForgeCount = null
     let globalForgeLive = false
+    let pendingSignal = null
+    let nextSendMs = 0
     let equippedSig = { ...DEFAULT_FORGE_SIG }
 
     try {
@@ -168,6 +171,10 @@ export function createForgeSystem(T, parent, {
         foot.rotateY(a)
         obsParts.push(foot)
     }
+    for (let i = 0; i < 7; i++) {
+        const r = 21 - 2.2 * i
+        obsParts.push(new T.CylinderGeometry(r, r - 1.8, 3, 24).translate(0, -5.5 - i * 3.5, 0))
+    }
     const obsMesh = new T.Mesh(mergeGeometries(T, obsParts), obsidianMat)
     group.add(obsMesh)
 
@@ -198,6 +205,26 @@ export function createForgeSystem(T, parent, {
     boneParts.push(innerStep)
     const boneMesh = new T.Mesh(mergeGeometries(T, boneParts), boneMat)
     group.add(boneMesh)
+
+    // The outer kiln is a hinged corona. A bloom tilts its twelve ceramic
+    // leaves outward in sequence, exposing each luminous palette inlay.
+    const leafCount = 12
+    const leafParts = [new T.CylinderGeometry(0.65, 2.1, 26, 5).scale(1.42, 1, 0.8).translate(0, 13, 0)]
+    for (let i = 0; i < 3; i++) {
+        leafParts.push(new T.CylinderGeometry(2.2, 2.2, 0.38, 6).translate(0, 1 + i * 1.8, 0))
+    }
+    const leaves = new T.InstancedMesh(mergeGeometries(T, leafParts), boneMat, leafCount)
+    const seams = new T.InstancedMesh(mergeGeometries(T, [
+        new T.ConeGeometry(0.64, 18, 5).rotateX(-0.039).translate(0, 17, 1.09),
+        new T.OctahedronGeometry(1.12).scale(1, 2.7, 1).translate(0, 28, 0)
+    ]), new T.MeshBasicMaterial({ color: 0xffffff }), leafCount)
+    for (const mesh of [leaves, seams]) {
+        mesh.boundingSphere = new T.Sphere(new T.Vector3(), 62)
+        mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    }
+    group.add(leaves, seams)
+    const leafPivot = new T.Object3D()
+    let leavesDirty = true
 
     // 3. Merged Champagne-Brass Sculptural Loom (1 draw call, rotates smoothly)
     const loomParts = []
@@ -270,12 +297,14 @@ export function createForgeSystem(T, parent, {
         const hFade = smoothstep(float(0.0), float(0.1), u.y).mul(float(1.0).sub(smoothstep(float(0.45), float(1.0), u.y)))
         const ripple = sin(u.y.mul(26.0).sub(tslTime.mul(6.5))).mul(0.5).add(0.5)
         const col = mix(uColA, uColB, u.y.mul(0.7).add(ripple.mul(0.3)))
-        const alpha = hFade.mul(float(0.12).add(uFlare.mul(0.52)).add(overdriveU.mul(0.12))).mul(float(0.75).add(ripple.mul(0.25)))
+        const filament = sin(u.x.mul(Math.PI * 8).add(u.y.mul(42)).sub(tslTime.mul(2))).mul(0.5).add(0.5)
+        const alpha = hFade.mul(float(0.055).add(uFlare.mul(0.21)).add(overdriveU.mul(0.12)))
+            .mul(float(0.08).add(ripple.mul(0.32)).add(filament.mul(0.6)))
         return vec4(col.mul(float(1.0).add(uFlare.mul(1.2))), alpha)
     })()
     beamMat.colorNode = beamNode.rgb
     beamMat.opacityNode = beamNode.a
-    const forgeBeam = new T.Mesh(new T.CylinderGeometry(0.9, 3.6, 300, 14, 1, true), beamMat)
+    const forgeBeam = new T.Mesh(new T.CylinderGeometry(0.7, 2, 300, 14, 1, true), beamMat)
     forgeBeam.position.y = 156
     group.add(forgeBeam)
 
@@ -321,7 +350,8 @@ export function createForgeSystem(T, parent, {
         new T.PlaneGeometry(23, 8.8),
         new T.MeshBasicMaterial({ map: forgeTex, transparent: true, side: T.DoubleSide })
     )
-    forgeSign.position.y = 26.5
+    forgeSign.position.y = 33
+    forgeSign.renderOrder = 3 // Keep the shaft behind the translucent counter.
     group.add(forgeSign)
 
     // 8. Rising Generative Light Sculpture Pool (1 InstancedMesh draw call; visible=false when idle!)
@@ -361,6 +391,7 @@ export function createForgeSystem(T, parent, {
         const meta = getForgeSigMeta(sig)
         uColA.value.setHex(meta.paletteObj.hexA)
         uColB.value.setHex(meta.paletteObj.hexB)
+        leavesDirty = true
         coreMat.color.setHex(meta.paletteObj.hexA)
         colA.setHex(meta.paletteObj.hexA)
         colB.setHex(meta.paletteObj.hexB)
@@ -422,34 +453,37 @@ export function createForgeSystem(T, parent, {
         haptics.slipstream()
 
         launchSculpture(equippedSig, { fromRemote: false })
-        const sentLive = sharedSky ? sharedSky.sendForgeEcho(equippedSig) : false
-        const mode = sentLive ? 'global' : 'local'
-        const recordCount = sentLive && typeof globalForgeCount === 'number' ? globalForgeCount + 1 : localEchoes
-        if (onRecordSignal) {
-            onRecordSignal({
-                form: meta.form,
-                chord: meta.chord,
-                palette: meta.palette,
-                mode,
-                count: recordCount
-            })
+        // A successful socket write is not an acknowledgement. Save every
+        // creation locally first. Only a matching echo can promote the entry.
+        const entry = onRecordSignal?.({
+            form: meta.form, chord: meta.chord, palette: meta.palette,
+            mode: 'local', count: localEchoes
+        })
+        const now = performance.now()
+        if (pendingSignal && now - pendingSignal.sentAt > 8000) pendingSignal = null
+        const sentLive = !pendingSignal && now >= nextSendMs && sharedSky?.sendForgeEcho(equippedSig)
+        if (sentLive) {
+            nextSendMs = now + 2500 // Matches the Worker and local relay.
+            pendingSignal = { id: entry?.id, sig: { ...equippedSig }, sentAt: now }
         }
         redrawSign()
         if (sentLive) {
-            onToast(`SIGNAL FORGED · ${meta.formLabel.toUpperCase()} (${meta.chordLabel.toUpperCase()}) · SHARED SKY`)
+            onToast(`SIGNAL FORGED · ${meta.formLabel.toUpperCase()} (${meta.chordLabel.toUpperCase()}) · SENDING`)
         } else {
             onToast(`SCULPTURE FORGED · ${meta.formLabel.toUpperCase()} · LOCAL #${localEchoes.toLocaleString()}`)
         }
         return meta
     }
 
-    function syncRemoteStatus({ count, live }) {
-        globalForgeLive = Boolean(live)
-        if (typeof count === 'number') globalForgeCount = count
+    function syncRemoteStatus({ count, live, verified }) {
+        globalForgeLive = Boolean(live && verified && Number.isSafeInteger(count) && count >= 0)
+        if (globalForgeLive) globalForgeCount = count
+        if (!live) pendingSignal = null
         redrawSign()
     }
 
-    function handleRemoteEcho({ count, isSelf, sig }) {
+    function handleRemoteEcho({ count, isSelf, sig, verified }) {
+        if (!verified || !Number.isSafeInteger(count) || count < 1) return
         globalForgeLive = true
         globalForgeCount = count
         if (sig) {
@@ -457,6 +491,11 @@ export function createForgeSystem(T, parent, {
         }
         redrawSign()
         if (isSelf) {
+            const pending = pendingSignal
+            if (pending && sig && sig.form === pending.sig.form && sig.chord === pending.sig.chord && sig.palette === pending.sig.palette) {
+                if (pending.id) onConfirmSignal?.(pending.id, count)
+                pendingSignal = null
+            }
             onToast(`GLOBAL ECHO VERIFIED · #${count.toLocaleString()} · ${lastForgedMeta.formLabel.toUpperCase()}`)
         } else {
             launchSculpture(sig || equippedSig, { fromRemote: true })
@@ -476,6 +515,25 @@ export function createForgeSystem(T, parent, {
             flareLevel = Math.max(0, flareLevel - rawDt * 0.42)
         }
         uFlare.value = flareLevel
+        if (bloomActive || leavesDirty) {
+            leavesDirty = false
+            for (let i = 0; i < leafCount; i++) {
+                const a = i * Math.PI * 2 / leafCount
+                const t = Math.max(0, bloomAge - (i % 4) * 0.12)
+                const reveal = bloomActive ? Math.min(1, t * 1.7, Math.max(0, SCULPTURE_DURATION - bloomAge)) : 0
+                const opening = 0.22 + reveal * (haptics.reducedMotion ? 0.52 : 1.1 + Math.sin(t * 2 + a) * 0.12)
+                leafPivot.position.set(Math.sin(a) * 17, -4.5, Math.cos(a) * 17)
+                leafPivot.rotation.set(opening, a, 0.13, 'YXZ')
+                leafPivot.scale.y = i % 2 ? 0.82 : 1
+                leafPivot.updateMatrix()
+                leaves.setMatrixAt(i, leafPivot.matrix)
+                seams.setMatrixAt(i, leafPivot.matrix)
+                seams.setColorAt(i, tmpCol.copy(i % 2 ? colA : colB).multiplyScalar(0.8 + reveal))
+            }
+            leaves.instanceMatrix.needsUpdate = true
+            seams.instanceMatrix.needsUpdate = true
+            seams.instanceColor.needsUpdate = true
+        }
         forgeSign.lookAt(camera.position)
 
         // Update 12-second rising generative light sculpture
@@ -485,6 +543,9 @@ export function createForgeSystem(T, parent, {
             if (p >= 1) {
                 bloomActive = false
                 sculptMesh.visible = false
+                syncVisualPalette(equippedSig)
+                lastForgedMeta = getForgeSigMeta(equippedSig)
+                redrawSign()
                 return
             }
             const env = Math.sin(Math.min(1, p / 0.12) * Math.PI * 0.5) * (1 - Math.max(0, (p - 0.76) / 0.24))
@@ -579,7 +640,7 @@ export function createForgeSystem(T, parent, {
 
 // ===========================================================================
 // LANDMARK 6 (SOUTHWEST): SENTINEL KINETIC ARENA - Precision Flight Stadium
-// Draw calls: 7 idle / 8 active shockwave (down from 36 draw calls in Phase 3!)
+// The arena, gate lights, ships and core shells are instanced per set
 // ===========================================================================
 const MAX_DRONES = 8
 const KINETIC_RING_COUNT = 6
@@ -628,13 +689,21 @@ export function createArenaSystem(T, parent, {
             lookAt,
             cooldown: 0,
             pulse: 0,
+            lit: false,
             overdriveTimer: 0
         })
     }
 
-    const ringOuterMesh = new T.InstancedMesh(new T.TorusGeometry(10.8, 0.36, 8, 8), obsidianMat, KINETIC_RING_COUNT)
+    const ringChassis = [new T.TorusGeometry(10.8, 0.58, 6, 12)]
+    const ringLamps = [new T.TorusGeometry(9.9, 0.22, 6, 36)]
+    for (let k = 0; k < 6; k++) {
+        const a = k * Math.PI / 3
+        ringChassis.push(new T.BoxGeometry(2.6, 1.3, 4.1).translate(11.6, 0, 0).rotateZ(a))
+        ringLamps.push(new T.BoxGeometry(1.6, 0.75, 4.25).translate(11.2, 0, 0).rotateZ(a))
+    }
+    const ringOuterMesh = new T.InstancedMesh(mergeGeometries(T, ringChassis), obsidianMat, KINETIC_RING_COUNT)
     const ringInnerMat = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 })
-    const ringInnerMesh = new T.InstancedMesh(new T.TorusGeometry(9.9, 0.16, 8, 24), ringInnerMat, KINETIC_RING_COUNT)
+    const ringInnerMesh = new T.InstancedMesh(mergeGeometries(T, ringLamps), ringInnerMat, KINETIC_RING_COUNT)
     const ringColCyan = new T.Color(0x69e2ff)
     const ringColGold = new T.Color(0xffd56b)
     const ringColPulse = new T.Color(0xc7da58)
@@ -653,6 +722,66 @@ export function createArenaSystem(T, parent, {
     ringInnerMesh.instanceMatrix.needsUpdate = true
     if (ringInnerMesh.instanceColor) ringInnerMesh.instanceColor.needsUpdate = true
     group.add(ringOuterMesh, ringInnerMesh)
+
+    // Stepped, open-sided amphitheatre. Each sector corresponds to the
+    // gate directly above. Flying all six illuminates the entire stadium.
+    const tiers = []
+    const rails = []
+    const arc = Math.PI / 3
+    for (let tier = 0; tier < 4; tier++) {
+        const radius = 61 + tier * 6
+        const height = -42 + tier * 4
+        const sweep = arc * 0.82
+        tiers.push(new T.CylinderGeometry(radius + 2, radius + 2, 3.3, 22, 1, true,
+            Math.PI / 2 - sweep / 2, sweep).translate(0, height, 0))
+        tiers.push(new T.RingGeometry(radius - 2.3, radius + 2, 22, 1, -sweep / 2, sweep)
+            .rotateX(-Math.PI / 2).translate(0, height + 1.65, 0))
+        rails.push(new T.TorusGeometry(radius + 2, 0.29, 5, 22, sweep)
+            .rotateZ(-sweep / 2).rotateX(-Math.PI / 2).translate(0, height + 1.7, 0))
+    }
+    for (let side of [-1, 1]) {
+        for (let j = 0; j < 3; j++) {
+            const h = 22 - j * 4
+            const z = side * (32 - j * 3.4)
+            tiers.push(new T.BoxGeometry(4.8, h, 2.5).translate(72, -30 + h * 0.5, z))
+            rails.push(new T.BoxGeometry(5, 1.5, 2.7).translate(72, -30 + h, z))
+        }
+    }
+    const stands = new T.InstancedMesh(mergeGeometries(T, tiers),
+        new T.MeshStandardMaterial({ color: 0x625873, metalness: 0.52, roughness: 0.34, side: T.DoubleSide }),
+        KINETIC_RING_COUNT)
+    const edgeLights = new T.InstancedMesh(mergeGeometries(T, rails),
+        new T.MeshBasicMaterial({ color: 0xffffff }), KINETIC_RING_COUNT)
+    for (let i = 0; i < KINETIC_RING_COUNT; i++) {
+        dummy.position.copy(ARENA_POS)
+        dummy.rotation.set(0, -i * arc, 0)
+        dummy.updateMatrix()
+        stands.setMatrixAt(i, dummy.matrix)
+        edgeLights.setMatrixAt(i, dummy.matrix)
+    }
+    group.add(stands, edgeLights)
+    let litGates = 0
+    let circuits = 0
+    let celebration = 0
+    const idleLamps = new T.Color(0x386790)
+
+    function lightGate(ring) {
+        if (ring.lit) return false
+        ring.lit = true
+        litGates++
+        if (litGates < KINETIC_RING_COUNT) return false
+        litGates = 0
+        circuits++
+        celebration = 2
+        for (const gate of ringDefs) {
+            gate.lit = false
+            gate.overdriveTimer = 10
+            gate.pulse = 1
+            onSparks(gate.pos, 0xffd56b, 8, 14, 48, 0.62)
+        }
+        onFlow(2, 360, false)
+        return true
+    }
 
     // -----------------------------------------------------------------------
     // 2. Reactive Kinetic Drones + Wave 3+ Sovereign Resonator (3 InstancedMesh draws)
@@ -675,7 +804,7 @@ export function createArenaSystem(T, parent, {
         MAX_DRONES
     )
     const droneEyeMesh = new T.InstancedMesh(
-        new T.SphereGeometry(1.15, 12, 10),
+        new T.SphereGeometry(1.15, 12, 10).translate(0, 0, 2.1),
         new T.MeshBasicMaterial({ color: 0xffffff }),
         MAX_DRONES
     )
@@ -775,7 +904,8 @@ export function createArenaSystem(T, parent, {
     // 3. Six Volatile Plasma Cores (2 InstancedMesh draws) + Pooled Chain Ring (1 draw when active)
     // -----------------------------------------------------------------------
     const coreCageMesh = new T.InstancedMesh(
-        new T.OctahedronGeometry(2.65, 0),
+        mergeGeometries(T, [new T.TorusGeometry(2.55, 0.45, 5, 6),
+            new T.TorusGeometry(2.55, 0.45, 5, 6).rotateY(Math.PI / 2)]),
         new T.MeshStandardMaterial({ color: 0x2a1d22, emissive: 0x4a1610, emissiveIntensity: 0.65, metalness: 0.78, roughness: 0.28 }),
         CORE_COUNT
     )
@@ -799,6 +929,8 @@ export function createArenaSystem(T, parent, {
             respawnAt: 0,
             batted: false,
             battedUntil: 0,
+            igniteAt: 0,
+            byMissile: false,
             batCooldown: 0,
             rb: null
         })
@@ -952,6 +1084,7 @@ export function createArenaSystem(T, parent, {
     function detonateCore(core, { isChain = false, byMissile = false, byBilliard = false, time = 0 } = {}) {
         if (!core || !core.alive) return false
         core.alive = false
+        core.igniteAt = 0
         core.batted = false
         core.respawnAt = time + 14
         if (core.rb) {
@@ -1010,8 +1143,9 @@ export function createArenaSystem(T, parent, {
 
         // Chain neighboring Volatile Cores within 34m
         for (const other of cores) {
-            if (other.alive && other.pos.distanceTo(origin) < 34) {
-                setTimeout(() => detonateCore(other, { isChain: true, byMissile, time: time + 0.14 }), 130)
+            if (other.alive && !other.igniteAt && other.pos.distanceTo(origin) < 34) {
+                other.igniteAt = time + 0.14
+                other.byMissile = byMissile
             }
         }
         return true
@@ -1026,6 +1160,16 @@ export function createArenaSystem(T, parent, {
         if (pendingRespawnAt > 0 && time >= pendingRespawnAt) {
             spawnWave(wave + 1)
         }
+
+        // Resolve each chain once in simulation time, including slow motion.
+        if (!paused) {
+            for (const core of cores) {
+                if (core.igniteAt && time >= core.igniteAt) {
+                    detonateCore(core, { isChain: true, byMissile: core.byMissile, time })
+                }
+            }
+        }
+        celebration = Math.max(0, celebration - dt)
 
         // Update pooled shockwave torus ring
         if (shockActive) {
@@ -1067,13 +1211,14 @@ export function createArenaSystem(T, parent, {
 
                 if (r.pulse > 0.15) tmpCol.copy(ringColPulse)
                 else if (r.overdriveTimer > 0) tmpCol.copy(ringColGold)
-                else tmpCol.copy(ringColCyan)
+                else tmpCol.copy(r.lit ? ringColPulse : ringColCyan)
                 ringInnerMesh.setColorAt(i, tmpCol)
                 ringsColorDirty = true
             }
 
             if (!paused && r.cooldown <= 0 && pilotPos.distanceTo(r.pos) < 13.5) {
                 const isGold = r.overdriveTimer > 0
+                const complete = lightGate(r)
                 r.cooldown = 2.6
                 r.pulse = 1.0
                 onBoost(isGold ? 96 : 68, isGold ? 235 : 195)
@@ -1111,11 +1256,17 @@ export function createArenaSystem(T, parent, {
                         hits++
                     }
                 }
-                onToast(isGold
-                    ? `GOLD KINETIC GATE · ${hits > 0 ? 'OVERDRIVE DISARM' : 'SURGE'}`
-                    : `${r.label}${hits > 0 ? ' · KINETIC DISARM' : ' · FLOW SURGE'}`)
+                const effect = hits > 0 ? (isGold ? 'GOLD DISARM' : 'DISARM') : 'FLOW SURGE'
+                onToast(complete ? 'SIX GATES LIT · GOLD OVERDRIVE 10S'
+                    : `${r.label} · ${effect} · ${litGates}/6 LIT`)
             }
         }
+        for (let i = 0; i < ringDefs.length; i++) {
+            const gate = ringDefs[i]
+            const light = celebration > 0 ? ringColGold : gate.lit ? ringColPulse : idleLamps
+            edgeLights.setColorAt(i, tmpCol.copy(light).multiplyScalar(1 + gate.pulse + celebration * 0.33))
+        }
+        edgeLights.instanceColor.needsUpdate = true
         if (ringsMatrixDirty) ringInnerMesh.instanceMatrix.needsUpdate = true
         if (ringsColorDirty && ringInnerMesh.instanceColor) ringInnerMesh.instanceColor.needsUpdate = true
 
@@ -1346,6 +1497,8 @@ export function createArenaSystem(T, parent, {
             hasSovereign: drones.some(d => d.alive && d.isSovereign),
             goldRings: ringDefs.filter(r => r.overdriveTimer > 0).length,
             ringDisarms,
+            litGates,
+            circuits,
             billiardDetonations
         })
     }

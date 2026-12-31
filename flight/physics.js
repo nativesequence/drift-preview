@@ -43,8 +43,18 @@ export class DriftPhysicsBridge {
     async _bootAsync() {
         if (this.disabled) return
         try {
-            const chunkUrl = new URL('./rapier-physics.js', import.meta.url).href
-            const mod = await import(/* @vite-ignore */ chunkUrl)
+            // The optional file export carries its own inert module. Museum pages
+            // keep their self-only CSP and lazy, cacheable Rapier request.
+            const embedded = document.documentElement.dataset.portable === '1' && document.getElementById('drift-rapier')
+            const chunkUrl = embedded
+                ? URL.createObjectURL(new Blob([embedded.textContent], { type: 'text/javascript' }))
+                : new URL('./rapier-physics.js', import.meta.url).href
+            let mod
+            try {
+                mod = await import(/* @vite-ignore */ chunkUrl)
+            } finally {
+                if (embedded) URL.revokeObjectURL(chunkUrl)
+            }
             const R = await mod.loadRapier()
             if (!R || typeof mod.createRapierRuntime !== 'function') throw new Error('Invalid Rapier chunk')
             const rt = mod.createRapierRuntime(R, { isMobile: this.isMobile })

@@ -31,8 +31,8 @@ export function installEmbedAPI({ page, audio, $, isLaunched = () => true, launc
             if (audio.enabled !== target) {
                 audio.setEnabled(target)
                 if (btn) {
-                    btn.classList.toggle('on', target)
-                    btn.setAttribute('aria-pressed', String(target))
+                    btn.classList.toggle('on', audio.enabled)
+                    btn.setAttribute('aria-pressed', String(audio.enabled))
                 }
             }
             return audio.enabled

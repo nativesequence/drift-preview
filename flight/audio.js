@@ -6,6 +6,13 @@ export class DriftAudio {
     constructor() {
         this.ctx = null
         this.enabled = false
+        this.userMuted = false
+        this.volume = 1
+        try {
+            this.userMuted = localStorage.getItem('tu-drift-muted') === '1'
+            const saved = Number.parseFloat(localStorage.getItem('tu-drift-volume'))
+            if (saved >= 0 && saved <= 1) this.volume = saved
+        } catch {}
         this.master = null
         this.engineOsc1 = null
         this.engineOsc2 = null
@@ -28,6 +35,7 @@ export class DriftAudio {
         this.master = this.ctx.createGain()
         this.master.gain.value = 0.0001
         this.master.connect(this.ctx.destination)
+        document.addEventListener('visibilitychange', () => this.applyLevel())
 
         // Subtle propulsion harmonic drone
         this.engineFilter = this.ctx.createBiquadFilter()
@@ -95,21 +103,36 @@ export class DriftAudio {
         noise.start()
     }
 
+    applyLevel() {
+        if (!this.master) return
+        const now = this.ctx.currentTime
+        this.master.gain.cancelScheduledValues(now)
+        const level = this.enabled && !document.hidden ? 0.28 * this.volume : 0
+        this.master.gain.setTargetAtTime(level, now, 0.035)
+    }
+
+    setVolume(value) {
+        if (!Number.isFinite(value)) return
+        this.volume = Math.max(0, Math.min(1, value))
+        try { localStorage.setItem('tu-drift-volume', String(this.volume)) } catch {}
+        this.applyLevel()
+    }
+
     setEnabled(on) {
-        this.enabled = Boolean(on)
+        this.enabled = Boolean(on) && !this.userMuted
         if (this.enabled) {
             this.init()
             if (this.ctx?.state === 'suspended') this.ctx.resume().catch(() => {})
+            if (!this.ctx) this.enabled = false
         }
-        if (this.master && this.ctx) {
-            const now = this.ctx.currentTime
-            this.master.gain.cancelScheduledValues(now)
-            this.master.gain.setTargetAtTime(this.enabled ? 0.28 : 0.0001, now, 0.18)
-        }
+        this.applyLevel()
         return this.enabled
     }
 
+    // Only an explicit mute changes the preference. Closing the portal is temporary.
     toggle() {
+        this.userMuted = this.enabled
+        try { localStorage.setItem('tu-drift-muted', this.userMuted ? '1' : '0') } catch {}
         return this.setEnabled(!this.enabled)
     }
 

@@ -891,3 +891,311 @@ body.region-porcelain #flowHud, body.region-ink #flowHud, body.region-porcelain 
   .icon-pill.on .eq i, .rec-dot, .hud-lock.pulse { animation: none !important; }
   #shroud, #toast, #achBanner, body > :not(#space):not(#shroud) { transition-duration: 0.08s !important; }
 }
+
+/* Flight instruments shared by the museum and standalone builds. */
+body:not(.region-porcelain):not(.region-ink)::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(#02050ce0, #02050c40 13%, transparent 30%, transparent 72%, #02050caa);
+}
+html.tu-window body::before, body.cinema-mode::before { display: none; }
+.brand-icon { background: var(--fg); border: 0; }
+#nav, #launch, #dock {
+  background: var(--signal);
+  border-color: transparent;
+  color: var(--ink);
+  font-weight: 700;
+}
+#nav:hover, #launch:hover, #dock:hover { background: var(--fg); }
+#nav::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  margin-right: 8px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  background: radial-gradient(circle, currentColor 20%, transparent 24%, transparent 48%, currentColor 52%, transparent 58%);
+}
+.pill, .icon-pill, .sky-status, .renderer-badge, .flow-hud, .cam-pill {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background-color: #0c0f14c7;
+}
+#launch, #dock {
+  white-space: nowrap;
+  padding: 16px 30px;
+  max-width: 94vw;
+  bottom: max(8vh, 72px + env(safe-area-inset-bottom));
+  font-size: 12px;
+}
+#launch::after, #dock::after {
+  content: "↗";
+  margin-left: 16px;
+  font-size: 16px;
+}
+#instructions {
+  bottom: max(8vh + 62px, 134px + env(safe-area-inset-bottom));
+  font-size: 15px;
+  text-wrap: balance;
+  color: var(--fg);
+}
+body:not(.flying) :is(#reticle, .velocity) { visibility: hidden; }
+body:not(.flying) .telemetry-right > .sky-status:has(#scoreVal),
+body:not(.flying) #flowHud { display: none; }
+body:not(.flying) .hud-bottom { opacity: .78; }
+body:not(.flying) .hud-bottom:focus-within { opacity: 1; }
+#rendererBadge { display: none; }
+#skyStatus, #flowHud, .telemetry-right > .sky-status {
+  border: none;
+  background: transparent;
+  text-shadow: 0 1px 5px #000, 0 0 10px #000;
+  color: var(--fg);
+}
+.flow-track { background: #0006; }
+.target {
+  border-left: 0;
+  padding: 0;
+  text-shadow: 0 1px 6px #000, 0 1px 18px #000;
+}
+.target small { color: var(--signal); }
+.target span { color: var(--fg); font-variant-numeric: tabular-nums; }
+.course-controls { display: flex; gap: 4px; margin-top: 10px; }
+.course-controls button, .star-chart :where(button:not(.skin-chip, .row)) {
+  font: 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  cursor: pointer;
+  padding: 10px 13px;
+  color: var(--fg);
+  border: 1px solid var(--glass-border);
+  background: #090d14b8;
+  border-radius: 24px;
+  pointer-events: auto;
+}
+.course-controls button { font-size: 10px; }
+#nextPoint { padding: 6px 10px; font-size: 17px; }
+#autoPilot[aria-pressed=true], .star-chart .course-go, .star-chart .skin-chip.active {
+  background: var(--signal);
+  border-color: var(--signal);
+  color: var(--ink);
+}
+#autoPilot[aria-pressed=true]::before { content: "✓ "; }
+.course-controls button:hover, .star-chart button:hover { border-color: var(--signal); }
+body :is(button, a, summary):focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+body:is(.region-ink, .region-porcelain) .target { padding: 10px; }
+body:is(.region-ink, .region-porcelain) #skyStatus { background: #11110fc9; }
+#panel {
+  scrollbar-color: #f1eee742 transparent;
+  background: #101215f7;
+  padding: 24px;
+  max-height: min(92dvh, 890px);
+  border-radius: 16px;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+#panel::backdrop { background: #02040ac4; backdrop-filter: none; }
+#panel:has(.star-chart) { width: min(820px, 94vw); }
+#panelEyebrow { color: var(--signal); font-size: 10px; }
+#panelTitle { margin-top: 8px; font-size: 35px; }
+.panelhead { gap: 12px; }
+#close { flex-shrink: 0; }
+.panelhead, .chart-tabs { margin-bottom: 18px; }
+.chart-tabs, .chart-realms, .course-actions { display: flex; gap: 6px; }
+.star-chart .chart-tabs button, .star-chart .chart-realms button {
+  flex: 1;
+  font-size: 11px;
+  padding: 12px 4px;
+}
+.star-chart .chart-tabs button {
+  border-radius: 0;
+  border: 0;
+  border-bottom: 2px solid var(--glass-border);
+  background: none;
+}
+.star-chart .chart-tabs button[aria-pressed=true] {
+  color: var(--signal);
+  border-color: var(--signal);
+  background: none;
+}
+.star-chart .chart-realms button:disabled {
+  background: #f1eee715;
+  color: var(--fg);
+  border-color: #f1eee780;
+  cursor: default;
+}
+.chart-realms { grid-column: 1 / -1; }
+.course {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 24px;
+}
+.course-map { grid-column: 1; grid-row: span 2; align-self: center; }
+.plot {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  aspect-ratio: 1;
+  background:
+    radial-gradient(circle, #d8ecff30 .8px, transparent 1px) center / 19px 19px,
+    radial-gradient(circle, #20313f, #131b23 46%, transparent 73%);
+}
+.plot svg { width: 100%; height: 100%; color: #f1eee73b; }
+.star-chart .chart-pin {
+  position: absolute;
+  transform: translate(-50%,-50%);
+  aspect-ratio: 1;
+  min-width: 30px;
+  padding: 4px;
+  font-size: 10px;
+  background: #13171d;
+  border-color: #f1eee780;
+}
+.star-chart .chart-pin[aria-pressed=true] { color: var(--ink); background: var(--signal); }
+.course-list { grid-column: 2; }
+.star-chart .chart-destination {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  text-align: left;
+  width: 100%;
+  border: 0;
+  border-radius: 4px;
+  padding: 9px 10px;
+  background: none;
+  font-size: 12px;
+  line-height: 1.3;
+  letter-spacing: .04em;
+}
+.chart-destination b { font-weight: normal; font-size: 10px; min-width: 22px; opacity: .76; }
+.chart-destination i { margin-left: auto; }
+.star-chart .chart-destination:hover:not([aria-pressed=true]) { background: #ffffff0b; }
+.star-chart .chart-destination[aria-pressed=true] { color: var(--signal); background: #c7da5814; }
+.course-details { grid-column: 2; border-top: 1px solid var(--glass-border); padding-top: 15px; }
+.course-meta { color: var(--accent); }
+.course-name { margin-top: 6px; display: block; font-size: 17px; }
+.course-hint { font-size: 14px; margin: 6px 0 14px; color: #f1eee7ce; line-height: 1.4; }
+.course-go { flex: 1; }
+.chart-kit, .chart-options { max-width: 610px; margin-inline: auto; }
+.row small { overflow-wrap: anywhere; }
+.row-badge { text-align: right; white-space: normal; max-width: 19ch; line-height: 1.35; }
+.row-title { overflow-wrap: anywhere; }
+@media (min-width: 880px) {
+  .hud-top, .hud-bottom { left: 3vw; right: 3vw; }
+  .hud-top { top: 3.6vh; }
+  .hud-bottom { bottom: 4vh; }
+  .title strong { font-size: 26px; }
+  .brand { gap: 14px; }
+  .brand-icon { width: 32px; height: 32px; }
+  .telemetry-right, .target { top: calc(3.6vh + 80px); }
+  .telemetry-right { right: 3vw; }
+  .target { left: 3vw; }
+  .target strong { font-size: 30px; margin-block: 5px; }
+  .target span { font-size: 12px; }
+  .telemetry-right .sky-status { font-size: 11px; }
+  .course-controls button { padding: 11px 14px; }
+  #nav { padding: 13px 20px; }
+  .velocity strong { font-size: 28px; }
+}
+@media (max-width: 879px) {
+  .top-controls > .hide-sm { display: none; }
+  .title small { display: none; }
+  .course { gap: 10px; }
+  #panel { padding: 17px; }
+  #panelTitle { font-size: 28px; }
+  .star-chart .chart-destination { gap: 8px; font-size: 11px; }
+}
+@media (max-width: 640px) {
+  #nav::before { display: none; }
+  .hud-top { top: max(12px, env(safe-area-inset-top)); }
+  .title strong { font-size: 16px; }
+  .target { background: transparent; backdrop-filter: none; max-width: 55vw; }
+  .target strong { font-size: 21px; }
+  .target small { font-size: 9px; }
+  .target span { font-size: 10px; }
+  .course-controls button { padding: 10px; font-size: 9px; }
+  .telemetry-right { max-width: 38vw; }
+  .telemetry-right .sky-status { padding-right: 3px; }
+  .icon-pill, .top-controls .pill { min-height: 33px; }
+  .hud-bottom .pill { min-height: 40px; }
+  #instructions { font-size: 13px; }
+  #launch, #dock { font-size: 10px; letter-spacing: .08em; padding: 14px 20px; }
+  .panelhead, .chart-tabs { margin-bottom: 12px; }
+  .course { display: flex; flex-direction: column; }
+  .course-map { width: min(73vw, 28dvh); }
+  .course-list { display: grid; grid-template-columns: 1fr 1fr; }
+  .star-chart .chart-destination { font-size: 10px; padding: 7px 5px; gap: 4px; min-height: 34px; }
+  .star-chart .chart-pin { min-width: 24px; font-size: 9px; }
+  .chart-destination b { min-width: 16px; font-size: 9px; }
+  .course-hint { font-size: 13px; margin: 4px 0 10px; }
+  .course-details { padding-top: 10px; }
+  .course-name { font-size: 15px; }
+  .star-chart .chart-tabs button, .star-chart .chart-realms button { font-size: 10px; padding: 10px 3px; }
+  #toast { top: max(206px, env(safe-area-inset-top) + 194px); }
+  .row-badge { max-width: 11ch; font-size: 10px; }
+}
+@media (max-height: 570px) {
+  #instructions { display: none; }
+  #launch, #dock { bottom: 70px; padding: 10px 18px; }
+  .hud-bottom { bottom: max(8px, env(safe-area-inset-bottom)); }
+  .target, .telemetry-right { top: max(58px, env(safe-area-inset-top) + 50px); }
+  .target strong { font-size: 19px; }
+  .course-controls { margin-top: 4px; }
+}
+@media (max-width: 369px) {
+  .top-controls .pill { padding-inline: 5px; }
+  .hud-bottom .pill { padding-inline: 6px; }
+  .brand .title strong { font-size: 13px; }
+}
+
+/* The control appears only while a pilot is steering. */
+#flightStick {
+  position: fixed;
+  z-index: 4;
+  left: 0;
+  top: 0;
+  margin: calc(-1 * var(--radius));
+  width: calc(2 * var(--radius));
+  height: calc(2 * var(--radius));
+  pointer-events: none;
+  border: 1px solid rgba(241,238,231,.52);
+  border-radius: 50%;
+  background: radial-gradient(circle, #f1eee7 2px, transparent 3px), rgba(17,17,15,.21);
+  box-shadow: 0 0 0 1px rgba(17,17,15,.32), inset 0 0 0 5px rgba(17,17,15,.1);
+}
+#flightStick i {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  top: 50%;
+  left: 50%;
+  margin: -12px;
+  border: 1px solid #f1eee7;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px rgba(17,17,15,.32);
+  background: rgba(199,218,88,.65);
+}
+.chart-options .settings-block > small, .flight-volume small { text-transform: uppercase; }
+.flight-volume {
+  display: grid;
+  grid-template-columns: auto 1fr 4ch;
+  gap: 12px;
+  align-items: center;
+  margin: 14px 0 0;
+  font: 11px var(--mono, monospace);
+}
+.flight-volume input { accent-color: var(--signal); width: 100%; height: 30px; cursor: pointer; }
+@media (max-width: 640px) and (min-height: 540px) {
+  #achBanner { top: max(184px, env(safe-area-inset-top) + 160px); width: max-content; max-width: 86vw; }
+  body:has(#achBanner.show) #toast { top: max(272px, env(safe-area-inset-top) + 250px); }
+}
+body:is(.region-ink, .region-porcelain) .velocity {
+  background: #11110fd9;
+  color: #f1eee7;
+  padding: 6px 10px;
+  border-radius: 10px;
+}
+body:is(.region-ink, .region-porcelain) .velocity :is(small, strong, span) { color: inherit; }
+.chart-options .skin-chip { min-height: 32px; }
+.chart-options .skin-chip:hover { border-color: var(--signal); }

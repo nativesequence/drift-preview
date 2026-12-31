@@ -26,7 +26,8 @@ export const PASSPORT_STATIONS = [
     { id: 'meridian', edition: '002', name: 'DRIFT MONOLITH', trimId: null },
     { id: 'meniscus', edition: '003', name: 'MENISCUS', trimId: 'meniscus-acoustic' },
     { id: 'living-encyclopedia', edition: '004', name: 'THE LIVING ENCYCLOPEDIA', trimId: 'living-lattice' },
-    { id: 'the-second-hand', edition: '005', name: 'THE SECOND HAND', trimId: 'second-hand-pigment' }
+    { id: 'the-second-hand', edition: '005', name: 'THE SECOND HAND', trimId: 'second-hand-pigment' },
+    { id: 'the-listening', edition: '006', name: 'THE LISTENING', trimId: 'radio-violet' }
 ]
 
 export const HULLS = [
@@ -110,7 +111,9 @@ export const SKINS = [
         passportId: null,
         specialId: 'ink_awaken',
         hint: 'Awaken Ink Sea'
-    }
+    },
+    // Append to keep earlier ghost trim indices stable.
+    { id: 'radio-violet', name: 'Radio Violet', hex: 0xafa8ff, plasma: 0x9881ff, trailL: 0xb8b0ff, trailR: 0xffdcba, css: '#afa8ff', need: 0, passportId: 'the-listening', specialId: null, hint: 'Dock 006' }
 ]
 
 export class AchievementStore {

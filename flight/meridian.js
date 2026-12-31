@@ -1,4 +1,7 @@
-// Things Unimagined · DRIFT MONOLITH - Meridian Frontier, The Porcelain Expanse & The Ink Sea (Phase 5)
+import { FlightResolution } from './resolution.js'
+import { showChart, shareCourse, shareBase, appendControls } from './chart.js'
+import { firmament, gasGiant } from './celestial.js'
+// Things Unimagined · DRIFT MONOLITH - Meridian Frontier, The Porcelain Expanse & The Ink Sea
 // Modular 2,400m+ open cosmos with 6 transformed landmarks, 3 unlockable architectural vessel hulls,
 // Local-First Personal Exploration Archive + Shareable Museum Passport Collector Sheet, Capture Ladder,
 // Daily Routes, Ghost Racing, Shared Sky v5, and seamless zero-reload threshold transits into
@@ -12,6 +15,7 @@ import {
     dot,
     exp,
     float,
+    materialOpacity,
     max,
     mix,
     normalWorld,
@@ -27,13 +31,14 @@ import {
 } from 'three/tsl'
 import { createShip, disposeShip, createContrails } from './ship.js'
 import { DriftAudio } from './audio.js'
-import { SharedSky } from './presence.js'
+import { SharedSky, flightTransit } from './presence.js'
 import { ACHIEVEMENTS, PASSPORT_STATIONS, HULLS, SKINS, AchievementStore } from './achievements.js'
 import { installEmbedAPI } from './embed.js'
 import { FlightKinematics } from './kinematics.js'
-import { CAMERA_MODES, ChaseCamera } from './camera.js'
+import { bindFlightInput } from './input.js'
+import { ChaseCamera } from './camera.js'
 import { SpatialHud } from './hud.js'
-import { FlightPreferences, SENSITIVITY_PRESETS } from './haptics.js'
+import { FlightPreferences } from './haptics.js'
 import { MelodyRecorder } from './melody.js'
 import { CaptureController, shareOrCopyUrl, exportPassportSheet } from './capture.js'
 import { DailyRouteSystem, formatRouteTime, formatSplitDelta } from './daily.js'
@@ -100,7 +105,7 @@ const camera = new T.PerspectiveCamera(60, 1, 0.2, 26000)
 
 const renderer = new T.WebGPURenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
 const isMobile = matchMedia('(pointer:coarse)').matches || innerWidth < 768
-renderer.setPixelRatio(Math.min(devicePixelRatio, isMobile ? 1.5 : 1.85))
+const resolution = new FlightResolution(renderer, Math.min(devicePixelRatio, isMobile ? 1.5 : 1.85))
 renderer.outputColorSpace = T.SRGBColorSpace
 renderer.toneMapping = T.ACESFilmicToneMapping
 renderer.toneMappingExposure = 1.16
@@ -140,37 +145,7 @@ const overdriveU = uniform(0.0)
 const sky = new T.Group()
 meridianWorldGroup.add(sky)
 
-const domeMat = new T.MeshBasicNodeMaterial({ side: T.BackSide, depthWrite: false })
-domeMat.colorNode = Fn(() => {
-    const d = positionLocal.normalize()
-    const t = tslTime.mul(0.012)
-    const a = sin(d.x.mul(4.5).add(d.y.mul(3.4)).add(t)).mul(0.5).add(0.5)
-    const b = sin(d.z.mul(7.0).sub(d.x.mul(4.8)).add(a.mul(2.6))).mul(0.5).add(0.5)
-    const c = cos(d.y.mul(10.5).add(d.z.mul(7.6)).sub(t.mul(1.4))).mul(0.5).add(0.5)
-    const n = a.mul(0.46).add(b.mul(0.34)).add(c.mul(0.2))
-
-    const axis = vec3(0.24, 0.87, -0.42).normalize()
-    const band = exp(abs(dot(d, axis)).mul(-4.6).add(n.mul(0.75)))
-    const glow = band.mul(pow(max(float(0.0001), n.sub(0.24)).mul(1.65), float(2.1)))
-
-    const voidCol = mix(vec3(0.01, 0.014, 0.028), vec3(0.022, 0.032, 0.052), overdriveU)
-    const roseGold = mix(vec3(0.26, 0.12, 0.22), vec3(0.44, 0.27, 0.16), b)
-    const deepTeal = vec3(0.06, 0.25, 0.36)
-    const baseNebula = mix(roseGold, deepTeal, a)
-
-    const overdriveNebula = mix(vec3(0.86, 0.64, 0.28), vec3(0.22, 0.78, 0.94), a.mul(0.6).add(c.mul(0.4)))
-    const nebulaCol = mix(baseNebula, overdriveNebula, overdriveU.mul(0.82))
-    const nebulaIntensity = glow.mul(float(1.0).add(overdriveU.mul(0.65)))
-
-    const sunDir = vec3(0.62, 0.34, -0.7).normalize()
-    const sunHalo = pow(max(float(0.0001), dot(d, sunDir)), float(18.0)).mul(float(0.5).add(overdriveU.mul(0.35)))
-    const aurora = exp(abs(d.y.sub(0.14)).mul(-6.2)).mul(c).mul(overdriveU).mul(0.22)
-    return voidCol
-        .add(nebulaIntensity.mul(nebulaCol))
-        .add(vec3(1.0, 0.78, 0.48).mul(sunHalo))
-        .add(mix(vec3(0.98, 0.82, 0.46), vec3(0.46, 0.94, 1.0), b).mul(aurora))
-})()
-sky.add(new T.Mesh(new T.SphereGeometry(16000, 44, 32), domeMat))
+sky.add(firmament(16000, overdriveU))
 
 for (const [count, size, opacity] of [[isMobile ? 2200 : 3800, 1.4, 0.78], [650, 2.3, 0.9], [140, 3.5, 0.96]]) {
     const xyz = []
@@ -190,52 +165,7 @@ for (const [count, size, opacity] of [[isMobile ? 2200 : 3800, 1.4, 0.78], [650,
     sky.add(new T.Points(g, new T.PointsMaterial({ size, sizeAttenuation: false, vertexColors: true, transparent: true, opacity, depthWrite: false })))
 }
 
-function createDistantGiant(x, y, z, r) {
-    const c = document.createElement('canvas')
-    c.width = 512; c.height = 256
-    const ctx = c.getContext('2d')
-    const img = ctx.createImageData(c.width, c.height)
-    const stops = ['#1d1828', '#523b4c', '#a97b68', '#e8c49d', '#7ebbc8'].map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)))
-    for (let j = 0; j < c.height; j++) {
-        for (let i = 0; i < c.width; i++) {
-            const a = (i / c.width) * Math.PI * 2
-            const b = j / c.height
-            const storm = Math.sin(a * 3 + Math.sin(b * 18)) * Math.sin(b * Math.PI)
-            const f = T.MathUtils.clamp(0.48 + 0.25 * Math.sin(b * 46 + storm) + 0.14 * Math.sin(b * 110) + 0.08 * Math.cos(b * 14), 0, 0.999) * (stops.length - 1)
-            const k = Math.floor(f), off = (j * c.width + i) * 4
-            for (let q = 0; q < 3; q++) img.data[off + q] = T.MathUtils.lerp(stops[k][q], stops[k + 1][q], f - k)
-            img.data[off + 3] = 255
-        }
-    }
-    ctx.putImageData(img, 0, 0)
-    const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace
-    const g = new T.Group(); g.position.set(x, y, z); g.rotation.z = 0.24; meridianWorldGroup.add(g)
-    g.add(new T.Mesh(new T.SphereGeometry(r, 48, 32), new T.MeshStandardMaterial({ map: tex, roughness: 0.92 })))
-
-    const rimMat = new T.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending })
-    rimMat.colorNode = vec3(0.55, 0.88, 1.0)
-    rimMat.opacityNode = Fn(() => {
-        const vd = cameraPosition.sub(positionWorld).normalize()
-        return pow(max(float(0.0001), float(1.0).sub(max(float(0.0), dot(normalWorld.normalize(), vd)))), float(3.2)).mul(0.8)
-    })()
-    g.add(new T.Mesh(new T.SphereGeometry(r * 1.04, 40, 28), rimMat))
-
-    const ringMat = new T.MeshBasicNodeMaterial({ transparent: true, side: T.DoubleSide, depthWrite: false })
-    const rU = uniform(r)
-    const rOut = Fn(() => {
-        const nr = positionLocal.xy.length().div(rU)
-        const gap = smoothstep(float(0.015), float(0.032), abs(nr.sub(1.78)))
-        const bands = sin(nr.mul(180.0)).mul(0.5).add(0.5)
-        const edge = smoothstep(float(1.26), float(1.34), nr).mul(float(1.0).sub(smoothstep(float(2.05), float(2.22), nr)))
-        return vec4(mix(vec3(0.5, 0.38, 0.34), vec3(0.95, 0.82, 0.66), bands), edge.mul(gap).mul(0.38))
-    })()
-    ringMat.colorNode = rOut.rgb; ringMat.opacityNode = rOut.a
-    const ring = new T.Mesh(new T.RingGeometry(r * 1.26, r * 2.22, 96, 1), ringMat)
-    ring.rotation.set(1.18, 0.1, 0.14)
-    g.add(ring)
-    return g
-}
-const distantGiant = createDistantGiant(-1650, 520, -2100, 460)
+const distantGiant = gasGiant(meridianWorldGroup, -1440, 745, -2320, 468)
 
 // Shared architectural materials & landmark coordinates
 const obsidianMat = new T.MeshStandardMaterial({ color: 0x151b27, metalness: 0.86, roughness: 0.24 })
@@ -249,6 +179,7 @@ const FORGE_POS = new T.Vector3(520, -35, 240)
 const ARENA_POS = new T.Vector3(-480, 75, 260)
 const THRESHOLD_POS = new T.Vector3(-210, 68, -680)
 const INK_THRESHOLD_POS = new T.Vector3(245, 36, -690)
+
 
 // ---------------------------------------------------------------------------
 // Audio, Preferences, Exploration Archive, Toast, Achievements & Flow Core
@@ -353,25 +284,34 @@ function bumpFlow(step = 1, basePoints = 0, playHarmonic = true) {
 // POOLED VFX (Explosions, Shockwaves, Instanced Sparks, Bolts & Missiles)
 // ---------------------------------------------------------------------------
 const sharedFlashGeo = new T.SphereGeometry(1, 16, 12)
-const sharedWaveGeo = new T.SphereGeometry(1, 18, 12)
+const sharedWaveGeo = new T.SphereGeometry(1, 28, 18)
+
+// Concentrate the flash at the impact point and light the tangent of the
+// expanding shell. The transparent middle keeps targets readable in a chain.
+const facing = abs(dot(normalWorld, cameraPosition.sub(positionWorld).normalize()))
+const flashMask = materialOpacity.mul(pow(max(facing, 0.0001), 11))
+const rim = exp(abs(facing.sub(0.22)).mul(-19))
+const waveMask = materialOpacity.mul(rim.add(exp(facing.mul(-6)).mul(0.25)))
+
+function impactMesh(geometry, color, mask) {
+    const material = new T.MeshBasicNodeMaterial({
+        color, transparent: true, depthWrite: false, blending: T.AdditiveBlending
+    })
+    material.opacityNode = mask
+    const mesh = new T.Mesh(geometry, material)
+    mesh.visible = false
+    meridianWorldGroup.add(mesh)
+    return mesh
+}
+
 const EXPLOSION_POOL_SIZE = 10
 const flashPool = []
 const wavePool = []
 for (let i = 0; i < EXPLOSION_POOL_SIZE; i++) {
-    const fm = new T.Mesh(
-        sharedFlashGeo,
-        new T.MeshBasicMaterial({ color: 0xfff3d6, transparent: true, opacity: 0.9, depthWrite: false, blending: T.AdditiveBlending })
-    )
-    fm.visible = false
-    meridianWorldGroup.add(fm)
+    const fm = impactMesh(sharedFlashGeo, 0xfff3d6, flashMask)
     flashPool.push({ mesh: fm, active: false, age: 0, maxAge: 0.32, maxScale: 10 })
 
-    const wm = new T.Mesh(
-        sharedWaveGeo,
-        new T.MeshBasicMaterial({ color: 0xff7442, transparent: true, opacity: 0.74, depthWrite: false, blending: T.AdditiveBlending })
-    )
-    wm.visible = false
-    meridianWorldGroup.add(wm)
+    const wm = impactMesh(sharedWaveGeo, 0xff7442, waveMask)
     wavePool.push({ mesh: wm, active: false, age: 0, maxAge: 0.65, maxScale: 20 })
 }
 let expCursor = 0
@@ -483,12 +423,7 @@ const chaseCam = new ChaseCamera(T, camera, {
     baseFov: 60,
     maxFovBoost: 22,
     refWarpSpeed: 210,
-    chasePortrait: 13.0,
-    chaseLandscape: 8.8,
-    heightActive: 3.1,
-    heightIdle: 3.1,
     idleSideOffset: 0,
-    lookY: 1.0,
     lookAhead: -8.5,
     reducedMotion: prefs.reducedMotion
 })
@@ -542,11 +477,11 @@ function spawnExplosion(pos, { color = 0xff7442, radius = 22, count = 28, impuls
 
     const fl = flashPool[slot]
     fl.active = true; fl.age = 0; fl.maxAge = 0.32; fl.maxScale = radius * 0.65
-    fl.mesh.position.copy(pos); fl.mesh.scale.setScalar(1); fl.mesh.material.opacity = 0.9; fl.mesh.visible = true
+    fl.mesh.position.copy(pos); fl.mesh.scale.setScalar(1); fl.mesh.material.opacity = prefs.reducedMotion ? 0.13 : 0.82; fl.mesh.visible = true
 
     const wv = wavePool[slot]
     wv.active = true; wv.age = 0; wv.maxAge = 0.65; wv.maxScale = radius
-    wv.mesh.position.copy(pos); wv.mesh.scale.setScalar(1); wv.mesh.material.color.setHex(color); wv.mesh.material.opacity = 0.74; wv.mesh.visible = true
+    wv.mesh.position.copy(pos); wv.mesh.scale.setScalar(1); wv.mesh.material.color.setHex(color); wv.mesh.material.opacity = prefs.reducedMotion ? 0.22 : 0.72; wv.mesh.visible = true
 
     spawnSparks(pos, color, count, 18, 70, 0.55)
     computePhysics.triggerImpulse(pos, impulse * 1.45, Math.max(130, radius * 6.5))
@@ -682,7 +617,8 @@ const forge = createForgeSystem(T, meridianWorldGroup, {
     onExplosion: spawnExplosion,
     onSparks: spawnSparks,
     onToast: showToast,
-    onRecordSignal: rec => archive.recordForgedSignal(rec)
+    onRecordSignal: rec => archive.recordForgedSignal(rec),
+    onConfirmSignal: (id, count) => archive.confirmForgedSignal(id, count)
 })
 
 function syncForgeBarUI() {
@@ -921,14 +857,14 @@ meridianWorldGroup.add(streaks)
 // Landmarks Registry, Player Vessel, Contrails & Shared Sky
 // ---------------------------------------------------------------------------
 const LANDMARKS = [
-    { id: 'drift', discoveryId: 'lm_monolith', edition: '01 · ORIGIN', name: 'DRIFT MONOLITH', subtitle: 'Porcelain & brass shatter sculpture · R to reassemble', p: DRIFT_POS, chord: [130.81, 196.0, 293.66], accent: '#d9a166' },
-    { id: 'harp', discoveryId: 'lm_harp', edition: '02 · EAST', name: 'Chromatic Harp', subtitle: 'TSL resonant strings, shockwaves & melody replay', p: HARP_POS, chord: [146.83, 220.0, 329.63], accent: '#6bf2b2' },
-    { id: 'singularity', discoveryId: 'lm_singularity', edition: '03 · WEST', name: 'Singularity Slingshot', subtitle: 'Lensed gravity well · 350 m/s curved overdrive', p: SINGULARITY_POS, chord: [110.0, 164.81, 246.94], accent: '#ffb35c' },
-    { id: 'prism', discoveryId: 'lm_prism', edition: '04 · DEEP NORTH', name: 'Prism Observatory', subtitle: 'Align 3 mirrors for 60s Sector Overdrive', p: PRISM_POS, chord: [164.81, 246.94, 369.99], accent: '#8be8ff' },
-    { id: 'forge', discoveryId: 'lm_forge', edition: '05 · SOUTHEAST', name: 'Signal Forge Citadel', subtitle: 'Generative light-and-sound sculpture kiln', p: FORGE_POS, chord: [130.81, 196.0, 329.63], accent: '#ffd166' },
-    { id: 'arena', discoveryId: 'lm_arena', edition: '06 · SOUTHWEST', name: 'Sentinel Kinetic Arena', subtitle: 'Kinetic rings, evasive drones & chain cores', p: ARENA_POS, chord: [110.0, 146.83, 220.0], accent: '#ff5a6e' },
-    { id: 'threshold', discoveryId: 'lm_threshold', edition: '07 · THRESHOLD', name: 'The Porcelain Expanse', subtitle: 'Ivory Aperture Arch · Enter Tier-2 gallery region', p: THRESHOLD_POS, chord: [146.83, 220.0, 329.63], accent: '#f1eee7' },
-    { id: 'ink-threshold', discoveryId: null, edition: '08 · THRESHOLD', name: 'The Ink Sea', subtitle: 'Obsidian Aperture Torii · Enter Tier-2 sumi-e region', p: INK_THRESHOLD_POS, chord: [130.81, 196.0, 293.66], accent: '#e8e6de' }
+    { id: 'drift', discoveryId: 'lm_monolith', edition: '01 · ORIGIN', name: 'DRIFT MONOLITH', subtitle: isMobile ? 'Fly through the letters. Rebuild them in Activities.' : 'Break the letters with your hull. Press R to rebuild.', p: DRIFT_POS, chord: [130.81, 196.0, 293.66], accent: '#d9a166' },
+    { id: 'harp', discoveryId: 'lm_harp', edition: '02 · EAST', name: 'Chromatic Harp', subtitle: 'Weave through the strings to record a melody.', p: HARP_POS, chord: [146.83, 220.0, 329.63], accent: '#6bf2b2' },
+    { id: 'singularity', discoveryId: 'lm_singularity', edition: '03 · WEST', name: 'Singularity Slingshot', subtitle: 'Skim the rim for a gravity boost.', p: SINGULARITY_POS, chord: [110.0, 164.81, 246.94], accent: '#ffb35c' },
+    { id: 'prism', discoveryId: 'lm_prism', edition: '04 · DEEP NORTH', name: 'Prism Observatory', subtitle: 'Light all three mirrors for a minute of overdrive.', p: PRISM_POS, chord: [164.81, 246.94, 369.99], accent: '#8be8ff' },
+    { id: 'forge', discoveryId: 'lm_forge', edition: '05 · SOUTHEAST', name: 'Signal Forge Citadel', subtitle: 'Compose a signal and ignite the hearth.', p: FORGE_POS, chord: [130.81, 196.0, 329.63], accent: '#ffd166' },
+    { id: 'arena', discoveryId: 'lm_arena', edition: '06 · SOUTHWEST', name: 'Sentinel Kinetic Arena', subtitle: 'Thread the rings to disarm drones.', p: ARENA_POS, chord: [110.0, 146.83, 220.0], accent: '#ff5a6e' },
+    { id: 'threshold', discoveryId: 'lm_threshold', edition: '07 · THRESHOLD', name: 'The Porcelain Expanse', subtitle: 'Fly through the ivory arch to awaken three resonators.', p: THRESHOLD_POS, chord: [146.83, 220.0, 329.63], accent: '#f1eee7' },
+    { id: 'ink-threshold', discoveryId: 'lm_ink_threshold', edition: '08 · THRESHOLD', name: 'The Ink Sea', subtitle: 'Pass beneath the gate to paint the ocean with your wake.', p: INK_THRESHOLD_POS, chord: [130.81, 196.0, 293.66], accent: '#e8e6de' }
 ]
 
 let craft = createShip(T, { hullId: achievements.currentHull().id })
@@ -954,7 +890,7 @@ const contrails = createContrails(T, scene, { maxPts: 32 })
 contrails.setAnchors(craft.userData.wingtips)
 contrails.reset(pilot)
 
-let sessionPeakSpeed = 32
+let sessionPeakSpeed = 0
 let lastSharedGhostUrl = ''
 let incomingGhost = null
 let activeArrival = null // { kind: 'ghost'|'melody'|'daily', text, actionLabel, onAction }
@@ -1021,7 +957,7 @@ let freeGhostActive = false
 
 function buildGhostShareUrl(code, seedStr = null) {
     if (!code) return ''
-    const u = new URL(location.origin + location.pathname)
+    const u = shareBase('drift')
     if (seedStr) u.searchParams.set('seed', seedStr)
     u.searchParams.set('ghost', code)
     return u.toString()
@@ -1173,7 +1109,6 @@ function applyRegionSwap(nextRegion) {
     clearSparksAndProjectiles()
     inkSea.clearSpray()
     auto = false
-    firingHeld = false
 
     // Pause Daily Route & Harp replay cleanly on Tier-2 entry
     if (!isMeridian) {
@@ -1197,9 +1132,9 @@ function applyRegionSwap(nextRegion) {
     }
     if (brandSubEl) {
         brandSubEl.textContent = isPorc
-            ? 'TIER-2 REGION · THE PORCELAIN EXPANSE'
+            ? 'EXHIBITION 002 · THE PORCELAIN EXPANSE'
             : isInk
-                ? 'TIER-2 REGION · THE INK SEA'
+                ? 'EXHIBITION 002 · THE INK SEA'
                 : 'EXHIBITION 002 · MERIDIAN FRONTIER'
     }
 
@@ -1320,6 +1255,8 @@ function applyRegionSwap(nextRegion) {
 function enterRegion(nextRegion, { instant = false } = {}) {
     const targetRegion = normalizeRegion(nextRegion)
     if (ascending || regionTransitioning || activeRegion === targetRegion) return
+    dismissArrival()
+    launch()
     release()
     if (panel.open) panel.close()
 
@@ -1378,8 +1315,7 @@ const tmpRight = new T.Vector3()
 const tmpTo = new T.Vector3()
 
 function ensureAudioUnlocked() {
-    if (!audio.enabled) {
-        audio.setEnabled(true)
+    if (!audio.enabled && !audio.userMuted && audio.setEnabled(true)) {
         $('audioBtn').classList.add('on'); $('audioBtn').setAttribute('aria-pressed', 'true')
     }
 }
@@ -1428,6 +1364,7 @@ function findNearestLockTarget() {
 }
 
 function fireMissile() {
+    launch()
     if (activeRegion !== 'meridian' || chaseCam.isPhotoMode()) return
     const now = performance.now()
     if (now - lastMissileMs < 580) return
@@ -1455,12 +1392,14 @@ function updateCamBtn() {
 updateCamBtn()
 
 function selectCameraMode(modeId, announce = true) {
+    const wasPhoto = chaseCam.isPhotoMode()
     const info = modeId ? chaseCam.setMode(modeId) : chaseCam.cycleMode()
+    if (wasPhoto !== chaseCam.isPhotoMode()) release()
     updateCamBtn()
     prefs.cameraSwitch()
     if (announce) {
         showToast(info.id === 'photo'
-            ? 'PHOTO ORBIT · DRAG TO INSPECT · V TO RESUME'
+            ? (isMobile ? 'DRAG TO ORBIT · PINCH TO ZOOM' : 'DRAG TO ORBIT · SCROLL OR +/- TO ZOOM · V TO RESUME')
             : `CAMERA · ${info.label.toUpperCase()}`)
     }
 }
@@ -1492,7 +1431,7 @@ async function shareMelodyLink(codeOverride = null, labelOverride = null) {
         showToast('PLUCK 4 HARP STRINGS TO SHARE A MELODY')
         return
     }
-    const url = `${location.origin}${location.pathname}?melody=${encodeURIComponent(code)}`
+    const url = `${shareBase('drift').href}?melody=${encodeURIComponent(code)}`
     const lbl = labelOverride || melody.getLabel() || code
     const res = await shareOrCopyUrl({
         url,
@@ -1538,6 +1477,7 @@ function updateDailyHud() {
 }
 
 function showArrivalPrompt({ kind, text, actionLabel, onAction }) {
+    launch()
     activeArrival = { kind, text, actionLabel, onAction }
     if (!arrivalPrompt) return
     if (arrivalTextEl) arrivalTextEl.textContent = text
@@ -1554,6 +1494,7 @@ if (arrivalActionBtn) arrivalActionBtn.onclick = () => { if (activeArrival?.onAc
 if (arrivalDismissBtn) arrivalDismissBtn.onclick = dismissArrival
 
 function startDailyRoute({ seed = null, ghostCode = null } = {}) {
+    launch()
     if (activeRegion !== 'meridian') applyRegionSwap('meridian')
     dismissArrival()
     ensureAudioUnlocked()
@@ -1600,6 +1541,7 @@ function abortDailyRoute() {
 if (dailyAbortBtn) dailyAbortBtn.onclick = abortDailyRoute
 
 function startFreeGhostPlayback(ghostInput) {
+    launch()
     const ghostObj = typeof ghostInput === 'string' ? decodeGhost(ghostInput) : ghostInput
     if (!ghostObj || !ghostRacer.load(ghostObj)) return
     if (activeRegion !== 'meridian') applyRegionSwap('meridian')
@@ -1645,6 +1587,7 @@ function toggleFreeGhostRecord() {
         }
         return
     }
+    launch()
     freeGhostActive = true
     ghostRecorder.start({
         trimId: achievements.currentSkin().id,
@@ -2034,20 +1977,39 @@ if (quickSnapBtn) quickSnapBtn.onclick = () => capture.capturePostcard({ aspect:
 if (quickCaptureBtn) quickCaptureBtn.onclick = openCaptureModal
 if (quickCinemaBtn) quickCinemaBtn.onclick = () => capture.setCinemaMode(true, { guides916: capture.aspect === '9:16' })
 
-let boost = false, driftHeld = false, firingHeld = false, auto = false, ascending = false
+let auto = false, ascending = false
 let selected = 0, time = 0, last = 0
-let touch = null, steerX = 0, steerY = 0
-let gyroEnabled = false, gyroX = 0, gyroY = 0, gyroBaseBeta = null
+const input = bindFlightInput({
+    canvas, camera: chaseCam, prefs,
+    blocked: () => panel.open || ascending || regionTransitioning,
+    start() {
+        if (!chaseCam.isPhotoMode()) { launch(); ensureAudioUnlocked() }
+        auto = false
+    },
+    exitPhoto: () => selectCameraMode('chase', false),
+    cancelDrift: () => kinematics.resetDrift(),
+    canFire: () => activeRegion === 'meridian' && !chaseCam.isPhotoMode(),
+    fire() { launch(); fireCannons() },
+    toast: showToast
+})
+const release = input.reset
 
-const keys = new Set()
 const offset = new T.Vector3()
 const tmpDesired = new T.Vector3()
 const tmpLook = new T.Vector3()
 
-$('instructions').textContent = isMobile
-    ? 'Drag to steer · Hold DRIFT to slide · Tap SECTOR for Archive & Realms'
-    : 'C / Ctrl: Drift · Space: Fire · E: Missile · R: Reform · J: Archive · V: Camera · K: Capture · H: Cinema'
-setTimeout(() => { $('instructions').hidden = true }, 6500)
+let launched = false
+function launch() {
+    if (launched) return
+    launched = true
+    document.body.classList.add('flying')
+    $('launch').hidden = true
+    $('instructions').hidden = true
+    contrails.reset(pilot)
+}
+$('launch').onclick = () => { launch(); ensureAudioUnlocked() }
+$('instructions').textContent = 'Fly through the letters to shatter them. ' + (isMobile ? 'Drag to steer.' : 'Steer with WASD.')
+if (urlParams.has('entry')) launch()
 
 if (new URLSearchParams(location.search).get('entry') === 'descent') {
     shroud.classList.add('ascending')
@@ -2072,9 +2034,20 @@ updateMelodyHud(melody.getStatus())
     const regionParam = params.get('region')
     if (regionParam === 'porcelain' || regionParam === 'ink') {
         enterRegion(regionParam, { instant: true })
+        const i = localPoints().findIndex(wp => wp.id === params.get('landmark'))
+        if (i >= 0) flyTo(i)
         return
     }
 
+    const index = LANDMARKS.findIndex(lm => lm.id === params.get('landmark'))
+    if (index >= 0) {
+        selected = index
+        const lm = LANDMARKS[index]
+        const offsetZ = lm.id === 'singularity' ? 275 : lm.id === 'arena' ? 220 : 118
+        pilot.position.copy(lm.p)
+        pilot.position.z += offsetZ
+        $('instructions').textContent = lm.subtitle
+    }
     const ghostParam = params.get('ghost')
     if (ghostParam) {
         const decoded = decodeGhost(ghostParam)
@@ -2132,6 +2105,7 @@ updateMelodyHud(melody.getStatus())
 })()
 
 function beginAscent() {
+    launch()
     if (ascending) return
     ascending = true; release(); auto = false
     audio.chime(523.25, 1.1, 0.14)
@@ -2139,70 +2113,9 @@ function beginAscent() {
     shroud.classList.remove('ink')
     shroud.querySelector('.shroud-label').textContent = 'ORBITAL ASCENT · ORBITAL ATLAS'
     shroud.classList.add('entering')
-    setTimeout(() => location.assign(isStandalone ? './index.html?entry=ascent' : ASCENT_URL), 900)
+    setTimeout(() => location.assign(flightTransit(isStandalone ? './index.html?entry=ascent' : ASCENT_URL)), 900)
 }
 
-function release() {
-    boost = false; driftHeld = false; firingHeld = false; steerX = steerY = 0; touch = null; keys.clear()
-    kinematics.resetDrift()
-    $('boost')?.classList.remove('on')
-    $('fireBtn')?.classList.remove('on')
-    $('driftBtn')?.classList.remove('on')
-}
-window.addEventListener('blur', release)
-document.addEventListener('visibilitychange', release)
-
-canvas.onpointerdown = e => {
-    if (touch || ascending || regionTransitioning) return
-    $('instructions').hidden = true; auto = false
-    touch = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, id: e.pointerId }
-    canvas.setPointerCapture(e.pointerId)
-}
-canvas.onpointermove = e => {
-    if (touch?.id !== e.pointerId) return
-    if (chaseCam.isPhotoMode()) {
-        const dx = (e.clientX - touch.lastX) * 0.0065
-        const dy = (e.clientY - touch.lastY) * 0.0055
-        chaseCam.orbitBy(dx, dy)
-        touch.lastX = e.clientX
-        touch.lastY = e.clientY
-        return
-    }
-    steerX = T.MathUtils.clamp((e.clientX - touch.x) / 68, -1, 1)
-    steerY = T.MathUtils.clamp((touch.y - e.clientY) / 76, -1, 1)
-}
-canvas.onlostpointercapture = () => { touch = null; steerX = steerY = 0 }
-canvas.addEventListener('wheel', e => {
-    if (!chaseCam.isPhotoMode()) return
-    e.preventDefault()
-    chaseCam.zoomBy(e.deltaY * 0.012)
-}, { passive: false })
-
-$('boost').onpointerdown = e => {
-    if (ascending || regionTransitioning) return
-    if (chaseCam.isPhotoMode()) selectCameraMode('chase', false)
-    $('instructions').hidden = true; boost = true
-    e.currentTarget.setPointerCapture(e.pointerId); $('boost').classList.add('on')
-}
-$('boost').onlostpointercapture = () => { boost = false; $('boost').classList.remove('on') }
-
-const driftBtn = $('driftBtn')
-if (driftBtn) {
-    driftBtn.onpointerdown = e => {
-        if (ascending || regionTransitioning) return
-        if (chaseCam.isPhotoMode()) selectCameraMode('chase', false)
-        $('instructions').hidden = true; auto = false; driftHeld = true
-        e.currentTarget.setPointerCapture(e.pointerId); driftBtn.classList.add('on')
-    }
-    driftBtn.onlostpointercapture = () => { driftHeld = false; driftBtn.classList.remove('on') }
-}
-
-$('fireBtn').onpointerdown = e => {
-    if (ascending || regionTransitioning || activeRegion !== 'meridian') return
-    firingHeld = true; e.currentTarget.setPointerCapture(e.pointerId); $('fireBtn').classList.add('on')
-    fireCannons()
-}
-$('fireBtn').onlostpointercapture = () => { firingHeld = false; $('fireBtn').classList.remove('on') }
 $('missileBtn').onclick = () => { if (!ascending && !regionTransitioning && activeRegion === 'meridian') fireMissile() }
 
 if (forgeFormBtn) forgeFormBtn.onclick = () => {
@@ -2238,24 +2151,6 @@ $('audioBtn').onclick = () => {
     if (on) audio.chime(440, 0.65, 0.11)
 }
 
-function handleOrientation(e) {
-    if (!gyroEnabled || e.gamma == null || e.beta == null) return
-    if (gyroBaseBeta === null) gyroBaseBeta = e.beta
-    gyroX = T.MathUtils.clamp(e.gamma / 28, -1, 1)
-    gyroY = T.MathUtils.clamp((gyroBaseBeta - e.beta) / 26, -1, 1)
-}
-$('gyroBtn').onclick = async () => {
-    if (gyroEnabled) { gyroEnabled = false; gyroX = gyroY = 0; gyroBaseBeta = null; $('gyroBtn').classList.remove('on'); showToast('GYROSCOPE OFF'); return }
-    try {
-        if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-            if (await DeviceOrientationEvent.requestPermission() !== 'granted') { showToast('GYROSCOPE PERMISSION DENIED'); return }
-        }
-        gyroEnabled = true; gyroBaseBeta = null
-        window.addEventListener('deviceorientation', handleOrientation)
-        $('gyroBtn').classList.add('on'); showToast('GYROSCOPE ACTIVE · TILT TO STEER')
-    } catch { showToast('GYROSCOPE UNAVAILABLE') }
-}
-
 // Capture-phase Escape so Cinema Mode exits cleanly before homepage embed portal Escape handler
 window.addEventListener('keydown', e => {
     if (e.key === 'Escape' && capture.cinemaMode && !panel.open) {
@@ -2266,6 +2161,7 @@ window.addEventListener('keydown', e => {
 }, true)
 
 window.onkeydown = e => {
+    if (e.defaultPrevented || e.repeat || e.metaKey || e.altKey || e.isComposing) return
     if (panel.open || ascending || regionTransitioning) return
     if (e.code === 'KeyH') { e.preventDefault(); capture.toggleCinemaMode(); return }
     if (e.code === 'KeyK') { e.preventDefault(); openCaptureModal(); return }
@@ -2273,74 +2169,12 @@ window.onkeydown = e => {
     if (e.code === 'KeyV') { e.preventDefault(); selectCameraMode(null, true); return }
     if (e.code === 'KeyR' && activeRegion === 'meridian') { e.preventDefault(); ensureAudioUnlocked(); monolith.startReassembly({ auto: false }); return }
     if (e.code === 'KeyP' && activeRegion === 'meridian') { e.preventDefault(); toggleMelodyReplay(); return }
-    if ((e.code === 'Space' || e.code === 'KeyF') && activeRegion === 'meridian') { e.preventDefault(); fireCannons(); return }
     if ((e.code === 'KeyE' || e.code === 'KeyM') && activeRegion === 'meridian') { e.preventDefault(); fireMissile(); return }
-    if (e.code === 'Enter' && forgeBar && !forgeBar.hidden) { e.preventDefault(); igniteForge(); return }
-    if (['KeyC', 'KeyQ', 'ControlLeft', 'ControlRight'].includes(e.code)) {
-        e.preventDefault(); $('instructions').hidden = true; keys.add(e.code); auto = false
-        $('driftBtn')?.classList.add('on'); return
-    }
-    if (['ArrowUp', 'ArrowDown', 'ArrowRight', 'ArrowLeft', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight'].includes(e.code)) {
-        e.preventDefault(); $('instructions').hidden = true; keys.add(e.code); auto = false
-    }
-}
-window.onkeyup = e => {
-    keys.delete(e.code)
-    if (!keys.has('KeyC') && !keys.has('KeyQ') && !keys.has('ControlLeft') && !keys.has('ControlRight') && !driftHeld) {
-        $('driftBtn')?.classList.remove('on')
-    }
+    if (e.code === 'Enter' && !e.target.closest?.('button, a') && forgeBar && !forgeBar.hidden) { e.preventDefault(); igniteForge(); return }
 }
 
-function appendControlsSettings(container, refreshFn) {
-    const box = document.createElement('div')
-    box.className = 'settings-block'
-
-    const camLbl = document.createElement('small')
-    camLbl.textContent = 'CAMERA VIEW (V)'
-    const camRow = document.createElement('div')
-    camRow.className = 'skin-grid'
-    for (const m of CAMERA_MODES) {
-        const b = document.createElement('button')
-        b.type = 'button'
-        b.className = 'skin-chip' + (chaseCam.mode === m.id ? ' active' : '')
-        b.textContent = m.label
-        b.onclick = () => {
-            selectCameraMode(m.id, true)
-            refreshFn()
-        }
-        camRow.append(b)
-    }
-
-    const sensLbl = document.createElement('small')
-    sensLbl.textContent = 'STEERING SENSITIVITY & HAPTICS'
-    const sensRow = document.createElement('div')
-    sensRow.className = 'skin-grid'
-    for (const p of SENSITIVITY_PRESETS) {
-        const b = document.createElement('button')
-        b.type = 'button'
-        b.className = 'skin-chip' + (prefs.sensitivityId === p.id ? ' active' : '')
-        b.textContent = p.label
-        b.onclick = () => {
-            const preset = prefs.setSensitivity(p.id)
-            kinematics.setSensitivity(preset.mult)
-            showToast(`STEERING · ${preset.label.toUpperCase()}`)
-            refreshFn()
-        }
-        sensRow.append(b)
-    }
-    const hapBtn = document.createElement('button')
-    hapBtn.type = 'button'
-    hapBtn.className = 'skin-chip' + (prefs.hapticsEnabled ? ' active' : '')
-    hapBtn.textContent = `Haptics: ${prefs.hapticsEnabled ? 'On' : 'Off'}`
-    hapBtn.onclick = () => {
-        const on = prefs.toggleHaptics()
-        showToast(`HAPTICS · ${on ? 'ON' : 'OFF'}`)
-        refreshFn()
-    }
-    sensRow.append(hapBtn)
-
-    box.append(camLbl, camRow, sensLbl, sensRow)
-    container.append(box)
+function appendControlsSettings(container) {
+    appendControls(container, { camera: chaseCam, selectCamera: selectCameraMode, prefs, kinematics, audio, resolution })
 }
 
 function appendPhysicsStatus(container) {
@@ -2372,171 +2206,64 @@ function appendPhysicsStatus(container) {
     container.append(line)
 }
 
+function localPoints() {
+    if (activeRegion === 'porcelain') return porcelain.getWaypoints()
+    if (activeRegion === 'ink') return inkSea.getWaypoints()
+    return LANDMARKS
+}
+
+function courseIndex() {
+    return activeRegion === 'meridian' ? selected : activeRegion === 'ink' ? inkSelected : porcelainSelected
+}
+
+function flyTo(i) {
+    if (regionTransitioning || ascending) return
+    dismissArrival()
+    if (chaseCam.isPhotoMode()) selectCameraMode('chase', false)
+    if (dailyRoute.active) abortDailyRoute()
+    if (activeRegion === 'porcelain') porcelainSelected = i
+    else if (activeRegion === 'ink') inkSelected = i
+    else selected = i
+    launch()
+    if (navigator.userActivation?.isActive) ensureAudioUnlocked()
+    auto = true
+    if (panel.open) panel.close()
+}
+
+$('nextPoint').onclick = () => flyTo((courseIndex() + 1) % localPoints().length)
+$('autoPilot').onclick = () => { if (auto) auto = false; else flyTo(courseIndex()) }
+
 function openSectorModal() {
     release()
-    const pb = achievements.getFlowBest()
-    const archSum = archive.getSummary()
-    const body = $('panelBody')
-    body.replaceChildren()
-
-    if (activeRegion === 'porcelain') {
-        const pSt = porcelain.getState()
-        $('panelEyebrow').textContent = `TIER-2 REGION · RESONANCE ARCHES ${pSt.awakenedCount}/${pSt.totalArches}`
-        $('panelTitle').textContent = 'The Porcelain Expanse'
-        appendControlsSettings(body, openSectorModal)
-        appendPhysicsStatus(body)
-
-        const archRow = document.createElement('button'); archRow.type = 'button'; archRow.className = 'row'
-        archRow.innerHTML = `<small>DISCOVERIES · ROUTES · MELODIES · SIGNALS · POSTCARDS (KEY J)</small><span class="row-title">Personal Exploration Archive</span><span class="row-badge">${archSum.discoveries}/${archSum.totalDiscoveries}</span>`
-        archRow.onclick = () => openArchiveModal('discoveries')
-        body.append(archRow)
-
-        const capRow = document.createElement('button'); capRow.type = 'button'; capRow.className = 'row'
-        capRow.innerHTML = `<small>POSTCARD PNG · 8S CLIP · CINEMA MODE (KEY K)</small><span class="row-title">Capture & Share Studio</span><span class="row-badge">OPEN -></span>`
-        capRow.onclick = () => openCaptureModal()
-        body.append(capRow)
-
-        const wps = porcelain.getWaypoints()
-        wps.forEach((wp, i) => {
-            const el = document.createElement('button'); el.type = 'button'; el.className = 'row'
-            const d = Math.round(wp.p.distanceTo(pilot.position))
-            el.innerHTML = `<small>${wp.edition} · ${wp.subtitle}</small><span class="row-title">${wp.name}</span><span class="row-badge">${wp.awakened ? 'AWAKE ✓' : `${d} m`}</span>`
-            el.onclick = () => {
-                if (chaseCam.isPhotoMode()) selectCameraMode('chase', false)
-                porcelainSelected = i
-                auto = true
-                panel.close()
-            }
-            body.append(el)
-        })
-
-        const retRow = document.createElement('button'); retRow.type = 'button'; retRow.className = 'row'
-        retRow.innerHTML = '<small>CROSS BACK THROUGH RETURN APERTURE</small><span class="row-title">Return to Meridian Frontier</span><span class="row-badge">RETURN -></span>'
-        retRow.onclick = () => enterRegion('meridian')
-        body.append(retRow)
-
-        const asc = document.createElement('button'); asc.type = 'button'; asc.className = 'row'
-        asc.innerHTML = '<small>RETURN TO ORBITAL ATLAS</small><span class="row-title">Ascend to DRIFT Orbit</span><span class="row-badge">ASCEND -></span>'
-        asc.onclick = () => { panel.close(); beginAscent() }
-        body.append(asc)
-
-        showPanelModal()
-        return
+    const locations = localPoints()
+    const isMeridian = activeRegion === 'meridian'
+    const actions = [
+        ['Exploration Archive', archive.getSummary().discoveries + ' discoveries · J', () => openArchiveModal('discoveries')],
+        ['Capture & Share Studio', 'Postcards · Clips · Cinema · K', openCaptureModal]
+    ]
+    if (isMeridian) {
+        const daily = dailyRoute.getStatus()
+        const pb = daily.bestTime == null ? 'Six gates' : 'Best ' + formatRouteTime(daily.bestTime)
+        actions.unshift([daily.active ? 'Restart Daily Route' : 'Fly Daily Route', daily.seed + ' · ' + pb, () => startDailyRoute({ seed: daily.seed })])
+        actions.push(
+            ['Signal Forge Composer', forge.getSignature().summary, openForgeComposerModal],
+            ['Reform the Monolith', 'Reassemble the letters · R', () => { panel.close(); ensureAudioUnlocked(); monolith.startReassembly({ auto: false }) }]
+        )
+        if (melody.hasPhrase()) actions.push(['Replay Sky Melody', 'Chromatic Harp · P', () => { panel.close(); toggleMelodyReplay() }])
     }
-
-    if (activeRegion === 'ink') {
-        const iSt = inkSea.getState()
-        $('panelEyebrow').textContent = `TIER-2 SUMI-E REGION · CALLIGRAPHIC SEALS ${iSt.awakenedCount}/${iSt.totalSeals}`
-        $('panelTitle').textContent = 'The Ink Sea'
-        appendControlsSettings(body, openSectorModal)
-        appendPhysicsStatus(body)
-
-        const archRow = document.createElement('button'); archRow.type = 'button'; archRow.className = 'row'
-        archRow.innerHTML = `<small>DISCOVERIES · PASSPORT SHEET · POSTCARDS (KEY J)</small><span class="row-title">Personal Exploration Archive</span><span class="row-badge">${archSum.discoveries}/${archSum.totalDiscoveries}</span>`
-        archRow.onclick = () => openArchiveModal('discoveries')
-        body.append(archRow)
-
-        const capRow = document.createElement('button'); capRow.type = 'button'; capRow.className = 'row'
-        capRow.innerHTML = `<small>POSTCARD PNG · 8S CLIP · CINEMA MODE (KEY K)</small><span class="row-title">Capture & Share Studio</span><span class="row-badge">OPEN -></span>`
-        capRow.onclick = () => openCaptureModal()
-        body.append(capRow)
-
-        const wps = inkSea.getWaypoints()
-        wps.forEach((wp, i) => {
-            const el = document.createElement('button'); el.type = 'button'; el.className = 'row'
-            const d = Math.round(wp.p.distanceTo(pilot.position))
-            el.innerHTML = `<small>${wp.edition} · ${wp.subtitle}</small><span class="row-title">${wp.name}</span><span class="row-badge">${wp.awakened ? 'AWAKE ✓' : `${d} m`}</span>`
-            el.onclick = () => {
-                if (chaseCam.isPhotoMode()) selectCameraMode('chase', false)
-                inkSelected = i
-                auto = true
-                panel.close()
-            }
-            body.append(el)
-        })
-
-        const retRow = document.createElement('button'); retRow.type = 'button'; retRow.className = 'row'
-        retRow.innerHTML = '<small>CROSS BACK THROUGH MERIDIAN APERTURE</small><span class="row-title">Return to Meridian Frontier</span><span class="row-badge">RETURN -></span>'
-        retRow.onclick = () => enterRegion('meridian')
-        body.append(retRow)
-
-        const asc = document.createElement('button'); asc.type = 'button'; asc.className = 'row'
-        asc.innerHTML = '<small>RETURN TO ORBITAL ATLAS</small><span class="row-title">Ascend to DRIFT Orbit</span><span class="row-badge">ASCEND -></span>'
-        asc.onclick = () => { panel.close(); beginAscent() }
-        body.append(asc)
-
-        showPanelModal()
-        return
-    }
-
-    const dailySt = dailyRoute.getStatus()
-    const arenaSt = arena.getState()
-    $('panelEyebrow').textContent = `MERIDIAN FRONTIER · FLOW PB x${pb.mult}${overdriveActive ? ' · OVERDRIVE ACTIVE' : ''}`
-    $('panelTitle').textContent = `Sector Map · Score ${combatScore.toLocaleString()}`
-    appendControlsSettings(body, openSectorModal)
-    appendPhysicsStatus(body)
-
-    const archRow = document.createElement('button'); archRow.type = 'button'; archRow.className = 'row'
-    archRow.innerHTML = `<small>DISCOVERIES · ROUTES · MELODIES · SIGNALS · POSTCARDS (KEY J)</small><span class="row-title">Personal Exploration Archive</span><span class="row-badge">${archSum.discoveries}/${archSum.totalDiscoveries}</span>`
-    archRow.onclick = () => openArchiveModal('discoveries')
-    body.append(archRow)
-
-    const dailyRow = document.createElement('button'); dailyRow.type = 'button'; dailyRow.className = 'row'
-    const pbLabel = dailySt.bestTime != null ? `PB ${formatRouteTime(dailySt.bestTime)}` : '6 GATES'
-    dailyRow.innerHTML = `<small>DAILY SEEDED ROUTE · ${dailySt.seed} · ZERO STREAKS</small><span class="row-title">${dailySt.active ? 'Restart Daily Meridian Route' : 'Fly Today\'s Daily Route'}</span><span class="row-badge">${pbLabel}</span>`
-    dailyRow.onclick = () => startDailyRoute({ seed: dailySt.seed })
-    body.append(dailyRow)
-
-    const capRow = document.createElement('button'); capRow.type = 'button'; capRow.className = 'row'
-    capRow.innerHTML = `<small>POSTCARD PNG · 8S CLIP · CINEMA MODE · GHOST (KEY K)</small><span class="row-title">Capture & Share Studio</span><span class="row-badge">OPEN -></span>`
-    capRow.onclick = () => openCaptureModal()
-    body.append(capRow)
-
-    const forgeRow = document.createElement('button'); forgeRow.type = 'button'; forgeRow.className = 'row'
-    forgeRow.innerHTML = `<small>SIGNAL FORGE CITADEL · ${forge.getSignature().summary.toUpperCase()}</small><span class="row-title">Signal Forge Signature Composer</span><span class="row-badge">COMPOSE ✦</span>`
-    forgeRow.onclick = () => openForgeComposerModal()
-    body.append(forgeRow)
-
-    const porcRow = document.createElement('button'); porcRow.type = 'button'; porcRow.className = 'row'
-    const pSt = porcelain.getState()
-    porcRow.innerHTML = `<small>07 · THRESHOLD · TIER-2 GALLERY REGION (${pSt.awakenedCount}/${pSt.totalArches} ARCHES)</small><span class="row-title">Enter The Porcelain Expanse</span><span class="row-badge">ENTER -></span>`
-    porcRow.onclick = () => enterRegion('porcelain')
-    body.append(porcRow)
-
-    const inkRow = document.createElement('button'); inkRow.type = 'button'; inkRow.className = 'row'
-    const iSt = inkSea.getState()
-    inkRow.innerHTML = `<small>08 · THRESHOLD · TIER-2 SUMI-E REGION (${iSt.awakenedCount}/${iSt.totalSeals} SEALS)</small><span class="row-title">Enter The Ink Sea</span><span class="row-badge">ENTER -></span>`
-    inkRow.onclick = () => enterRegion('ink')
-    body.append(inkRow)
-
-    LANDMARKS.forEach((lm, i) => {
-        const el = document.createElement('button'); el.type = 'button'; el.className = 'row'
-        const d = Math.round(lm.p.distanceTo(pilot.position))
-        const extra = lm.id === 'arena' ? ` · Wave ${arenaSt.wave}` : ''
-        el.innerHTML = `<small>${lm.edition} · ${lm.subtitle}${extra}</small><span class="row-title">${lm.name}</span><span class="row-badge">${d} m</span>`
-        el.onclick = () => {
-            if (chaseCam.isPhotoMode()) selectCameraMode('chase', false)
-            selected = i; auto = true; panel.close()
+    actions.push(['Ascend to Orbital Atlas', 'Return to the museum', () => { panel.close(); beginAscent() }])
+    $('panelEyebrow').textContent = isMeridian ? 'MERIDIAN FRONTIER · SCORE ' + combatScore.toLocaleString() : 'EXHIBITION 002 · DRIFT MONOLITH'
+    $('panelTitle').textContent = isMeridian ? 'Sector Map' : activeRegion === 'ink' ? 'The Ink Sea' : 'The Porcelain Expanse'
+    showChart($('panelBody'), {
+        locations, selected: courseIndex(), pilot: pilot.position, yaw: kinematics.yaw, region: activeRegion,
+        fly: flyTo, actions, transit: id => { ensureAudioUnlocked(); enterRegion(id) },
+        share: (i, b) => shareCourse({ region: activeRegion, landmark: locations[i].id }, b),
+        visited: wp => wp.awakened || (wp.discoveryId && archive.hasDiscovery(wp.discoveryId)),
+        controls: container => {
+            appendControlsSettings(container)
+            appendPhysicsStatus(container)
         }
-        body.append(el)
     })
-
-    if (melody.hasPhrase()) {
-        const melRow = document.createElement('button'); melRow.type = 'button'; melRow.className = 'row'
-        melRow.innerHTML = `<small>CHROMATIC HARP · ?melody=${melody.getCode()}</small><span class="row-title">Replay & Share Sky Melody</span><span class="row-badge">PLAY ♪</span>`
-        melRow.onclick = () => { panel.close(); toggleMelodyReplay() }
-        body.append(melRow)
-    }
-
-    const reform = document.createElement('button'); reform.type = 'button'; reform.className = 'row'
-    reform.innerHTML = '<small>GRAVITATIONAL REASSEMBLY · KEY R</small><span class="row-title">Reform DRIFT MONOLITH Letters</span><span class="row-badge">REASSEMBLE</span>'
-    reform.onclick = () => { panel.close(); ensureAudioUnlocked(); monolith.startReassembly({ auto: false }) }
-    body.append(reform)
-
-    const asc = document.createElement('button'); asc.type = 'button'; asc.className = 'row'
-    asc.innerHTML = '<small>RETURN TO ORBITAL ATLAS</small><span class="row-title">Ascend to DRIFT Orbit</span><span class="row-badge">ASCEND -></span>'
-    asc.onclick = () => { panel.close(); beginAscent() }
-    body.append(asc)
     showPanelModal()
 }
 $('nav').onclick = openSectorModal
@@ -2629,6 +2356,7 @@ resize()
 // Main 3-Realm Simulation Loop (Meridian Frontier / Porcelain Expanse / Ink Sea)
 // ---------------------------------------------------------------------------
 function frame(ms) {
+    resolution.sample(ms - last, capture.recording || panel.open || document.hidden || chaseCam.isPhotoMode())
     const rawDt = Math.min((ms - last) / 1000, 0.055)
     const dt = rawDt * capture.getTimeScale(dailyRoute.active)
     last = ms; time += dt
@@ -2646,8 +2374,7 @@ function frame(ms) {
     const delta = offset.copy(target.p).sub(pilot.position)
     const dist = delta.length()
 
-    const x = steerX + (gyroEnabled ? gyroX : 0) + Number(keys.has('ArrowRight') || keys.has('KeyD')) - Number(keys.has('ArrowLeft') || keys.has('KeyA'))
-    const y = steerY + (gyroEnabled ? gyroY : 0) + Number(keys.has('ArrowUp') || keys.has('KeyW')) - Number(keys.has('ArrowDown') || keys.has('KeyS'))
+    const { x, y } = input
 
     let flight = {
         speed: kinematics.speed,
@@ -2661,10 +2388,10 @@ function frame(ms) {
     let singState = { inWell: false, dist: 999, gravWell: 0, gravRadial: 0, charge: 0, tidalPull: 0 }
 
     const photoMode = chaseCam.isPhotoMode()
-    const simPaused = panel.open || photoMode || ascending || regionTransitioning
+    const simPaused = !launched || panel.open || photoMode || ascending || regionTransitioning
 
     if (!panel.open) {
-        if (isMeridian && firingHeld && !photoMode && !regionTransitioning) fireCannons()
+        if (isMeridian && input.fire && !photoMode && !regionTransitioning) fireCannons()
 
         // Flow Resonance decay timer (Meridian Frontier)
         if (isMeridian && flowTimer > 0 && !photoMode) {
@@ -2676,13 +2403,13 @@ function frame(ms) {
             updateFlowHud()
         }
 
-        const power = boost || keys.has('ShiftLeft') || keys.has('ShiftRight')
-        const wantDrift = driftHeld || keys.has('KeyC') || keys.has('KeyQ') || keys.has('ControlLeft') || keys.has('ControlRight')
+        const power = input.boost
+        const wantDrift = input.drift
 
         let autoWanted = null
         if (auto && !ascending && !regionTransitioning && !photoMode) {
-            autoWanted = Math.min(isMeridian ? 185 : isInk ? 148 : 135, Math.max(0, (dist - 30) * 0.95))
-            if (dist < (isMeridian ? 42 : 18)) auto = false
+            autoWanted = Math.min(isMeridian ? 185 : isInk ? 148 : 135, Math.max(isMeridian ? 32 : 38, (dist - 10) * 0.95))
+            if (dist < 12 || (target.id === 'singularity' && dist < 148)) auto = false
         }
 
         flight = kinematics.step(dt, pilot, {
@@ -2697,7 +2424,7 @@ function frame(ms) {
             autoWanted,
             overridePitch: ascending ? 0.85 : null,
             overrideSpeed: ascending ? 220 : null,
-            pauseLinear: photoMode || regionTransitioning
+            pauseLinear: !launched || photoMode || regionTransitioning
         })
 
         if (flight.snapTriggered) {
@@ -2822,7 +2549,7 @@ function frame(ms) {
         })
 
         audio.update({
-            speed: Math.max(flight.speed, kinematics.velocity.length()),
+            speed: launched ? Math.max(flight.speed, kinematics.velocity.length()) : 0,
             boost: power || kinematics.externalBoost > 10 || kinematics.snapBoost > 10,
             drift: flight.driftActive,
             slip: flight.slipAngle,
@@ -2853,7 +2580,7 @@ function frame(ms) {
         visible: !chaseCam.isCockpitMode() && !photoMode
     })
 
-    const liveSpeed = Math.max(flight.speed, kinematics.velocity.length())
+    const liveSpeed = !launched ? 0 : Math.max(flight.speed, kinematics.velocity.length())
     if (!photoMode && liveSpeed > sessionPeakSpeed) sessionPeakSpeed = liveSpeed
 
     // Step active region's Rapier World on fixed 1/60s accumulator (inactive regions cost 0ms CPU)
@@ -2958,7 +2685,7 @@ function frame(ms) {
                 if (p >= 1) { fl.active = false; fl.mesh.visible = false }
                 else {
                     fl.mesh.scale.setScalar(1 + fl.maxScale * (1 - Math.pow(1 - p, 3)))
-                    fl.mesh.material.opacity = (1 - p) * 0.85
+                    fl.mesh.material.opacity = (1 - p) * (prefs.reducedMotion ? 0.13 : 0.82)
                 }
             }
             const wv = wavePool[i]
@@ -2968,13 +2695,13 @@ function frame(ms) {
                 if (p >= 1) { wv.active = false; wv.mesh.visible = false }
                 else {
                     wv.mesh.scale.setScalar(1 + wv.maxScale * (1 - Math.pow(1 - p, 3)))
-                    wv.mesh.material.opacity = (1 - p) * 0.72
+                    wv.mesh.material.opacity = (1 - p) * (prefs.reducedMotion ? 0.22 : 0.72)
                 }
             }
         }
 
         // Distant Planet, Sparse Obsidian Asteroids (Rapier billiard chains + Singularity capture) & Warp Streaks
-        distantGiant.rotation.y += dt * 0.004
+        distantGiant.children[0].rotation.y += dt * 0.004
         motes.rotation.y += dt * 0.002
 
         const useRapierMeridian = physics.isRapier()
@@ -3111,6 +2838,7 @@ function frame(ms) {
         lateralSpeed: flight.lateralSpeed,
         snapFlash: kinematics.snapFlash,
         transitBoostFov: ascending ? 14 : 0,
+        floorY: isInk ? 2.5 : -Infinity,
         tidalPull: isMeridian ? singState.tidalPull : 0,
         photoSteerX: photoMode ? x : 0,
         photoSteerY: photoMode ? y : 0
@@ -3133,7 +2861,7 @@ function frame(ms) {
         driftActive: flight.driftActive,
         driftCharge: flight.driftCharge,
         snapFlash: kinematics.snapFlash,
-        hidden: ascending || regionTransitioning || panel.open || photoMode || capture.cinemaMode,
+        hidden: !launched || ascending || regionTransitioning || panel.open || photoMode || capture.cinemaMode,
         nowMs: ms
     })
 
@@ -3164,13 +2892,15 @@ function frame(ms) {
         melodyHud.hidden = !melody.hasPhrase() || panel.open || ascending || blockedByOther
     }
 
+    $('autoPilot').setAttribute('aria-pressed', String(auto))
+    $('autoPilot').parentElement.hidden = Boolean(activeGate)
     if (activeGate) {
         $('targetEdition').textContent = `DAILY · ${dailyRoute.seed}`
-        $('targetName').textContent = activeGate.label
+        if ($('targetName').textContent !== activeGate.label) $('targetName').textContent = activeGate.label
         $('range').textContent = Math.round(wpDist) + ' m' + (flight.driftActive ? ' · DRIFT' : '')
     } else {
         $('targetEdition').textContent = target.edition
-        $('targetName').textContent = target.name
+        if ($('targetName').textContent !== target.name) $('targetName').textContent = target.name
         const skimSuffix = isInk && lastInkSkim > 0.28 && !photoMode ? ' · SKIM' : ''
         $('range').textContent = Math.round(dist) + ' m' + (photoMode ? ' · PHOTO' : auto ? ' · AUTOPILOT' : flight.driftActive ? ' · DRIFT' : skimSuffix)
     }
@@ -3188,6 +2918,7 @@ function frame(ms) {
 if (new URLSearchParams(location.search).get('debug') === '1') {
     window.__driftDebug = {
         setPose(x, y, z, yaw = 0, pitch = 0, speed = 42) {
+            launch()
             pilot.position.set(x, y, z)
             kinematics.yaw = yaw
             kinematics.pitch = pitch
@@ -3277,8 +3008,7 @@ if (new URLSearchParams(location.search).get('debug') === '1') {
         clearArchive: () => archive.clearAll(),
         exportPassport: (aspect = '16:9') => exportPassportSheet({ aspect, achievements, archive, share: false, download: false }),
         setReducedMotion: on => {
-            prefs.reducedMotion = Boolean(on)
-            chaseCam.setReducedMotion(prefs.reducedMotion)
+            prefs.setMotion(on ? 'reduced' : 'full', false)
             return prefs.reducedMotion
         },
         triggerShake: (amt = 0.85) => chaseCam.addShake(amt, 2.0),
@@ -3311,7 +3041,7 @@ if (new URLSearchParams(location.search).get('debug') === '1') {
             const physTel = physics.getTelemetry()
             const compTel = computePhysics.getTelemetry()
             return {
-                region: activeRegion,
+                region: activeRegion, launched, auto, selected: courseIndex(),
                 physicsBackend: physTel.backend,
                 physicsStepMs: physTel.stepAvgMs,
                 physicsBodies: physTel.bodies,
@@ -3323,7 +3053,7 @@ if (new URLSearchParams(location.search).get('debug') === '1') {
                 computeImpulses: compTel.impulsesProcessed,
                 computeStepMs: compTel.stepAvgMs,
                 computeParticles: compTel.particles,
-                speed: chaseCam.isPhotoMode() ? 0 : Math.round(Math.max(kinematics.speed, kinematics.velocity.length())),
+                speed: !launched || chaseCam.isPhotoMode() ? 0 : Math.round(Math.max(kinematics.speed, kinematics.velocity.length())),
                 pos: pilot.position.toArray().map(v => +v.toFixed(1)),
                 cameraMode: chaseCam.mode,
                 cameraShake: +chaseCam.shake.toFixed(3),
@@ -3366,8 +3096,8 @@ if (new URLSearchParams(location.search).get('debug') === '1') {
     }
 }
 
-// Embed API (same as the Atlas's; DRIFT MONOLITH is always launched, so launch requests are ignored)
-tuOrbit = installEmbedAPI({ page: 'drift', audio, $ })
+// Embed API (same as the Atlas's; report the same launch state for both pages)
+tuOrbit = installEmbedAPI({ page: 'drift', audio, $, launch, isLaunched: () => launched })
 
 renderer.init().then(() => {
     const backendName = renderer.backend?.constructor?.name || ''

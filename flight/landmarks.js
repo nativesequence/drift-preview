@@ -74,10 +74,127 @@ function makeBoxPart(T, w, h, d, x, y, z, rotZ = 0) {
 // ===========================================================================
 const LETTER_STROKES = {
     D: [[-1.3, 0, 0.78, 4.5], [0.1, 1.88, 2.55, 0.76], [0.1, -1.88, 2.55, 0.76], [1.32, 0, 0.78, 3.3]],
-    R: [[-1.3, 0, 0.78, 4.5], [0.1, 1.88, 2.55, 0.76], [0.1, 0.15, 2.45, 0.72], [1.28, 1.0, 0.78, 1.85], [0.88, -1.08, 0.78, 2.15, -0.35]],
-    I: [[0, 0, 0.86, 4.5], [0, 1.9, 2.45, 0.7], [0, -1.9, 2.45, 0.7]],
+    R: [[-1.3, 0, 0.78, 4.5], [0.1, 1.88, 2.55, 0.76], [0.1, -0.1, 2.45, 0.72], [1.08, 1.0, 0.78, 1.72], [0.78, -1.2, 0.78, 1.94, 0.51]],
+    I: [[0, 0, 0.86, 4.5]],
     F: [[-1.2, 0, 0.78, 4.5], [0.15, 1.88, 2.65, 0.76], [-0.05, 0.15, 2.15, 0.72]],
     T: [[0, 0, 0.86, 4.5], [0, 1.9, 3.3, 0.76]]
+}
+
+// Closed outlines keep the face continuous across the joins in the compound
+// Rapier colliders. All three layers share a contour, including the counters.
+function castLetter(T, ch) {
+    const shape = new T.Shape()
+    if (ch === 'D') {
+        shape.moveTo(-1.67, -2.2).lineTo(-1.67, 2.2).lineTo(-0.24, 2.2)
+            .bezierCurveTo(1.06, 2.2, 1.66, 1.46, 1.66, 0)
+            .bezierCurveTo(1.66, -1.46, 1.06, -2.2, -0.24, -2.2)
+        const hole = new T.Path()
+        hole.moveTo(-0.88, -1.5).lineTo(-0.24, -1.5)
+            .bezierCurveTo(0.53, -1.5, 0.85, -1.05, 0.85, 0)
+            .bezierCurveTo(0.85, 1.05, 0.53, 1.5, -0.24, 1.5).lineTo(-0.88, 1.5)
+        hole.closePath()
+        shape.holes.push(hole)
+    } else if (ch === 'R') {
+        shape.moveTo(-1.67, -2.2).lineTo(-1.67, 2.2).lineTo(0.12, 2.2)
+            .bezierCurveTo(1.98, 2.2, 2.08, 0.01, 0.65, -0.35)
+            .lineTo(1.7, -2.2).lineTo(0.77, -2.2).lineTo(-0.19, -0.45)
+            .lineTo(-0.88, -0.45).lineTo(-0.88, -2.2)
+        const hole = new T.Path()
+        hole.moveTo(-0.88, 0.25).lineTo(0.03, 0.25)
+            .bezierCurveTo(0.95, 0.25, 0.94, 1.5, 0.03, 1.5).lineTo(-0.88, 1.5)
+        hole.closePath()
+        shape.holes.push(hole)
+    } else {
+        const points = {
+            I: [[-0.41,-2.2], [-0.41,2.2], [0.41,2.2], [0.41,-2.2]],
+            F: [[-1.48,-2.2], [-1.48,2.2], [1.46,2.2], [1.46,1.48], [-0.69,1.48],
+                [-0.69,0.3], [1.05,0.3], [1.05,-0.42], [-0.69,-0.42], [-0.69,-2.2]],
+            T: [[-0.4,-2.2], [-0.4,1.48], [-1.67,1.48], [-1.67,2.2],
+                [1.67,2.2], [1.67,1.48], [0.4,1.48], [0.4,-2.2]]
+        }[ch]
+        shape.moveTo(...points[0])
+        for (let i = 1; i < points.length; i++) shape.lineTo(...points[i])
+    }
+    shape.closePath()
+    const layer = (depth, bevelSize, bevelThickness) => new T.ExtrudeGeometry(shape, {
+        depth, curveSegments: 10, bevelSize, bevelThickness, bevelSegments: 2
+    }).translate(0, 0, -depth * 0.5)
+    return {
+        face: layer(1.52, 0.012, 0.075),
+        rim: layer(1.05, 0.091, 0.19),
+        seam: layer(0.19, 0.11, 0.04)
+    }
+}
+
+// A suspended aperture behind the type. The leaves pivot around a tangent
+// to the drum, so the inner radius opens while the outer bearings stay put.
+function createAperture(T, scene, center, isMobile, brass, overdrive) {
+    const root = new T.Group()
+    root.position.copy(center)
+    root.position.z -= 13
+    root.position.y -= 1.6
+    scene.add(root)
+    const count = isMobile ? 48 : 72
+    const span = 2 * Math.PI / count
+    const pivot = 34
+    const width = 0.88 * span * pivot
+    const graphite = new T.MeshStandardMaterial({
+        color: 0x46444b, metalness: 0.58, roughness: 0.36, emissive: 0x08090c
+    })
+    const tips = new T.MeshBasicMaterial({ color: 0xffce8a })
+    const leaves = new T.InstancedMesh(
+        new T.BoxGeometry(1, width, 0.84).translate(-0.5, 0, 0), graphite, count)
+    const rim = new T.InstancedMesh(mergeGeometries(T, [
+        makeBoxPart(T, 0.98, 0.105, 0.15, -0.49, width * 0.4, 0.46),
+        makeBoxPart(T, 0.125, width * 0.82, 1.1, -0.062, 0, 0),
+        makeBoxPart(T, 0.16, width * 0.89, 1.1, -0.92, 0, 0)
+    ]), brass, count)
+    const lights = new T.InstancedMesh(
+        makeBoxPart(T, 0.028, width * 0.78, 1.17, -0.99, 0, 0), tips, count)
+    const bearings = [new T.TorusGeometry(pivot, 0.28, 6, 128)]
+    for (let i = 0; i < 5; i++) {
+        const a = i * 2 * Math.PI / 5
+        bearings.push(new T.TorusGeometry(37.2, 0.09, 5, 36, 1.16).rotateZ(a).translate(0, 0, -1.6))
+        bearings.push(makeBoxPart(T, 6.5, 0.54, 0.9, 36.7, 0, -1.6).rotateZ(a))
+    }
+    root.add(leaves, rim, lights, new T.Mesh(mergeGeometries(T, bearings), brass))
+    // The rear scrim goes clear when the mechanism opens.
+    const opening = uniform(0)
+    const veil = new T.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide })
+    const radial = positionLocal.xy.length().div(pivot)
+    const warmth = exp(abs(radial.sub(0.825)).mul(-16))
+    veil.colorNode = mix(vec3(0.004, 0.006, 0.013), vec3(0.34, 0.122, 0.038), warmth)
+    veil.opacityNode = float(0.985).sub(opening.mul(0.94)).mul(float(1).sub(smoothstep(0.84, 1, radial)))
+    const scrim = new T.Mesh(new T.CircleGeometry(pivot, 80), veil)
+    scrim.position.z = -4
+    root.add(scrim)
+
+    const carrier = new T.Object3D()
+    const gold = new T.Color(0xffcc87)
+    const ice = new T.Color(0xa0f8ff)
+    const meshes = [leaves, rim, lights]
+    for (const mesh of meshes) {
+        mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+        mesh.boundingSphere = new T.Sphere(new T.Vector3(), 47)
+    }
+    return (dt, time, distance, damage, reduced) => {
+        const proximity = 1 - T.MathUtils.smoothstep(distance, 16, 66)
+        const target = Math.max(proximity, Math.min(1, damage * 0.18 + Math.min(1, damage) * 0.43))
+        opening.value = T.MathUtils.damp(opening.value, target, 6, dt)
+        const open = opening.value
+        tips.color.copy(gold).lerp(ice, Math.max(open, overdrive.value))
+        if (!reduced) root.rotation.z += dt * (0.032 + open * 0.24)
+        for (let i = 0; i < count; i++) {
+            const a = span * i
+            const flute = Math.cos(a * 6 - (reduced ? 0 : time * 0.6))
+            carrier.position.set(Math.cos(a) * pivot, Math.sin(a) * pivot, 0)
+            carrier.rotation.set(-0.45, -0.34 - open * 1.12 + flute * 0.09, a + 0.24, 'ZYX')
+            carrier.scale.set(6.1 + flute * 0.93 + (i % 3 === 0 ? 0.81 : 0), 1, 1)
+            carrier.updateMatrix()
+            for (const mesh of meshes) mesh.setMatrixAt(i, carrier.matrix)
+        }
+        for (const mesh of meshes) mesh.instanceMatrix.needsUpdate = true
+    }
 }
 
 export function createMonolithSystem(T, scene, {
@@ -96,13 +213,23 @@ export function createMonolithSystem(T, scene, {
     onReassemble
 }) {
     // Matte Bone porcelain faces + satin champagne-brass perimeter ribs
-    const porcelainMat = new T.MeshStandardMaterial({
-        color: 0xf1eee7,
+    const porcelainMat = new T.MeshStandardNodeMaterial({
         emissive: 0x1c1914,
         emissiveIntensity: 0.25,
         metalness: 0.12,
         roughness: 0.34
     })
+    // Fine mineral threads and a warm edge sit in local coordinates so
+    // the glaze rotates with the casting when the visitor knocks it loose.
+    porcelainMat.colorNode = Fn(() => {
+        const p = positionLocal
+        const strata = p.x.add(p.y.mul(0.64)).add(sin(p.y.mul(4.2).add(p.z)).mul(0.12))
+        const vein = abs(sin(strata.mul(3.4).add(sin(p.x.mul(7.3)).mul(0.21))))
+        const thread = float(1).sub(smoothstep(0.0, 0.075, vein))
+        const light = smoothstep(-2.3, 2.3, p.y.add(p.x.mul(0.48)))
+        const glaze = mix(vec3(0.45, 0.36, 0.25), vec3(1.0, 0.98, 0.93), light)
+        return mix(glaze, vec3(0.63, 0.33, 0.10), thread.mul(0.4))
+    })()
     const brassRibMat = new T.MeshStandardMaterial({
         color: 0xe4aa68,
         emissive: 0x5c3614,
@@ -111,27 +238,11 @@ export function createMonolithSystem(T, scene, {
         roughness: 0.2
     })
 
-    const LETTER_SCALE = 1.65
+    const aperture = createAperture(T, scene, DRIFT_POS, isMobile, brassRibMat, overdriveU)
+    const LETTER_SCALE = 2.16
     const letters = []
     ;['D', 'R', 'I', 'F', 'T'].forEach((ch, idx) => {
-        const ceramicParts = []
-        const brassParts = []
-        const coreParts = []
-
-        for (const [x, y, w, h, rot = 0] of LETTER_STROKES[ch]) {
-            // Stepped beveled matte Bone porcelain body (front & back proud chamfer faces)
-            ceramicParts.push(makeBoxPart(T, w, h, 1.24, x, y, 0, rot))
-            ceramicParts.push(makeBoxPart(T, Math.max(0.24, w - 0.18), Math.max(0.24, h - 0.18), 1.66, x, y, 0, rot))
-
-            // Recessed champagne-brass perimeter structural ribs (leaving Bone faces exposed)
-            brassParts.push(makeBoxPart(T, w + 0.18, h + 0.18, 0.28, x, y, 0, rot))
-            brassParts.push(makeBoxPart(T, w + 0.14, 0.14, 1.44, x, y + h * 0.49, 0, rot))
-            brassParts.push(makeBoxPart(T, w + 0.14, 0.14, 1.44, x, y - h * 0.49, 0, rot))
-
-            // Luminous interior energy seam exposed when fractured or during Overdrive
-            coreParts.push(makeBoxPart(T, Math.max(0.18, w * 0.28), Math.max(0.32, h * 0.84), 1.78, x, y, 0, rot))
-        }
-
+        const glyph = castLetter(T, ch)
         const uFracture = uniform(0.0)
         const coreMat = new T.MeshBasicNodeMaterial({
             transparent: true,
@@ -151,13 +262,13 @@ export function createMonolithSystem(T, scene, {
         coreMat.opacityNode = coreNode.a
 
         const group = new T.Group()
-        const porcelainMesh = new T.Mesh(mergeGeometries(T, ceramicParts), porcelainMat)
-        const brassMesh = new T.Mesh(mergeGeometries(T, brassParts), brassRibMat)
-        const coreMesh = new T.Mesh(mergeGeometries(T, coreParts), coreMat)
+        const porcelainMesh = new T.Mesh(glyph.face, porcelainMat)
+        const brassMesh = new T.Mesh(glyph.rim, brassRibMat)
+        const coreMesh = new T.Mesh(glyph.seam, coreMat)
         group.add(porcelainMesh, brassMesh, coreMesh)
 
         group.scale.setScalar(LETTER_SCALE)
-        const home = new T.Vector3((idx - 2) * 9.0, DRIFT_POS.y, DRIFT_POS.z)
+        const home = new T.Vector3([-17.2, -7.5, 0, 7.2, 16.6][idx], DRIFT_POS.y, DRIFT_POS.z)
         group.position.copy(home)
         scene.add(group)
 
@@ -515,10 +626,12 @@ export function createMonolithSystem(T, scene, {
                 pool.mesh.setMatrixAt(i, dummy.matrix)
             }
         }
+        pool.mesh.visible = dirty
         if (dirty) pool.mesh.instanceMatrix.needsUpdate = true
     }
 
     function clearPool(pool) {
+        pool.mesh.visible = false
         for (let i = 0; i < pool.slots.length; i++) {
             pool.slots[i].active = false
             parkShardBody(pool.slots[i])
@@ -535,6 +648,8 @@ export function createMonolithSystem(T, scene, {
             if (L.smashed) smashedCount++
         }
 
+        aperture(dt, time, pilot.position.distanceTo(DRIFT_POS), reassembling ? smashedCount * (1 - reassembleT) : smashedCount, haptics.reducedMotion)
+        arcMesh.visible = reassembling
         const useRapier = Boolean(physics && physics.isRapier() && rapierRef)
 
         if (reassembling) {
@@ -691,10 +806,11 @@ export function createMonolithSystem(T, scene, {
 
             // Automatic gravitational reassembly when returning near a long-scattered monolith
             const distOrigin = pilot.position.distanceTo(DRIFT_POS)
-            if (smashedCount >= 2 && scatterAge > 13 && distOrigin < 145) {
+            if (smashedCount >= 1 && scatterAge > 13 && distOrigin < 145) {
                 startReassembly({ auto: true })
             } else if (smashedCount >= 1 && scatterAge > 6 && distOrigin < 85 && time - lastAutoHint > 18) {
                 lastAutoHint = time
+                onToast(isMobile ? 'REFORM THE LETTERS IN SECTOR' : 'PRESS R TO REFORM THE LETTERS')
             }
         }
 
@@ -781,28 +897,48 @@ export function createHarpSystem(T, scene, {
     harpGroup.rotation.y = -0.55
     scene.add(harpGroup)
 
-    // Merge sculptural obsidian arches & brass acoustic pillars/finials into 2 draw calls total
-    const obsidianParts = [
-        makeBoxPart(T, 118, 3.4, 4.4, 0, 48, 0),
-        makeBoxPart(T, 118, 3.4, 4.4, 0, -48, 0),
-        makeBoxPart(T, 124, 1.4, 2.2, 0, 51, 0),
-        makeBoxPart(T, 124, 1.4, 2.2, 0, -51, 0)
-    ]
-    const brassParts = [
-        makeBoxPart(T, 4.4, 102, 4.4, -58, 0, 0),
-        makeBoxPart(T, 4.4, 102, 4.4, 58, 0, 0),
-        makeBoxPart(T, 116, 0.7, 5.1, 0, 46.1, 0),
-        makeBoxPart(T, 116, 0.7, 5.1, 0, -46.1, 0)
-    ]
-    for (let i = 0; i < 7; i++) {
-        const lx = (i - 3) * 15
-        brassParts.push(makeBoxPart(T, 1.6, 2.2, 2.2, lx, 46.2, 0))
-        brassParts.push(makeBoxPart(T, 1.6, 2.2, 2.2, lx, -46.2, 0))
+    // The curved yoke and its reflected keel leave the actual flight corridor
+    // clear. Long bass resonators taper to the shorter treble pipes.
+    const obsidianParts = []
+    const brassParts = []
+    for (const sign of [-1, 1]) {
+        const rail = new T.CubicBezierCurve3(
+            new T.Vector3(-59, sign * 50, 0), new T.Vector3(-21, sign * 92, -4),
+            new T.Vector3(5, sign * 27, 6), new T.Vector3(59, sign * 50, 0))
+        obsidianParts.push(new T.TubeGeometry(rail, 44, 2.4, 8))
+        brassParts.push(new T.TubeGeometry(rail, 44, 0.42, 6).translate(0, 0, 2.45))
+        brassParts.push(makeBoxPart(T, 112, 0.66, 3.2, 0, sign * 46.5, 0))
+        const column = new T.CubicBezierCurve3(
+            new T.Vector3(sign * 59, 52, 0), new T.Vector3(sign * 62, 28, 2),
+            new T.Vector3(sign * 94, 4, -18), new T.Vector3(sign * 59, -52, 0))
+        obsidianParts.push(new T.TubeGeometry(column, 36, 3.5, 8))
+        for (let i = -1; i <= 1; i++) {
+            brassParts.push(new T.TubeGeometry(column, 36, 0.37, 6).translate(i * 2, 0, 3.5))
+        }
+        for (let i = 0; i < 7; i++) {
+            const lx = (i - 3) * 15
+            brassParts.push(new T.CylinderGeometry(1.8, 1.8, 3.1, 12).translate(lx, 47 * sign, 0))
+            const length = 8 + 28 * (1 - i / 6)
+            for (const side of [-1, 1]) {
+                const dx = lx + side * 2.25
+                const len = length * (side > 0 ? 0.76 : 1)
+                brassParts.push(new T.CylinderGeometry(0.8, 0.8, len, 8).translate(dx, sign * (47 + len * 0.5), 0))
+                obsidianParts.push(new T.CylinderGeometry(1.15, 1.15, 1.6, 8).translate(dx, sign * (46 + len), 0))
+            }
+        }
     }
     harpGroup.add(
         new T.Mesh(mergeGeometries(T, obsidianParts), obsidianMat),
         new T.Mesh(mergeGeometries(T, brassParts), brassMat)
     )
+
+    // Each string drives two opposing piston heads. The pistons move during
+    // replay too, without treating sympathetic vibration as another note.
+    const stops = new T.InstancedMesh(
+        new T.OctahedronGeometry(1.8),
+        new T.MeshBasicMaterial({ color: 0xffffff }), 14)
+    stops.boundingSphere = new T.Sphere(new T.Vector3(), 116)
+    harpGroup.add(stops)
 
     // 7 TSL standing-wave resonant laser strings
     const stringGeo = new T.CylinderGeometry(0.4, 0.4, 92.4, 8, 28, true)
@@ -849,7 +985,10 @@ export function createHarpSystem(T, scene, {
         const mesh = new T.Mesh(stringGeo, mat)
         mesh.position.x = localX
         harpGroup.add(mesh)
+        stops.setColorAt(i * 2, baseCol)
+        stops.setColorAt(i * 2 + 1, baseCol)
         strings.push({
+            touching: false,
             idx: i,
             mesh,
             uVibe,
@@ -919,6 +1058,10 @@ export function createHarpSystem(T, scene, {
         st.uVibe.value = 1.0
 
         st.mesh.getWorldPosition(tmpWorld)
+        if (pilotPos && !isReplay) tmpWorld.y += T.MathUtils.clamp(pilotPos.y - tmpWorld.y, -45, 45)
+        for (const adjacent of [strings[st.idx - 1], strings[st.idx + 1]]) {
+            if (adjacent) adjacent.vibe = Math.max(adjacent.vibe, 0.32)
+        }
         let pan = (st.idx - 3) / 3.5
         if (pilotPos && rightVec) {
             pan = T.MathUtils.clamp(tmpTo.copy(tmpWorld).sub(pilotPos).normalize().dot(rightVec), -1, 1)
@@ -957,10 +1100,21 @@ export function createHarpSystem(T, scene, {
             st.uVibe.value = st.vibe
             st.mesh.getWorldPosition(tmpWorld)
             const dxz = Math.hypot(pilotPos.x - tmpWorld.x, pilotPos.z - tmpWorld.z)
-            if (dxz < 7.2 && Math.abs(pilotPos.y - tmpWorld.y) < 46) {
-                pluckString(st, { pilotPos, rightVec, isReplay: false, nowMs })
+            // A slow crossing counts once. Small hysteresis avoids retriggering
+            // when the pilot holds a position on the edge of the string.
+            const touching = dxz < (st.touching ? 8.3 : 7.2) && Math.abs(pilotPos.y - tmpWorld.y) < 46
+            if (touching && !st.touching) pluckString(st, { pilotPos, rightVec, isReplay: false, nowMs })
+            st.touching = touching
+            const lift = st.vibe * (haptics.reducedMotion ? 3 : 8 + Math.sin(nowMs * 0.015 + st.idx) * 1.8)
+            for (let side = 0; side < 2; side++) {
+                dummy.position.set(st.mesh.position.x, (side ? 1 : -1) * (50 + lift), 0)
+                dummy.quaternion.identity()
+                dummy.scale.set(0.75, 2.25 + lift * 0.55, 0.75)
+                dummy.updateMatrix()
+                stops.setMatrixAt(st.idx * 2 + side, dummy.matrix)
             }
         }
+        stops.instanceMatrix.needsUpdate = true
 
         let wavesDirty = false
         for (let i = 0; i < MAX_WAVES; i++) {
@@ -986,6 +1140,7 @@ export function createHarpSystem(T, scene, {
                 waveMesh.setColorAt(i, tmpColor)
             }
         }
+        waveMesh.visible = wavesDirty
         if (wavesDirty) {
             waveMesh.instanceMatrix.needsUpdate = true
             if (waveMesh.instanceColor) waveMesh.instanceColor.needsUpdate = true
@@ -1106,23 +1261,39 @@ export function createSingularitySystem(T, scene, {
         const spiral2 = sin(r.mul(0.92).add(tslTime.mul(shearSpeed.mul(1.3))).sub(ang.mul(7.0))).mul(0.5).add(0.5)
         const filaments = spiral1.mul(0.62).add(spiral2.mul(0.38))
         const edge = smoothstep(float(0.0), float(0.1), norm).mul(float(1.0).sub(smoothstep(float(0.66), float(1.0), norm)))
-        const innerHot = vec3(1.0, 0.94, 0.78)
-        const midAmber = vec3(0.98, 0.64, 0.34)
-        const outerCyan = vec3(0.42, 0.88, 1.0)
+        const innerHot = vec3(2.2, 0.87, 0.34)
+        const midAmber = vec3(0.95, 0.24, 0.048)
+        const outerCyan = vec3(0.058, 0.14, 0.34)
         const baseCol = mix(mix(innerHot, midAmber, smoothstep(float(0.0), float(0.34), norm)), outerCyan, smoothstep(float(0.38), float(0.92), norm))
-        const alpha = edge.mul(filaments.mul(0.62).add(0.24)).mul(float(0.68).add(uCharge.mul(0.24)))
+        // Fine shearing bands and a brighter approaching limb give the
+        // disc direction, even in a still view from outside the gravity well.
+        const streak = sin(r.mul(2.7).add(ang.mul(5)).add(spiral2.mul(4.3))).mul(0.36).add(0.64)
+        const limb = cos(ang).mul(0.34).add(0.65)
+        const alpha = edge.mul(filaments.mul(0.62).add(0.38)).mul(streak).mul(limb)
+            .mul(float(0.86).add(uCharge.mul(0.24)))
         return vec4(baseCol.mul(float(1.05).add(uCharge.mul(0.45)).add(overdriveU.mul(0.2))), clamp(alpha, float(0.0), float(0.95)))
     })()
     diskMat.colorNode = diskNode.rgb
     diskMat.opacityNode = diskNode.a
     const accretionDisk = new T.Mesh(new T.RingGeometry(55, 179, 144, 1), diskMat)
-    accretionDisk.rotation.x = Math.PI / 2.2
+    accretionDisk.rotation.set(1.18, -0.27, 0)
     group.add(accretionDisk)
 
     // Orbital Slingshot Guide Ring
-    const slingRing = new T.Mesh(new T.TorusGeometry(188, 2.2, 12, 120), obsidianMat)
+    const markers = []
+    const tracks = []
+    for (let i = 0; i < 4; i++) {
+        const angle = i * Math.PI / 2
+        tracks.push(new T.TorusGeometry(188, 1.4, 6, 36, 1.11).rotateZ(angle))
+        markers.push(new T.TorusGeometry(186.4, 0.56, 5, 24, 1.11).rotateZ(angle))
+        for (let j = 0; j < 9; j++) {
+            markers.push(makeBoxPart(T, j === 0 ? 14 : 4, 0.8, 0.8, 190, 0, 0)
+                .rotateZ(angle + j * 0.135))
+        }
+    }
+    const slingRing = new T.Mesh(mergeGeometries(T, tracks), obsidianMat)
     const slingGlowMat = new T.MeshBasicMaterial({ color: 0xffcf78 })
-    const slingGlow = new T.Mesh(new T.TorusGeometry(184, 0.5, 8, 120), slingGlowMat)
+    const slingGlow = new T.Mesh(mergeGeometries(T, markers), slingGlowMat)
     const slingGroup = new T.Group()
     slingGroup.rotation.set(0.35, 0.25, 0)
     slingGroup.add(slingRing, slingGlow)
@@ -1139,13 +1310,14 @@ export function createSingularitySystem(T, scene, {
         const v = uv().y
         const helix = sin(uv().x.mul(float(Math.PI * 6.0)).add(v.mul(14.0)).sub(tslTime.mul(4.5))).mul(0.5).add(0.5)
         const fade = smoothstep(float(0.0), float(0.18), v).mul(float(1.0).sub(smoothstep(float(0.42), float(1.0), v)))
-        const col = mix(vec3(1.0, 0.82, 0.54), vec3(0.48, 0.94, 1.0), v)
-        return vec4(col, fade.mul(float(0.18).add(helix.mul(0.14))).mul(float(1.0).add(uCharge.mul(0.55))))
+        const col = mix(vec3(1.0, 0.43, 0.09), vec3(0.05, 0.41, 0.85), v)
+        const thread = pow(max(helix, float(0.0001)), float(5))
+        return vec4(col, fade.mul(float(0.012).add(thread.mul(0.12))).mul(float(1.0).add(uCharge.mul(1.4))))
     })()
     jetMat.colorNode = jetNode.rgb
     jetMat.opacityNode = jetNode.a
     for (const dir of [-1, 1]) {
-        const jet = new T.Mesh(new T.CylinderGeometry(3.2, 16, 540, 20, 1, true), jetMat)
+        const jet = new T.Mesh(new T.CylinderGeometry(11.5, 4.5, 540, 24, 1, true), jetMat)
         jet.position.y = dir * 290
         if (dir < 0) jet.rotation.x = Math.PI
         group.add(jet)
@@ -1185,7 +1357,8 @@ export function createSingularitySystem(T, scene, {
         let tidalPull = 0
 
         if (!paused && inWell) {
-            tmpRadialDir.copy(tmpToCenter).divideScalar(Math.max(0.001, dist))
+            if (dist < 0.001) tmpRadialDir.copy(kinematics.forward)
+            else tmpRadialDir.copy(tmpToCenter).divideScalar(dist)
             gravWell = T.MathUtils.clamp((WELL_RADIUS - dist) / (WELL_RADIUS - HORIZON_RADIUS), 0, 1)
             const radialSpeed = kinematics.velocity.dot(tmpRadialDir) // >0 inward, <0 outward
             gravRadial = T.MathUtils.clamp(-radialSpeed / 160, -1, 1)
@@ -1195,13 +1368,20 @@ export function createSingularitySystem(T, scene, {
             if (tmpTangent.lengthSq() < 4) {
                 tmpTangent.copy(kinematics.forward).addScaledVector(tmpRadialDir, -kinematics.forward.dot(tmpRadialDir))
             }
-            if (tmpTangent.lengthSq() < 1e-4) tmpTangent.set(0, 0, -1)
+            // A head-on flight has no angular momentum. Pick an orthogonal
+            // escape direction instead of accelerating back into the horizon.
+            if (tmpTangent.lengthSq() < 1e-4) {
+                tmpTangent.set(0, 1, 0)
+                if (Math.abs(tmpRadialDir.y) > 0.95) tmpTangent.set(1, 0, 0)
+                tmpTangent.cross(tmpRadialDir)
+            }
             tmpTangent.normalize()
 
             // Hard safety boundary outside the Event Horizon shadow: smoothly deflect along orbit tangent
             if (dist < HORIZON_RADIUS) {
                 pilot.position.copy(SINGULARITY_POS).addScaledVector(tmpRadialDir, -HORIZON_RADIUS)
-                kinematics.velocity.copy(tmpTangent).multiplyScalar(Math.max(125, kinematics.velocity.length()))
+                const exitSpeed = Math.max(125, kinematics.velocity.length())
+                kinematics.velocity.copy(tmpTangent).multiplyScalar(exitSpeed)
             } else {
                 // Genuine curved orbital pull + conservation-of-angular-momentum tangential acceleration
                 const pullAccel = Math.pow(gravWell, 1.35) * 62
@@ -1390,9 +1570,36 @@ export function createPrismSystem(T, scene, {
     if (dispersionMesh.instanceColor) dispersionMesh.instanceColor.needsUpdate = true
     scene.add(dispersionMesh)
 
+    // Each pair of colours belongs to one mirror. The vanes stand upright
+    // and extend when that mirror is aligned.
+    const vaneGeometry = new T.OctahedronGeometry(1)
+    vaneGeometry.scale(2.7, 15, 2.7)
+    const vanes = new T.InstancedMesh(vaneGeometry,
+        new T.MeshStandardMaterial({ metalness: 0.25, roughness: 0.21 }), 18)
+    const vaneCarrier = new T.Object3D()
+    const vaneColor = new T.Color()
+    vanes.boundingSphere = new T.Sphere(new T.Vector3(), 68)
+    prismGroup.add(vanes)
+    const brassRails = []
+    for (const sign of [-1, 1]) {
+        for (let i = 0; i < 3; i++) {
+            const a = i * 2 * Math.PI / 3
+            brassRails.push(new T.TorusGeometry(33, 0.66, 6, 32, 1.74)
+                .rotateZ(a).rotateX(Math.PI / 2).translate(0, sign * 19, 0))
+            brassRails.push(new T.ConeGeometry(2.5, 9, 5)
+                .rotateX(sign === 1 ? 0 : Math.PI).translate(33, sign * 23, 0).rotateY(-a))
+        }
+    }
+    const rails = new T.Mesh(mergeGeometries(T, brassRails),
+        new T.MeshStandardMaterial({ color: 0xdeaf72, emissive: 0x492405, metalness: 0.62, roughness: 0.31 }))
+    prismGroup.add(rails)
+
     // 3 Orbiting Refractive Mirror Satellites
     const mirrorSats = []
-    const satCoreGeo = new T.OctahedronGeometry(4.5, 0)
+    const satCoreGeo = mergeGeometries(T, [
+        new T.OctahedronGeometry(4.5, 0),
+        new T.TorusGeometry(7.9, 0.62, 6, 8)
+    ])
     const satRingGeo = new T.TorusGeometry(6.8, 0.35, 8, 32)
     const satBeamGeo = new T.CylinderGeometry(0.5, 0.5, 68, 8, 1, true)
     for (let i = 0; i < 3; i++) {
@@ -1413,7 +1620,7 @@ export function createPrismSystem(T, scene, {
         beam.position.z = 34
         satGroup.add(beam)
         scene.add(satGroup)
-        mirrorSats.push({ id: `mirror-${i}`, idx: i, angle: a, group: satGroup, mat: ringMat, beam, aligned: false })
+        mirrorSats.push({ id: `mirror-${i}`, idx: i, angle: a, lock: 0, group: satGroup, mat: ringMat, beam, aligned: false })
     }
 
     const OVERDRIVE_DURATION = 60.0
@@ -1486,7 +1693,23 @@ export function createPrismSystem(T, scene, {
         prismCage.rotation.y -= dt * 0.24 * spinMult
         prismCageMat.color.setHex(overdriveRemaining > 0 ? 0xffe082 : 0xe6a868)
 
+        if (!haptics.reducedMotion) rails.rotation.y += dt * 0.18 * spinMult
+        vanes.rotation.y = rails.rotation.y
         for (const sat of mirrorSats) {
+            sat.lock = T.MathUtils.damp(sat.lock, sat.aligned ? 1 : 0, 5, dt)
+            for (let j = 0; j < 6; j++) {
+                const i = sat.idx * 6 + j
+                const a = i * Math.PI / 9
+                const fan = Math.sin(a * 3 + (haptics.reducedMotion ? 0 : time * 1.6)) * (1 - sat.lock)
+                const radius = 33 + 8 * sat.lock
+                vaneCarrier.position.set(radius * Math.cos(a), 8 * fan, radius * Math.sin(a))
+                vaneCarrier.rotation.set(0, -a, fan * 0.48, 'YXZ')
+                vaneCarrier.scale.set(1, 0.7 + sat.lock, 1)
+                vaneCarrier.updateMatrix()
+                vanes.setMatrixAt(i, vaneCarrier.matrix)
+                vaneColor.setHex(SPECTRAL_HEX[sat.idx * 2 + j % 2]).multiplyScalar(0.53 + 1.65 * sat.lock)
+                vanes.setColorAt(i, vaneColor)
+            }
             sat.angle += dt * (overdriveRemaining > 0 ? 0.52 : 0.28)
             sat.group.position.set(
                 PRISM_POS.x + Math.cos(sat.angle) * 68,
@@ -1494,9 +1717,16 @@ export function createPrismSystem(T, scene, {
                 PRISM_POS.z + Math.sin(sat.angle) * 68
             )
             sat.group.lookAt(PRISM_POS)
+            sat.beam.visible = sat.aligned
+            sat.beam.scale.y = sat.group.position.distanceTo(PRISM_POS) / 68
+            sat.beam.position.z = 34 * sat.beam.scale.y
             if (!sat.aligned && sat.group.position.distanceTo(pilotPos) < 13) alignMirror(sat)
         }
 
+        vanes.instanceMatrix.needsUpdate = true
+        vanes.instanceColor.needsUpdate = true
+        dispersionMesh.visible = alignedMirrors > 0
+        prismSkyBeam.visible = overdriveRemaining > 0
         if (overdriveRemaining > 0) {
             overdriveRemaining = Math.max(0, overdriveRemaining - dt)
             overdriveU.value = T.MathUtils.damp(overdriveU.value, 1.0, 2.2, dt)

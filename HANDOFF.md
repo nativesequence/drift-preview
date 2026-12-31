@@ -1,6 +1,9 @@
 # HANDOFF.md - Project DRIFT Live State, Decisions & Pickup Guide
 
-Last updated: `2026-12-08`
+Last updated 2026-12-31
+
+The current work is on `feat/drift-expedition` in both repositories. It has not been pushed or deployed. The Phase 7 history below describes the previously promoted version.
+
 Production branches (Phase 7 live on `main`):
 - `nativesequence/drift-preview`: `main` (Phase 7 promoted from `feat/drift-phase-7-compute`, `0235d54`; Shared Sky Worker v5 live on `drift.thingsunimagined.com`)
 - `nativesequence/things-unimagined`: `main` (Phase 7 promoted from `feat/drift-phase-7-compute`, `72c7dba`, auto-deploying to `thingsunimagined.com`)
@@ -8,6 +11,21 @@ Production branches (Phase 7 live on `main`):
 ---
 
 ## 1. Current State Summary
+
+### Phase 8 flight and museum upgrade
+
+The matching branches start from `drift-preview` at `b02f90e` and `things-unimagined` at `7fe972b`. The canonical flight templates and source remain here. Regenerate the sibling museum with `npm run build:museum` and its discovery files with `npm run build:discovery` in that repository.
+
+- Start at `/exhibitions/drift/`. Launch or steer to break the beveled type. Use Sector to select one of six rebuilt landmarks or either threshold, fly on autopilot, enter the other realms, start the daily route, adjust controls or share an approach. Examples include `?landmark=harp`, `?region=porcelain` and `?region=ink`. Existing ghost, melody and route links remain supported.
+- The Meridian iris responds to shattering. Strings register crossings, the gravity well handles head-on approaches, individual Prism locks are idempotent, Forge counters require matching relay confirmation and the Arena rewards a circuit of six distinct rings. Ink Sea feeds skimming back into sound and particles. Porcelain has resonating arches and a new suspended skyline.
+- The Orbital Atlas includes seven exhibitions, the Scientific Atlas and the museum. Docking at `?station=the-listening` awards stamp 006 and Radio Violet. The existing local archive format is unchanged. Both passport orientations show seven stamp slots. The archive now includes 17 discoveries.
+- Both views use the shared sky, detailed hulls, camera, independent multi-touch inputs, flight map, volume, motion and resolution settings. The homepage live portal maintains its original message contract. Updated door and share media use actual game renders.
+- Run `npm test`, `npm run build`, `npm run build:museum` and the museum's `npm run verify:all`. For a local multiplayer test, run the relay and set `DRIFT_TEST_RELAY_PORT` to its listening port when running the tests. `npm run build:portable` creates a local file edition. It contains both flight views, disables the network relay and requires a connection to visit other exhibits.
+- Measured launch draws fell from 166 to 115 in Atlas and 108 to 93 in Meridian at 1440x900. At 390x844 they fell from 65 to 53 and 79 to 67. The 10-second active samples reached 0.56 and 0.67 FPS on desktop WebGPU and 2.03 and 1.08 FPS on mobile WebGL2 under shared CPU SwiftShader. See `ARCHITECTURE.md` section 4 for conditions and section 5 for the review of 36 projects.
+- Final validation passed 23 offline cases, the optional local relay round trip, 65 museum discovery checks, the journal, module graph and preview build. The phone scenario exercised Drift in both views, a daily route, arch awakening, both passport exports and a room-preserving round trip under the museum CSP. The museum now skips a duplicate page transition when the flight shroud is already covering the trip. A disconnected Chromium session loaded the portable file, its embedded Rapier module and both flight views with no web requests.
+- Next checks are hardware WebGPU, iOS motion permission and sustained video frame pacing. The local v5 relay was exercised. The deployed Worker, DNS and museum production branches were left alone.
+
+### Previously deployed phases
 
 - **Museum doorways (2026-12-24)**: both `web/museum/*/index.html` heads load `/museum/doorway.js` and
   `/museum/doorway.css`, the museum's page transitions, whose source is in `things-unimagined/public/museum/`. Keep the two
@@ -127,4 +145,4 @@ Phase 7 is live on `main` in both repositories:
    - **Hardware WebGPU Device Audit**: Spot-check full 18.4K GPU compute particle density, Singularity polar jets, and GPU spark trails at 60-120 FPS on physical macOS/iOS Safari and desktop Chrome WebGPU (Metal/D3D12/Vulkan hardware GPU) devices.
    - **Meridian Surface Planetary Rover (`flight/surface-vehicle.patch`)**: Wheeled/hover rover traversal combining Rapier raycast vehicle physics with WebGPU compute terrain dust plumes.
    - **Deferred Gamepad API**: Still explicitly deferred per owner scope direction until requested.
-   - **Future Museum Exhibitions (`006+`)**: Connect new open exhibitions (such as Exhibition `006` *THE LISTENING*) into `flight/atlas.js` and Museum Passport stamps when requested.
+   - **Future museum exhibitions** can extend the station and passport lists together. The Listening is now station 006 on the feature branch.
