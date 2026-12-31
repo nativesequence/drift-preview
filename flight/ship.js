@@ -1,4 +1,5 @@
-import { abs, dot, float, max, normalView, positionViewDirection, pow, uv, vec3 } from 'three/tsl'
+import { buildVessel } from './vessel.js'
+
 
 // Shared Things Unimagined "DRIFT" sculptural spacecraft family & wingtip ribbon contrails.
 // 3 distinct unlockable architectural silhouettes:
@@ -52,38 +53,22 @@ function batchPanels(T, parent, materials) {
 }
 
 export function createShip(T, options = {}) {
-    const spectral = Boolean(options.spectral)
     const accentHex = options.accentHex ?? 0x8be8ff
     const hullId = (options.hullId === 'glider' || options.hullId === 'dart') ? options.hullId : 'interceptor'
+    if (!options.spectral) return buildVessel(T, hullId)
+    // Distant multiplayer and ghost vessels use low-cost translucent
+    // silhouettes. Do not create reflective materials or bake hidden detail.
     const ship = new T.Group()
 
     const spectralHullCol = new T.Color(accentHex)
     const spectralTintCol = new T.Color(accentHex).lerp(new T.Color(0xffffff), 0.42)
     const spectralWarmCol = new T.Color(accentHex).lerp(new T.Color(0xf4c892), 0.45)
 
-    const hull = spectral
-        ? new T.MeshBasicMaterial({ color: spectralHullCol, transparent: true, opacity: 0.34, wireframe: false, depthWrite: false })
-        : new T.MeshStandardNodeMaterial({ color: 0x161b26, metalness: 0.72, roughness: 0.28, flatShading: true })
-    const titanium = spectral
-        ? new T.MeshBasicMaterial({ color: spectralTintCol, transparent: true, opacity: 0.48, depthWrite: false })
-        : new T.MeshStandardMaterial({ color: 0x3b4558, metalness: 0.82, roughness: 0.26 })
-    const trim = spectral
-        ? new T.MeshBasicMaterial({ color: spectralWarmCol, transparent: true, opacity: 0.72, depthWrite: false })
-        : new T.MeshStandardMaterial({ color: 0xd9a166, metalness: 0.75, roughness: 0.25 })
-    const canopyMat = spectral
-        ? new T.MeshBasicMaterial({ color: spectralTintCol, transparent: true, opacity: 0.55, depthWrite: false })
-        : new T.MeshStandardNodeMaterial({ color: 0x10293e, emissive: 0x174566, emissiveIntensity: 0.55, metalness: 0.9, roughness: 0.1 })
-
-    if (!spectral) {
-        const grazing = pow(max(float(0.0001), float(1).sub(abs(dot(normalView, positionViewDirection)))), 3)
-        const edge = abs(normalView.x).mul(0.14).add(grazing.mul(0.24))
-        hull.emissiveNode = vec3(0.15, 0.36, 0.55).mul(edge.add(0.035))
-        canopyMat.emissiveNode = vec3(0.005, 0.024, 0.055)
-            .add(vec3(0.3, 0.74, 1).mul(grazing))
-            .add(vec3(0.86, 0.58, 0.35).mul(pow(max(normalView.y, 0.001), 8)))
-        titanium.emissive.setHex(0x202c3d)
-        trim.emissive.copy(trim.color).multiplyScalar(0.18)
-    }
+    const spectral = (color, opacity) => new T.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false })
+    const hull = spectral(spectralHullCol, .34)
+    const titanium = spectral(spectralTintCol, .48)
+    const trim = spectral(spectralWarmCol, .72)
+    const canopyMat = spectral(spectralTintCol, .55)
 
     function addMesh(geometry, material, x = 0, y = 0, z = 0, parentObj = ship) {
         const part = new T.Mesh(geometry, material)
@@ -102,11 +87,9 @@ export function createShip(T, options = {}) {
         return addMesh(flat, material)
     }
 
-    const glows = []
     const coreFlames = []
     const haloFlames = []
     const nozzleCores = []
-    const strobes = []
     const flameBases = []
     let gyroOuter = null
     let gyroInner = null
@@ -119,34 +102,15 @@ export function createShip(T, options = {}) {
         addMesh(new T.TorusGeometry(coreR * 1.25, coreR * 0.3, 10, 20), titanium, xPos, yPos, zNozzle)
         addMesh(new T.TorusGeometry(coreR, coreR * 0.11, 8, 20), trim, xPos, yPos, zNozzle + 0.05)
 
-        const coreMat = new T.MeshBasicMaterial({ color: spectral ? 0xd8fbff : 0xcbfaff })
+        const coreMat = new T.MeshBasicMaterial({ color: 0xd8fbff })
         const core = addMesh(new T.CircleGeometry(coreR, 20), coreMat, xPos, yPos, zNozzle + 0.04)
         nozzleCores.push(core)
-        if (!spectral) {
-            // Staggered engine vanes, recessed bell and a soft, local ion glow.
-            for (let j = 0; j < 12; j++) {
-                const a = Math.PI * j / 6
-                const fin = addMesh(new T.BoxGeometry(0.048, 0.064, 0.4), j % 3 ? hull : trim,
-                    xPos + Math.sin(a) * podRBack, yPos + Math.cos(a) * podRBack, zNozzle - 0.12)
-                fin.rotation.z = -a
-            }
-            const light = new T.SpriteNodeMaterial({
-                transparent: true, blending: T.AdditiveBlending, depthWrite: false, color: 0x45bfff
-            })
-            const radius = uv().sub(0.5).length()
-            light.opacityNode = pow(max(float(0.0001), float(1).sub(radius.mul(2))), 3.2).mul(0.86)
-            const glow = new T.Sprite(light)
-            glow.position.set(xPos, yPos, zNozzle + 0.17)
-            ship.add(glow)
-            glows.push(glow)
-        }
-
         const innerFlame = addMesh(
             new T.ConeGeometry(coreR * 0.68, 1, 14, 1, true),
             new T.MeshBasicMaterial({
                 color: 0xbaf6ff,
                 transparent: true,
-                opacity: spectral ? 0.55 : 0.85,
+                opacity: 0.55,
                 depthWrite: false,
                 blending: T.AdditiveBlending
             }),
@@ -162,7 +126,7 @@ export function createShip(T, options = {}) {
             new T.MeshBasicMaterial({
                 color: 0x45bfff,
                 transparent: true,
-                opacity: spectral ? 0.25 : 0.42,
+                opacity: 0.25,
                 depthWrite: false,
                 blending: T.AdditiveBlending
             }),
@@ -173,18 +137,6 @@ export function createShip(T, options = {}) {
         outerFlame.rotation.x = Math.PI / 2
         haloFlames.push(outerFlame)
         flameBases.push({ zNozzle: zNozzle + 0.04, flameScale })
-    }
-
-    function addStrobe(xPos, yPos, zPos, side) {
-        if (spectral) return
-        const strobe = addMesh(
-            new T.SphereGeometry(0.058, 8, 8),
-            new T.MeshBasicMaterial({ color: side < 0 ? 0xff7a5c : 0x7af0ff }),
-            xPos,
-            yPos,
-            zPos
-        )
-        strobes.push(strobe)
     }
 
     if (hullId === 'glider') {
@@ -300,7 +252,6 @@ export function createShip(T, options = {}) {
 
             // Sleek twin recessed acoustic thruster nacelles
             addThrusterRig(x(0.82), -0.04, 1.72, { podLen: 1.78, podRFront: 0.22, podRBack: 0.3, coreR: 0.21, flameScale: 0.95 })
-            addStrobe(x(4.08), -0.02, 1.16, side)
         }
     } else if (hullId === 'dart') {
         // ===================================================================
@@ -399,7 +350,6 @@ export function createShip(T, options = {}) {
 
             // Focused tight twin tail ion plumes
             addThrusterRig(x(0.46), -0.02, 2.02, { podLen: 1.65, podRFront: 0.19, podRBack: 0.24, coreR: 0.19, flameScale: 1.18 })
-            addStrobe(x(2.16), 0.0, 0.56, side)
         }
     } else {
         // ===================================================================
@@ -468,29 +418,7 @@ export function createShip(T, options = {}) {
                 trim
             )
 
-            if (!spectral) {
-                // Split ceramic elevons and an inlaid return stripe follow the
-                // trailing edge of the delta without intersecting the engines.
-                panel([[x(1.36), 0.14, 0.39], [x(2.91), -0.08, 1.54],
-                    [x(2.73), -0.11, 1.85], [x(1.39), 0.02, 1.25]], [0,1,2,0,2,3], titanium)
-                for (let i = 0; i < 5; i++) {
-                    const u = i / 5
-                    const vent = addMesh(new T.BoxGeometry(0.12, 0.036, 0.42 - u * 0.18),
-                        i === 0 ? trim : hull, x(1.57 + u * 0.98), 0.1 - u * 0.109, 1.03 + u * 0.56)
-                    vent.rotation.y = side * 0.5
-                }
-                const bar = addMesh(new T.BoxGeometry(1.4, 0.038, 0.044), trim, x(2.06), -0.064, 1.6)
-                bar.rotation.y = -side * 0.43
-                bar.rotation.z = -side * 0.12
-                for (let i = 0; i < 4; i++) {
-                    const brace = addMesh(new T.BoxGeometry(0.37 - 0.038*i, 0.07, 0.115),
-                        i === 3 ? trim : titanium, x(0.22 - i * 0.024), 0.43 - i * 0.066, 0.67 + i * 0.21)
-                    brace.rotation.z = -side * 0.47
-                }
-            }
-
             addThrusterRig(x(0.92), -0.03, 1.8, { podLen: 1.92, podRFront: 0.28, podRBack: 0.38, coreR: 0.24, flameScale: 1.0 })
-            addStrobe(x(2.96), -0.13, 1.62, side)
         }
     }
 
@@ -504,29 +432,8 @@ export function createShip(T, options = {}) {
     const innerTint = new T.Color(0xbaf6ff)
     const whiteColor = new T.Color(0xffffff)
 
-    ship.userData.applyTrim = skin => {
-        if (!skin || spectral) return
-        hull.color.setHex(skin.hullHex ?? 0x161b26)
-        hull.metalness = skin.hullMetalness ?? 0.72
-        hull.roughness = skin.hullRoughness ?? 0.28
-        titanium.color.setHex(skin.detailHex ?? 0x3b4558)
-        trim.color.setHex(skin.hex ?? 0xd9a166)
-        trim.emissive.copy(trim.color).multiplyScalar(0.18)
-        const plasmaHex = skin.plasma ?? 0x45bfff
-        basePlasma.setHex(plasmaHex)
-        for (const g of glows) g.material.color.copy(basePlasma)
-        innerTint.copy(basePlasma).lerp(whiteColor, 0.58)
-        for (const f of haloFlames) f.material.color.copy(basePlasma)
-        for (const f of coreFlames) f.material.color.copy(innerTint)
-        for (const c of nozzleCores) c.material.color.copy(innerTint)
-        if (strobes.length === 2 && skin.trailL && skin.trailR) {
-            strobes[0].material.color.setHex(skin.trailL)
-            strobes[1].material.color.setHex(skin.trailR)
-        }
-    }
-
     ship.userData.setSpectralTint = hex => {
-        if (!spectral || hex == null) return
+        if (hex == null) return
         const c = new T.Color(hex)
         hull.color.copy(c)
         titanium.color.copy(c).lerp(whiteColor, 0.42)
@@ -551,12 +458,7 @@ export function createShip(T, options = {}) {
             coreFlames[i].position.z = cfg.zNozzle + innerLen * 0.5
             haloFlames[i].scale.set(widthScale * (1 + flare * 0.16), outerLen, widthScale * (1 + flare * 0.16))
             haloFlames[i].position.z = cfg.zNozzle + outerLen * 0.55
-            if (glows[i]) glows[i].scale.setScalar(2.25 + p * 0.85 + flicker)
             nozzleCores[i].scale.setScalar(0.88 + p * 0.24)
-        }
-        const pulse = reducedMotion ? 0.86 : (0.65 + 0.35 * Math.sin(time * (4.5 + flare * 6)) + flare * 0.35)
-        for (const s of strobes) {
-            s.scale.setScalar(pulse)
         }
         // Subtle living gyroscopic stabilization on Calligrapher Dart
         if (gyroOuter && gyroInner) {
@@ -571,9 +473,11 @@ export function createShip(T, options = {}) {
 }
 
 // Shared zero-allocation wingtip ribbon contrails synced to vessel hull anchors, trim, drift state & Flow Resonance.
-export function createContrails(T, scene, { maxPts = 32, leftColor = 0xffb86b, rightColor = 0x7beeff } = {}) {
+export function createContrails(T, scene, {
+    maxPts = 32, leftColor = 0xffb86b, rightColor = 0x7beeff,
+    anchors = [[-2.92, -0.13, 1.62], [2.92, -0.13, 1.62]]
+} = {}) {
     const wingPos = new T.Vector3()
-    let anchors = [[-2.9, -0.1, 1.65], [2.9, -0.1, 1.65]]
     const trails = [0, 1].map(idx => {
         const arr = new Float32Array(maxPts * 3)
         const geo = new T.BufferGeometry()
@@ -636,7 +540,8 @@ export function createContrails(T, scene, { maxPts = 32, leftColor = 0xffb86b, r
                 tr.line.visible = targetOpacity > 0.02
                 tr.mat.opacity = targetOpacity
                 const a = anchors[tr.idx]
-                wingPos.set(a[0], a[1], a[2]).applyEuler(craft.rotation).applyQuaternion(pilot.quaternion).add(pilot.position)
+                wingPos.set(a[0], a[1], a[2]).applyEuler(craft.rotation).add(craft.position)
+                    .applyQuaternion(pilot.quaternion).add(pilot.position)
                 const arr = tr.arr
                 if (tr.filled === 0) {
                     for (let i = 0; i < maxPts; i++) {

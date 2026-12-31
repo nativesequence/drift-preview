@@ -29,6 +29,7 @@ import {
     vec3,
     vec4
 } from 'three/tsl'
+import { createInspection } from './vessel-inspection.js'
 import { createShip, disposeShip, createContrails } from './ship.js'
 import { DriftAudio } from './audio.js'
 import { SharedSky, flightTransit } from './presence.js'
@@ -186,6 +187,7 @@ const INK_THRESHOLD_POS = new T.Vector3(245, 36, -690)
 // ---------------------------------------------------------------------------
 const audio = new DriftAudio()
 const prefs = new FlightPreferences()
+const inspection = createInspection(T, { renderer, panel, prefs, showPanelModal })
 const archive = new ExplorationArchive()
 
 let toastTimer = null
@@ -2299,6 +2301,7 @@ function openAchievementsModal() {
         hullWrap.append(btn)
     }
     body.append(hullWrap)
+    inspection.appendButton(achievements.currentHull())
 
     const trimLbl = document.createElement('div')
     trimLbl.className = 'vessel-subhead'
@@ -2359,7 +2362,9 @@ function frame(ms) {
     resolution.sample(ms - last, capture.recording || panel.open || document.hidden || chaseCam.isPhotoMode())
     const rawDt = Math.min((ms - last) / 1000, 0.055)
     const dt = rawDt * capture.getTimeScale(dailyRoute.active)
-    last = ms; time += dt
+    last = ms
+    if (inspection.render(rawDt)) return requestAnimationFrame(frame)
+    time += dt
 
     const isMeridian = activeRegion === 'meridian'
     const isPorc = activeRegion === 'porcelain'
@@ -2545,7 +2550,7 @@ function frame(ms) {
                 kinematics.snapFlash * 0.95 +
                 (isMeridian ? Math.min(0.45, (flowLevel - 1) * 0.07) + singState.charge * 0.65 : isInk ? lastInkSkim * 0.42 : 0)
         craft.userData.thrust(photoMode ? 0.22 : flight.speed / (isMeridian ? 135 : 150), time, flare, {
-            reducedMotion: prefs.reducedMotion
+            region: activeRegion, pitch: photoMode ? 0 : y, reducedMotion: prefs.reducedMotion
         })
 
         audio.update({
@@ -3121,6 +3126,7 @@ renderer.init().then(() => {
         }
     }
 
+    inspection.checkLink()
     tuOrbit.markReady(backend)
     requestAnimationFrame(frame)
 }).catch(err => {

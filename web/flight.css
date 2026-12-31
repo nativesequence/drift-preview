@@ -305,3 +305,75 @@ body:is(.region-ink, .region-porcelain) .velocity {
 body:is(.region-ink, .region-porcelain) .velocity :is(small, strong, span) { color: inherit; }
 .chart-options .skin-chip { min-height: 32px; }
 .chart-options .skin-chip:hover { border-color: var(--signal); }
+
+/* Fullscreen vessel study, sharing the flight canvas and modal focus trap. */
+.inspect-vessels, .inspection-tools button {
+  appearance: none;
+  cursor: pointer;
+  border: 1px solid var(--glass-border);
+  border-radius: 24px;
+  color: var(--fg);
+  background: #0a0f16bf;
+  font: 13px Pally, system-ui, sans-serif;
+  padding: 10px 18px;
+  min-height: 42px;
+}
+.inspect-vessels { width: 100%; margin: 0 0 16px; color: var(--signal); }
+.inspect-vessels:hover, .inspection-tools button:hover { border-color: var(--signal); }
+body.inspecting > :not(#space):not(#panel) { visibility: hidden; }
+#panel.inspecting {
+  width: 100%; height: 100%; max-width: none; max-height: none;
+  overflow: hidden; padding: 0; border: 0; border-radius: 0;
+  background: none; color: var(--fg);
+}
+#panel.inspecting::backdrop { background: none; backdrop-filter: none; }
+#panel.inspecting .panelhead {
+  position: absolute; inset: 0 0 auto;
+  padding: max(24px, env(safe-area-inset-top)) max(4vw, env(safe-area-inset-right), 18px)
+    36px max(4vw, env(safe-area-inset-left), 18px);
+  background: linear-gradient(#07090dc7, transparent);
+  pointer-events: none;
+  z-index: 1;
+}
+#panel.inspecting #panelTitle {
+  font-size: clamp(29px, min(5.5vw, 7vh), 68px);
+  text-transform: uppercase;
+  text-shadow: 0 1px 12px #040711;
+}
+#panel.inspecting #close {
+  width: 44px; height: 44px; pointer-events: auto; background: #0a0f16bf;
+}
+.inspection { position: absolute; inset: 0; cursor: grab; touch-action: none; }
+.inspection:active { cursor: grabbing; }
+.inspection-tools {
+  display: grid; gap: 10px; justify-items: center;
+  position: absolute; inset: auto 0 0; padding: 50px 0 max(26px, env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, #07090db8 31%, #07090df2);
+  pointer-events: none;
+}
+.inspection-tools small { font-size: 10px; letter-spacing: .1em; color: #efefefe0; }
+.inspection-tools [role=group] { display: flex; gap: 6px; pointer-events: auto; }
+.inspection-tools [aria-pressed=true] { color: var(--ink); background: var(--fg); }
+.inspection-tools [role=group]:first-of-type button {
+  font: 11px ui-monospace, monospace;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  background: none;
+  border: none;
+  border-radius: 0;
+  color: var(--fg);
+  text-shadow: 0 1px 5px #07090d;
+}
+.inspection-tools [role=group]:first-of-type :is(button:hover, [aria-pressed=true]) { color: var(--signal); }
+.inspection-tools [role=group]:first-of-type button[aria-pressed=true] { box-shadow: inset 0 -2px var(--signal); }
+@media (max-width: 540px) {
+  .inspection-tools button { padding: 8px 3vw; }
+  .inspection-tools small { font-size: 9px; }
+}
+@media (max-height: 530px) {
+  #panel.inspecting .panelhead { padding-top: max(10px, env(safe-area-inset-top)); }
+  #panel.inspecting #panelTitle { font-size: 24px; }
+  .inspection-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 4vw; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+  .inspection-tools small { display: none; }
+  .inspection-tools button { padding: 7px; min-height: 36px; }
+}

@@ -156,7 +156,8 @@ export class ChaseCamera {
         }
 
         if (craft) {
-            craft.visible = this.mode !== 'cockpit'
+            craft.visible = this.mode !== 'cockpit' || !!craft.userData?.eye
+            craft.userData?.setInterior?.(this.mode === 'cockpit')
         }
 
         const velNorm = Math.min(1.65, speed / Math.max(1, this.refWarpSpeed))
@@ -195,7 +196,8 @@ export class ChaseCamera {
 
         const fovKickScale = rm ? 0.22 : 1.0
 
-        // Mode 3: Cockpit / First-Person (clean forward view ahead of nose canopy, zero hull clipping)
+        // Mode 3: Cockpit / First-Person. Follow the pilot seat through
+        // hull bank and heave. Keep a clear forward fallback for bare rigs.
         if (this.mode === 'cockpit') {
             const targetFov =
                 this.baseFov + 8 +
@@ -207,19 +209,27 @@ export class ChaseCamera {
                 cam.fov = T.MathUtils.damp(cam.fov, targetFov, snapFlash > 0.2 ? 8.0 : 5.0, dt)
                 cam.updateProjectionMatrix()
             }
-            this._offset.set(0, 0.56, -1.75).applyQuaternion(pilot.quaternion).add(pilot.position)
+            const eye = craft?.userData?.eye
+            if (eye) this._offset.copy(eye).applyQuaternion(craft.quaternion).add(craft.position)
+            else this._offset.set(0, 0.56, -1.75)
+            this._offset.applyQuaternion(pilot.quaternion).add(pilot.position)
             cam.position.copy(this._offset)
             if (this.shake > 0.01) {
-                const sh = rm ? this.shake * 0.15 : this.shake * 0.35
+                const sh = Math.min(eye ? .016 : Infinity, this.shake * (rm ? .15 : .35))
                 cam.position.x += (Math.random() - 0.5) * sh
                 cam.position.y += (Math.random() - 0.5) * sh
                 this.shake *= Math.exp(-7.5 * dt)
             } else {
                 this.shake = 0
             }
-            this._look.set(0, 0.45, -42).applyQuaternion(pilot.quaternion).add(pilot.position)
-            cam.position.y = Math.max(floorY, cam.position.y)
-            cam.lookAt(this._look)
+            if (eye && cam.position.y >= floorY) {
+                cam.quaternion.copy(pilot.quaternion).multiply(craft.quaternion)
+            } else {
+                this._look.set(0, 0.45, -42).applyQuaternion(pilot.quaternion).add(pilot.position)
+                cam.position.y = Math.max(floorY, cam.position.y)
+                cam.lookAt(this._look)
+                if (craft) craft.visible = false
+            }
             return
         }
 

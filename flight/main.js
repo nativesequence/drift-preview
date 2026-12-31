@@ -25,6 +25,7 @@ import {
     vec3,
     vec4
 } from 'three/tsl'
+import { createInspection } from './vessel-inspection.js'
 import { createShip, disposeShip, createContrails } from './ship.js'
 import { DESTINATIONS, ORBIT_SLIPSTREAM_RINGS } from './atlas.js'
 import { DriftAudio } from './audio.js'
@@ -506,6 +507,7 @@ scene.add(streaks)
 // ---------------------------------------------------------------------------
 const audio = new DriftAudio()
 const prefs = new FlightPreferences()
+const inspection = createInspection(T, { renderer, panel, prefs, showPanelModal })
 
 let toastTimer = null
 function showToast(text) {
@@ -886,6 +888,7 @@ function openPassportModal() {
         hullWrap.append(btn)
     }
     body.append(hullWrap)
+    inspection.appendButton(achievements.currentHull())
 
     const trimLbl = document.createElement('div')
     trimLbl.className = 'vessel-subhead'
@@ -1195,6 +1198,7 @@ function frame(ms) {
     const rawDt = Math.min((ms - last) / 1000, 0.055)
     const dt = rawDt * capture.getTimeScale(false)
     last = ms
+    if (inspection.render(rawDt)) return requestAnimationFrame(frame)
     time += dt
 
     const target = nodes[selected]
@@ -1304,7 +1308,7 @@ function frame(ms) {
         craft.rotation.z = kinematics.roll
         craft.position.y = prefs.reducedMotion ? 0.025 * Math.sin(time * 1.4) : 0.09 * Math.sin(time * 2.1)
         const flare = photoMode ? 0.12 : (flight.driftActive ? flight.driftCharge * 0.45 : 0) + kinematics.snapFlash * 0.9
-        craft.userData.thrust(photoMode ? 0.2 : flight.speed / 78, time, flare, { reducedMotion: prefs.reducedMotion })
+        craft.userData.thrust(photoMode ? 0.2 : flight.speed / 78, time, flare, { pitch: photoMode ? 0 : y, reducedMotion: prefs.reducedMotion })
 
         audio.update({
             speed: flight.speed,
@@ -1509,6 +1513,7 @@ renderer.init().then(() => {
     const backend = (renderer.backend?.isWebGPUBackend || backendName.includes('WebGPU')) ? 'WEBGPU' : 'WEBGL2'
     const badge = $('rendererBadge')
     if (badge) badge.textContent = backend
+    inspection.checkLink()
     tuOrbit.markReady(backend)
     requestAnimationFrame(frame)
 }).catch(err => {

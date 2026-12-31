@@ -2,7 +2,7 @@
 
 Last updated 2026-12-31
 
-The Phase 8 release pairs flight source `91a2fc7` with museum release `c9db422`. The museum merge includes the Journal and The Listening updates from `4c1feb6`. The owner authorized promotion of both repositories to `main`. Cloudflare Pages publishes the museum from `public/`. The Shared Sky Worker is unchanged.
+The current vessel release follows the Phase 8 pairing of flight source `91a2fc7` with museum release `c9db422`. The museum merge includes the Journal and The Listening updates from `4c1feb6`. The owner authorized promotion of both repositories to `main`. Cloudflare Pages publishes the museum from `public/`. The Shared Sky Worker is unchanged.
 
 Previous production release (Phase 7)
 - `nativesequence/drift-preview`: `main` (Phase 7 promoted from `feat/drift-phase-7-compute`, `0235d54`; Shared Sky Worker v5 live on `drift.thingsunimagined.com`)
@@ -11,6 +11,17 @@ Previous production release (Phase 7)
 ---
 
 ## 1. Current State Summary
+
+### Three-vessel release
+
+Matching branches `feat/drift-vessels` start at `a532093` (source) and `c9db422` (museum). The owner requested publication to both main branches. The museum serves the regenerated bundles, covers, preview film and social images. Cloudflare Pages follows museum main. The Shared Sky Worker and database are unchanged.
+
+- Visit `/exhibitions/drift/?vessel=interceptor`, `?vessel=glider` or `?vessel=dart`. These links also work in `/orbit/`. The vessel panel offers **Inspect all three vessels**. Select Airframe, Cockpit or Engines. Drag or use arrow keys to rotate, scroll, pinch or press + and - to zoom. Press 0 to reset the lens. Escape returns to the previous flight state.
+- Inspect any hull before earning it. Equipping the Glider still requires awakening the Porcelain Expanse and the Dart requires awakening the Ink Sea. The inspector displays the original finishes. In flight the existing trim and material overrides apply. Spectral pilots and ghost replays keep lightweight translucent versions. Stored unlocks and the relay protocol are unchanged.
+- The local rigs have numbered sill plates, real moving surfaces, instrument panels, smoked glass, procedural alloy finishes and thrust-vectoring twin engines. Contrails now track saved hull geometry on Atlas reload and follow the craft through banking and heave. See section 4 of `ARCHITECTURE.md` for measured geometry and browser results.
+- Both builds, the portable export, 31 tests, a local three-client Shared Sky round trip and the museum verification suite including 65 discovery checks passed. Meridian and Atlas launch cost increased by five draws each. Active draws stayed under budget at both sizes. The portal passed on both screen sizes with dialog-first Escape behavior and restored focus. The first samples ran with concurrent rendering workloads. A sequential Meridian comparison at phone resolution measured 1.90 FPS before and 2.04 FPS after on software WebGL2. Physical-device performance remains unverified.
+- Cockpit mode now flies from inside the pressure vessel. The dial responds to bank and pitch. A camera-specific cutaway leaves the central flight path clear. The existing exterior views retain both canopy braces.
+- Next, benchmark cold launches and repeat swaps on hardware WebGPU and mobile Safari, including sustained frame pacing and memory use. Check pinch gestures and cinematic capture on physical phones. Keep the relay and preview contracts when doing further art passes.
 
 ### Phase 8 flight and museum upgrade
 
