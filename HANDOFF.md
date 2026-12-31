@@ -2,9 +2,9 @@
 
 Last updated 2026-12-31
 
-The current work is on `feat/drift-expedition` in both repositories. It has not been pushed or deployed. The Phase 7 history below describes the previously promoted version.
+The Phase 8 release pairs flight source `91a2fc7` with museum release `c9db422`. The museum merge includes the Journal and The Listening updates from `4c1feb6`. The owner authorized promotion of both repositories to `main`. Cloudflare Pages publishes the museum from `public/`. The Shared Sky Worker is unchanged.
 
-Production branches (Phase 7 live on `main`):
+Previous production release (Phase 7)
 - `nativesequence/drift-preview`: `main` (Phase 7 promoted from `feat/drift-phase-7-compute`, `0235d54`; Shared Sky Worker v5 live on `drift.thingsunimagined.com`)
 - `nativesequence/things-unimagined`: `main` (Phase 7 promoted from `feat/drift-phase-7-compute`, `72c7dba`, auto-deploying to `thingsunimagined.com`)
 
@@ -136,7 +136,7 @@ See `ARCHITECTURE.md` Section 4 for complete Phase 0 through Phase 7 comparison 
 
 ## 4. Production Deployment & Future Explorations
 
-Phase 7 is live on `main` in both repositories:
+Phase 7 deployment history
 
 1. **Live Production Endpoints**:
    - `nativesequence/drift-preview` `main` carries Phase 7 WebGPU Compute Physics source + standalone build (`meridian.js` + lazy `rapier-physics.js`) and keeps Cloudflare Worker `drift-shared-sky` Protocol v5 live at `https://drift.thingsunimagined.com`.
